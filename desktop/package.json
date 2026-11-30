@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
+    "tauri": "tauri",
     "web": "node scripts/copy-web.mjs",
     "dev": "tauri dev",
     "build": "tauri build",
