@@ -4931,7 +4931,7 @@ function bindFocusExtras() {
     const mode = document.querySelector('#focusMode');
     if (mode) {
         const sync = () => {
-            document.querySelectorAll('.pomo-fields').forEach(el => el.hidden = mode.value !== 'pomodoro');
+            document.querySelectorAll('.pomo-fields').forEach(el => el.style.display = mode.value === 'pomodoro' ? '' : 'none'); // 不能用 hidden：页面样式会覆盖它
             const target = document.querySelector('#focusTarget');
             if (mode.value === 'pomodoro' && target && !target.dataset.pomoTouched) target.value = 25;
         };
