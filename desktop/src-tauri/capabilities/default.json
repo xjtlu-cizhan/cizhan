@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "工作台只加载打包在 App 内的本地页面。页面不直接调用任何插件接口；保存文件、系统通知都走 lib.rs 里自己的几个命令（App 命令默认允许），所以这里不需要额外权限。",
+  "windows": ["main"],
+  "permissions": []
+}
