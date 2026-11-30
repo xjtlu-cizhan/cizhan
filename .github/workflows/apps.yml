@@ -1,12 +1,18 @@
 # 构建工作台桌面版安装包。
 # 手动运行：GitHub 仓库 → Actions → 「桌面版与安卓版构建」→ Run workflow，完成后在本次运行页底部的 Artifacts 下载。
 # 推送 v* 标签（例如 v0.1.0）时，会自动生成一个草稿 Release，附带全部安装包。
+# 提交 Pull Request 改动了工作台或 App 代码时也会自动构建，安装包在 PR 的检查详情里下载。
 name: 桌面版与安卓版构建
 
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - 'campus-desk/**'
+      - 'desktop/**'
+      - '.github/workflows/apps.yml'
 
 jobs:
   build:
