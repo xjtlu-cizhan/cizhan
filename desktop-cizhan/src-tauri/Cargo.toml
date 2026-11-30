@@ -1,0 +1,30 @@
+[package]
+name = "cizhan"
+version = "0.1.0"
+description = "词斩 CiZhan — 离线背单词（艾宾浩斯复习、雅思词库、拼写练习）"
+edition = "2021"
+
+[lib]
+name = "cizhan_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# 依赖与 desktop/（工作台）保持一致，方便两边的 lib.rs 同步
+[dependencies]
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-notification = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

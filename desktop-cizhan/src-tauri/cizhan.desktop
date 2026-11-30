@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment={{comment}}
+Exec={{exec}}
+StartupWMClass={{exec}}
+Icon={{icon}}
+Name=CiZhan 词斩
+Name[zh_CN]=词斩
+Terminal=false
+Type=Application

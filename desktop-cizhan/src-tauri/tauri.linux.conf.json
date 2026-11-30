@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "cizhan",
+  "bundle": {
+    "linux": {
+      "deb": { "desktopTemplate": "cizhan.desktop" }
+    }
+  }
+}
