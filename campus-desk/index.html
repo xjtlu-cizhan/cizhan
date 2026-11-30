@@ -5201,10 +5201,17 @@ const dayName = i => EN() ? DAY_EN[i - 1] : '周' + DAY_ZH[i - 1];
 const P = (label, start, end) => ({ label, start, end });
 const PRESETS = {
     university: () => Array.from({ length: 10 }, (_, i) => P(String(i + 1), `${String(9 + i).padStart(2, '0')}:00`, `${String(9 + i).padStart(2, '0')}:50`)),
-    highschool: () => [P('早读', '07:20', '07:50'), P('1', '08:00', '08:40'), P('2', '08:50', '09:30'), P('3', '09:55', '10:35'), P('4', '10:45', '11:25'),
-        P('5', '14:00', '14:40'), P('6', '14:50', '15:30'), P('7', '15:45', '16:25'), P('8', '16:35', '17:15'), P('晚自习', '19:00', '20:30')]
+    university8: () => [['08:00','08:45'],['08:55','09:40'],['09:55','10:40'],['10:50','11:35'],['11:45','12:30'],['13:30','14:15'],['14:25','15:10'],['15:25','16:10'],['16:20','17:05'],['17:15','18:00'],['18:30','19:15'],['19:25','20:10'],['20:20','21:05']].map(([a, b], i) => P(String(i + 1), a, b)),
+    // 参考真实作息：江苏省苏州中学园区校 2024–2025（高中晚自修）
+    highschool: () => [P('1', '08:00', '08:40'), P('2', '08:55', '09:35'), P('3', '10:05', '10:45'), P('4', '11:00', '11:40'), P('5', '13:00', '13:40'),
+        P('6', '13:55', '14:35'), P('7', '15:05', '15:45'), P('8', '15:55', '16:35'), P('9', '16:45', '17:25'), P('晚自修1', '18:20', '19:50'), P('晚自修2', '20:10', '22:00')]
 };
-const periodName = p => /^\d+$/.test(p.label || '') ? L(`第${p.label}节`, `P${p.label}`) : (p.label === '早读' ? L('早读', 'Morning') : p.label === '晚自习' ? L('晚自习', 'Evening') : (p.label || ''));
+const PRESET_BREAKS = {
+    highschool: () => [['阳光体育', '09:35', '10:05'], ['眼保健操', '10:45', '10:50'], ['午餐', '11:40', '12:25'], ['午休', '12:25', '12:55'], ['眼保健操', '13:40', '13:45'], ['阳光体育', '14:35', '15:05']].map(([label, start, end]) => ({ label, start, end }))
+};
+const breakName = b => EN() ? ({ '阳光体育': 'PE break', '眼保健操': 'Eye exercises', '午餐': 'Lunch', '午休': 'Nap', '大课间': 'Long break', '晚餐': 'Dinner' }[String(b.label).replace(/\d+分$/, '')] || b.label) : b.label;
+const periodName = p => { const ev = /^晚自[修习](\d+)$/.exec(p.label || ''); if (ev) return L(`晚自修${ev[1]}`, `Evening ${ev[1]}`); return _periodName(p); };
+const _periodName = p => /^\d+$/.test(p.label || '') ? L(`第${p.label}节`, `P${p.label}`) : (p.label === '早读' ? L('早读', 'Morning') : p.label === '晚自习' ? L('晚自习', 'Evening') : (p.label || ''));
 
 /* ---------- 时间工具 ---------- */
 const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : NaN; };
@@ -5480,8 +5487,10 @@ function settingsFormHTML() {
     const tt = TT() || defaultTT();
     return `<div class="tt-form"><label>${L('第 1 周的周一', 'Monday of week 1')}<input type="date" data-tt-field="semesterStart" value="${esc(tt.semesterStart)}"></label>
       <label>${L('学期周数', 'Weeks in semester')}<input type="number" min="1" max="30" data-tt-field="weeks" value="${+tt.weeks || 16}"></label></div>
-      <p class="tt-presets"><span class="muted">${L('节次模板：', 'Period preset: ')}</span><button data-tt-preset="university" class="${tt.preset === 'university' ? 'active' : ''}">${L('大学（9:00 起，每节 50 分钟）', 'University (9:00 start, 50-min)')}</button><button data-tt-preset="highschool" class="${tt.preset === 'highschool' ? 'active' : ''}">${L('高中（早读 + 8 节 + 晚自习）', 'High school (morning + 8 + evening)')}</button></p>
+      <p class="tt-presets"><span class="muted">${L('节次模板：', 'Period preset: ')}</span><button data-tt-preset="university" class="${tt.preset === 'university' ? 'active' : ''}">${L('大学（9:00 起，每节 50 分钟）', 'University (9:00 start, 50-min)')}</button><button data-tt-preset="university8" class="${tt.preset === 'university8' ? 'active' : ''}">${L('大学（8:00 起，每节 45 分钟）', 'University (8:00 start, 45-min)')}</button><button data-tt-preset="highschool" class="${tt.preset === 'highschool' ? 'active' : ''}">${L('高中（参考：苏州中学园区校，9 节 + 晚自修）', 'High school (ref. Suzhou High School SIP: 9 + evening)')}</button></p>
       <div class="tt-periods">${tt.periods.map((p, i) => `<div class="tt-period-row"><input aria-label="${L('名称', 'Name')}" data-tt-period="${i}" data-key="label" value="${esc(p.label)}"><input type="time" aria-label="${L('开始', 'Start')}" data-tt-period="${i}" data-key="start" value="${esc(p.start)}"><span>–</span><input type="time" aria-label="${L('结束', 'End')}" data-tt-period="${i}" data-key="end" value="${esc(p.end)}"><button data-tt-period-del="${i}" aria-label="${L('删除这一节', 'Remove period')}">×</button></div>`).join('')}</div>
+      <p><button data-tt-bell class="primary">${L('导入作息时间表', 'Import bell schedule')}</button></p>
+      ${(tt.breaks || []).length ? `<p class="muted tt-breaklist">${L('休息：', 'Breaks: ')}${tt.breaks.map(b => `<span data-user-text>${esc(breakName(b))}</span> ${esc(b.start)}–${esc(b.end)}`).join(' · ')}</p>` : ''}
       <p><button data-tt-period-add>＋ ${L('添加一节', 'Add period')}</button>${tt.classes?.length ? ` <button data-tt-clear class="tt-danger">${L('清空所有课程', 'Clear all classes')}</button>` : ''}</p>`;
 }
 function semesterLine(tt, day) {
@@ -5504,16 +5513,24 @@ function timetablePage() {
         for (const x of placed) { if (cluster && x.r[0] <= cluster.b) { cluster.list.push(x); cluster.b = Math.max(cluster.b, x.r[1]); } else { cluster = { d, a: x.r[0], b: x.r[1], list: [x] }; items.push(cluster); } }
     }
     const col = d => days.indexOf(d) + 2;
-    const cells = periods.flatMap((p, i) => days.map(d => `<button class="tt-cell" style="grid-row:${i + 2};grid-column:${col(d)}" data-tt-cell="${d}:${i}" aria-label="${L('在此添加课程', 'Add class here')} ${dayName(d)} ${esc(periodName(p))}"></button>`)).join('');
-    const blocks = items.map(cl => `<div class="tt-cluster" style="grid-row:${cl.a + 2}/${cl.b + 3};grid-column:${col(cl.d)}">${cl.list.sort((a, b) => b.on - a.on).map(x => `<button class="tt-class ${x.on ? '' : 'off'}" style="--c:${esc(x.c.color || colorFor(x.c.name))}" data-tt-class="${esc(x.c.id)}" title="${esc(x.c.name + ' ' + x.c.start + '–' + x.c.end + ' ' + (x.c.room || '') + ' ' + weeksLabel(x.c))}"><b data-user-text>${esc(x.c.name)}</b>${x.c.room ? `<span data-user-text>${esc(x.c.room)}</span>` : ''}<small>${x.on ? esc(weeksLabel(x.c)) : L('非本周', 'not this week')}</small></button>`).join('')}</div>`).join('');
+    // 行布局：节次之间插入休息（细分隔条）
+    const layout = [], rowOf = [];
+    periods.forEach((p, i) => {
+        if (i) for (const b of (tt.breaks || [])) if (toMin(b.start) >= toMin(periods[i - 1].end) - 1 && toMin(b.end) <= toMin(p.start) + 1) layout.push({ b });
+        rowOf[i] = layout.length + 2; layout.push({ p, i });
+    });
+    const rowsTpl = 'auto ' + layout.map(x => x.p ? 'minmax(var(--tt-row),auto)' : 'auto').join(' ');
+    const breakRows = layout.map((x, k) => x.b ? `<div class="tt-break" style="grid-row:${k + 2};grid-column:1/-1"><span data-user-text>${esc(breakName(x.b))}</span> ${esc(x.b.start)}–${esc(x.b.end)}</div>` : '').join('');
+    const cells = periods.flatMap((p, i) => days.map(d => `<button class="tt-cell" style="grid-row:${rowOf[i]};grid-column:${col(d)}" data-tt-cell="${d}:${i}" aria-label="${L('在此添加课程', 'Add class here')} ${dayName(d)} ${esc(periodName(p))}"></button>`)).join('');
+    const blocks = items.map(cl => `<div class="tt-cluster" style="grid-row:${rowOf[cl.a]}/${rowOf[cl.b] + 1};grid-column:${col(cl.d)}">${cl.list.sort((a, b) => b.on - a.on).map(x => `<button class="tt-class ${x.on ? '' : 'off'}" style="--c:${esc(x.c.color || colorFor(x.c.name))}" data-tt-class="${esc(x.c.id)}" title="${esc(x.c.name + ' ' + x.c.start + '–' + x.c.end + ' ' + (x.c.room || '') + ' ' + weeksLabel(x.c))}"><b data-user-text>${esc(x.c.name)}</b>${x.c.room ? `<span data-user-text>${esc(x.c.room)}</span>` : ''}<small>${x.on ? esc(weeksLabel(x.c)) : L('非本周', 'not this week')}</small></button>`).join('')}</div>`).join('');
     const head = `<div class="tt-corner" style="grid-row:1;grid-column:1"></div>` + days.map(d => { const date = shift(mon, d - 1); return `<div class="tt-dayhead ${date === nowDay() ? 'is-today' : ''}" style="grid-row:1;grid-column:${col(d)}">${dayName(d)}<small>${date.slice(5)}</small></div>`; }).join('')
-        + periods.map((p, i) => `<div class="tt-phead" style="grid-row:${i + 2};grid-column:1"><b>${esc(periodName(p))}</b><small>${esc(p.start)}</small><small>${esc(p.end)}</small></div>`).join('');
+        + periods.map((p, i) => `<div class="tt-phead" style="grid-row:${rowOf[i]};grid-column:1"><b>${esc(periodName(p))}</b><small>${esc(p.start)}</small><small>${esc(p.end)}</small></div>`).join('');
     const wkText = n < 1 ? L('学期未开始', 'Before semester') : n > tt.weeks ? L('学期已结束', 'After semester') : L(`第 ${n} 周`, `Week ${n}`);
     return `<section class="panel tt-page"><div class="panelhead tt-top"><div><button class="link" data-tt-back>‹ ${L('返回', 'Back')}</button><h2>${L('课程表', 'Timetable')}</h2><p class="muted" data-tt-semester>${esc(semesterLine(TT(), nowDay()))}</p></div>
       <div class="button-row"><button data-tt-import-ics>${L('导入 .ics', 'Import .ics')}</button><button data-tt-import-csv>${L('粘贴表格导入', 'Paste table')}</button><button class="primary" data-tt-add>＋ ${L('添加课程', 'Add class')}</button></div></div>
       <div class="tt-weekbar"><button data-tt-week-shift="-1" aria-label="${L('上一周', 'Previous week')}">‹</button><b data-tt-weeklabel>${wkText}</b><span class="muted">${mon.slice(5)}–${shift(mon, 6).slice(5)}</span><button data-tt-week-shift="1" aria-label="${L('下一周', 'Next week')}">›</button>${ttWeekOffset ? `<button data-tt-week-now>${L('回到本周', 'This week')}</button>` : ''}
       <label class="tt-weekend"><input type="checkbox" data-tt-weekend ${tt.showWeekend || weekendUsed ? 'checked' : ''} ${weekendUsed ? 'disabled' : ''}> ${L('显示周末', 'Show weekend')}</label></div>
-      <div class="tt-scroll"><div class="tt-grid" style="--cols:${days.length};grid-template-rows:auto repeat(${periods.length},minmax(var(--tt-row),auto))">${head}${cells}${blocks}</div></div>
+      <div class="tt-scroll"><div class="tt-grid" style="--cols:${days.length};grid-template-rows:${rowsTpl}">${head}${breakRows}${cells}${blocks}</div></div>
       ${tt.classes.length ? '' : `<p class="muted tt-hint">${L('点空白格子添加一门课，或从学校系统导出的 .ics / Excel 表格导入。', 'Tap an empty cell to add a class, or import an .ics file / Excel table exported from your school system.')}</p>`}
       ${other.length ? `<h3>${L('不在节次内的课程', 'Outside the periods')}</h3>${other.map(x => `<p><button class="tt-class inline ${x.on ? '' : 'off'}" style="--c:${esc(x.c.color || colorFor(x.c.name))}" data-tt-class="${esc(x.c.id)}"><b data-user-text>${esc(x.c.name)}</b> <span>${dayName(+x.c.day)} ${esc(x.c.start)}–${esc(x.c.end)}</span></button></p>`).join('')}` : ''}
       <details class="tt-settings" ${TT() ? '' : 'open'}><summary>${L('学期与节次设置', 'Semester & periods')}</summary>${settingsFormHTML()}</details></section>`;
@@ -5524,12 +5541,13 @@ function openWeekly() { if (typeof saveCurrentDraft === 'function' && !saveCurre
 /* ---------- 课程编辑对话框 ---------- */
 function classDialog(id, preset = {}) {
     const tt = TT() || defaultTT(), old = tt.classes.find(c => c.id === id);
-    const c = old || { name: '', room: '', teacher: '', day: preset.day || 1, start: preset.start || '09:00', end: preset.end || '09:50', weeks: `1-${tt.weeks || 16}`, parity: 'all', color: '' };
+    const c = old || { name: '', room: '', teacher: '', notes: '', day: preset.day || 1, start: preset.start || '09:00', end: preset.end || '09:50', weeks: `1-${tt.weeks || 16}`, parity: 'all', color: '' };
     const dlg = document.createElement('dialog'); dlg.className = 'tt-dialog';
     const opts = tt.periods.map((p, i) => `<option value="${i}">${esc(periodName(p))} ${esc(p.start)}</option>`).join('');
     dlg.innerHTML = `<form method="dialog"><h2>${old ? L('编辑课程', 'Edit class') : L('添加课程', 'Add class')}</h2>
       <label>${L('课程名称', 'Course name')}<input name="name" required value="${esc(c.name)}" placeholder="${L('如：高等数学', 'e.g. Calculus')}"></label>
       <div class="tt-form"><label>${L('教室', 'Room')}<input name="room" value="${esc(c.room)}" placeholder="SD101"></label><label>${L('老师', 'Teacher')}<input name="teacher" value="${esc(c.teacher)}"></label></div>
+      <label>${L('备注', 'Notes')}<input name="notes" value="${esc(c.notes || '')}" placeholder="${L('课程代码、走班说明等', 'Course code, elective slot…')}"></label>
       <div class="tt-form"><label>${L('星期', 'Day')}<select name="day">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${+c.day === d ? 'selected' : ''}>${dayName(d)}</option>`).join('')}</select></label>
         <label>${L('按节次', 'By period')}<span class="tt-pp"><select name="p0" aria-label="${L('从', 'From')}"><option value="">—</option>${opts}</select><select name="p1" aria-label="${L('到', 'To')}"><option value="">—</option>${opts}</select></span></label></div>
       <div class="tt-form"><label>${L('开始时间', 'Start')}<input type="time" name="start" required value="${esc(c.start)}"></label><label>${L('结束时间', 'End')}<input type="time" name="end" required value="${esc(c.end)}"></label></div>
@@ -5558,7 +5576,7 @@ function classDialog(id, preset = {}) {
         if (!name) { err.textContent = L('请填写课程名称', 'Please enter a course name'); return; }
         if (!(toMin(v.end) > toMin(v.start))) { err.textContent = L('结束时间要晚于开始时间', 'End must be after start'); return; }
         if (!parseWeeks(v.weeks, 60).size && String(v.weeks).trim()) { err.textContent = L('上课周格式如 1-16 或 1-8,10-16', 'Weeks look like 1-16 or 1-8,10-16'); return; }
-        const row = { id: old?.id || uid(), name, room: v.room.trim(), teacher: v.teacher.trim(), day: +v.day, start: v.start, end: v.end, weeks: String(v.weeks).trim(), parity: v.parity, color: v.color || pickColor(name) };
+        const row = { id: old?.id || uid(), name, room: v.room.trim(), teacher: v.teacher.trim(), notes: String(v.notes || '').trim(), day: +v.day, start: v.start, end: v.end, weeks: String(v.weeks).trim(), parity: v.parity, color: v.color || pickColor(name) };
         save(t => { t.classes = t.classes.filter(x => x.id !== row.id); t.classes.push(row); }, L('课程已保存', 'Class saved'));
         dlg.close();
     };
@@ -5679,12 +5697,331 @@ function parseCSV(text, tt = TT() || defaultTT()) {
     return rows;
 }
 
+/* ---------- 导入：作息时间表（只有节次时间，没有科目） ---------- */
+const BREAK_WORDS = /阳光体育|眼保健操|午餐|午饭|午休|大课间|跑操|课间操|广播操|室内操|晨会|早操|晚餐|晚饭|休息|升旗|班会课?间/;
+const SECTION_WORDS = /^(?:上午|下午|晚上|中午|午休|初中|高中|年别|项目|时间|作息时间表?)$/;
+function normTimeText(line) {
+    return String(line || '')
+        .replace(/([一-鿿]) +(?=[一-鿿])/g, '$1')            // OCR 常把汉字拆开
+        .replace(/(\d)\s*[：∶;；．·:]\s*(?=\d)/g, '$1:')                        // 全角冒号 / OCR 把冒号认成分号
+        .replace(/(\d{1,2}:\d{2})\s*(?:[-–—~～至到一_－]\s*)+(?=\d)/g, '$1-');   // —— / -- / 一一 / ~ / 至
+}
+const BELL_RANGE = /(\d{1,2})\s*:\s*(\d{2})\s*-\s*(\d{1,2})\s*[:\s]\s*(\d{2})/;
+function bellRange(line) {
+    const m = BELL_RANGE.exec(line); if (!m) return null;
+    const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+    if (+m[1] < 5 || +m[1] > 23 || +m[3] > 23 || +m[2] > 59 || +m[4] > 59 || !(b > a) || b - a > 180) return null;
+    return { start: fromMin(a), end: fromMin(b), text: m[0], index: m.index };
+}
+/* 文字 → [{type:'class'|'break'|'evening', label, start, end, group, review}] */
+function parseBellText(text) {
+    const rows = []; let group = '';
+    for (const rawLine of String(text || '').split(/\r?\n/)) {
+        const line = normTimeText(rawLine), tokens = line.split(/\t+|\s{2,}|\|/).map(s => s.trim()).filter(Boolean);
+        for (const t of tokens) { if (/^初中$|初中/.test(t) && !/高中/.test(t)) group = '初中'; else if (/^高中$|高中/.test(t)) group = '高中'; }
+        const r = bellRange(line); if (!r) continue;
+        let label = line.slice(0, r.index).split(/\t+|\s{2,}|\|/).map(s => s.trim()).filter(Boolean).filter((t, i, arr) => !(SECTION_WORDS.test(t) && arr.length > 1)).join(' ');
+        label = label.replace(/^(?:上午|下午|晚上|中午|初中|高中)\s*/, '').replace(/\s+/g, '').replace(/[|｜]/g, '').trim();
+        const evening = /晚自[修习]|晚修|晚自/.test(label);
+        const isBreak = !evening && BREAK_WORDS.test(label) && !/节/.test(label);
+        const isClass = !evening && !isBreak && (/节|课|早读|晨读/.test(label));
+        rows.push({ type: evening ? 'evening' : isBreak ? 'break' : 'class', label: label || '', start: r.start, end: r.end, group: evening ? group : '', review: !(evening || isBreak || isClass) });
+    }
+    const seen = new Map();
+    for (const r of rows) { const k = r.start + '-' + r.end + '-' + r.group; const o = seen.get(k); if (!o || (o.review && !r.review)) seen.set(k, r); }
+    rows.splice(0, rows.length, ...[...seen.values()].sort((a, b) => toMin(a.start) - toMin(b.start) || (a.group || '').localeCompare(b.group || '')));
+    // 识别不出名字的课：按顺序补「第N节」，标为待核对
+    let n = 0; for (const r of rows) if (r.type === 'class') { n++; if (r.review || !r.label) r.label = r.label && /[一-鿿]/.test(r.label) ? r.label : L(`第${n}节`, `Period ${n}`); }
+    return rows;
+}
+function bellToPeriods(rows, withEvening, group) {
+    const byTime = (a, b) => toMin(a.start) - toMin(b.start);
+    const classes = rows.filter(r => r.type === 'class' && toMin(r.end) > toMin(r.start)).sort(byTime);
+    const eve = withEvening ? rows.filter(r => r.type === 'evening' && (!group || !r.group || r.group === group) && toMin(r.end) > toMin(r.start)).sort(byTime) : [];
+    return {
+        periods: [...classes.map((r, i) => P(String(i + 1), r.start, r.end)), ...eve.map((r, i) => P(`晚自修${i + 1}`, r.start, r.end))],
+        breaks: rows.filter(r => r.type === 'break' && toMin(r.end) > toMin(r.start)).sort(byTime).map(r => ({ label: r.label, start: r.start, end: r.end }))
+    };
+}
+async function ocrImageRegion(bitmap, sel, onStatus) {
+    if (typeof startVocabularyOCR !== 'function') throw Error(L('这个版本没有内置文字识别', 'No built-in OCR in this build'));
+    onStatus?.(L('正在载入文字识别（首次约 10–30 秒）…', 'Loading OCR (first time 10–30 s)…'));
+    const worker = await startVocabularyOCR();
+    try {
+        const scale = Math.min(2.5, Math.max(1, 900 / Math.max(1, sel.w))); // 实测：约 2 倍放大最稳，再大反而变差
+        const c = document.createElement('canvas'); c.width = Math.round(sel.w * scale); c.height = Math.round(sel.h * scale);
+        c.getContext('2d').drawImage(bitmap, sel.x, sel.y, sel.w, sel.h, 0, 0, c.width, c.height);
+        onStatus?.(L('正在识别图片…', 'Recognising…'));
+        const texts = [];
+        for (const psm of ['3', '4']) { // 两种版面分析各跑一次，结果合并去重
+            try { await worker.setParameters({ tessedit_pageseg_mode: psm }); } catch {}
+            texts.push((await worker.recognize(c)).data.text || '');
+        }
+        return texts.join('\n');
+    } finally { try { await worker.terminate(); } catch {} }
+}
+function bellDialog() {
+    const dlg = document.createElement('dialog'); dlg.className = 'tt-dialog tt-bell';
+    dlg.innerHTML = `<form method="dialog"><h2>${L('导入作息时间表', 'Import bell schedule')}</h2>
+      <p class="muted">${L('作息表只管每节课几点上下课（科目在课程表里）。粘贴文字（每行一项，如「第一节课 8:00—8:40」「阳光体育 9:35—10:05」），或选一张照片 / 截图自动识别。识别结果都可以在下面改。', 'A bell schedule only gives the period times (subjects live in the timetable). Paste text (one item per line, e.g. "Period 1 8:00—8:40"), or pick a photo / screenshot to recognise. Everything can be fixed below.')}</p>
+      <textarea rows="5" data-bell-text placeholder="第一节课 8:00——8:40&#10;第二节课 8:55——9:35&#10;阳光体育30分 9:35——10:05"></textarea>
+      <div class="button-row"><button type="button" data-bell-parse>${L('识别文字', 'Parse text')}</button><label class="tt-filebtn">${L('选择照片 / 截图', 'Choose photo / screenshot')}<input type="file" accept="image/*" data-bell-img></label></div>
+      <div class="tt-crop" data-bell-crop hidden><p class="muted">${L('在图上拖动，框出作息表那一块（不框就识别整张），再点「识别图片」。', 'Drag on the image to select just the schedule (or leave it for the whole image), then tap Recognise.')}</p><canvas data-bell-canvas></canvas><div class="button-row"><button type="button" class="primary" data-bell-ocr>${L('识别图片', 'Recognise image')}</button><button type="button" data-bell-reset>${L('重新框选', 'Reset selection')}</button></div></div>
+      <p class="tt-error" role="status" data-bell-status></p><div data-bell-preview></div>
+      <div class="button-row"><button type="submit" class="primary" data-bell-save disabled>${L('保存为节次', 'Save as periods')}</button><button type="button" data-tt-cancel>${L('取消', 'Cancel')}</button></div></form>`;
+    document.body.append(dlg); dlg.showModal();
+    const $d = s => dlg.querySelector(s), status = $d('[data-bell-status]'), box = $d('[data-bell-preview]'), saveBtn = $d('[data-bell-save]');
+    let rows = [], withEvening = true, group = '', bitmap = null, sel = null;
+    dlg.addEventListener('close', () => dlg.remove());
+    $d('[data-tt-cancel]').onclick = () => dlg.close();
+    const groups = () => [...new Set(rows.filter(r => r.type === 'evening' && r.group).map(r => r.group))];
+    const draw = () => {
+        const gs = groups(); if (gs.length && !gs.includes(group)) group = gs.includes('高中') ? '高中' : gs[0];
+        const typeSel = (r, i) => `<select data-bell-k="type" data-i="${i}" aria-label="${L('类型', 'Type')}">${[['class', L('课', 'Class')], ['break', L('休息', 'Break')], ['evening', L('晚自修', 'Evening')]].map(([v, t]) => `<option value="${v}" ${r.type === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+        const visible = (r) => r.type !== 'evening' || !gs.length || !r.group || r.group === group;
+        box.innerHTML = rows.length ? `<div class="bell-opts">${rows.some(r => r.type === 'evening') ? `<label class="tt-inline"><input type="checkbox" data-bell-evening ${withEvening ? 'checked' : ''}> ${L('包含晚自修', 'Include evening study')}</label>` : ''}
+            ${gs.length > 1 ? `<label>${L('晚自修按', 'Evening for')} <select data-bell-group>${gs.map(g => `<option ${g === group ? 'selected' : ''}>${g}</option>`).join('')}</select></label>` : ''}</div>
+          <div class="bell-rows">${rows.map((r, i) => visible(r) ? `<div class="bell-row ${r.type} ${r.review ? 'review' : ''}" data-bell-row="${i}">${typeSel(r, i)}<input data-bell-k="label" data-i="${i}" value="${esc(r.label)}" aria-label="${L('名称', 'Name')}"><input type="time" data-bell-k="start" data-i="${i}" value="${esc(r.start)}" aria-label="${L('开始', 'Start')}"><input type="time" data-bell-k="end" data-i="${i}" value="${esc(r.end)}" aria-label="${L('结束', 'End')}"><button type="button" data-bell-del="${i}" aria-label="${L('删除这一行', 'Delete row')}">×</button>${r.review ? `<small class="bell-flag">${L('待核对', 'check')}</small>` : ''}</div>` : '').join('')}</div>
+          <button type="button" data-bell-add>＋ ${L('添加一行', 'Add row')}</button>` : '';
+        const out = bellToPeriods(rows, withEvening, group);
+        saveBtn.disabled = !out.periods.length;
+        saveBtn.textContent = L(`保存为节次（${out.periods.length} 节）`, `Save as periods (${out.periods.length})`);
+    };
+    const parse = text => {
+        rows = parseBellText(text); withEvening = rows.some(r => r.type === 'evening');
+        const c = rows.filter(r => r.type === 'class').length, rev = rows.filter(r => r.review).length;
+        status.textContent = rows.length ? L(`识别到 ${c} 节课、${rows.filter(r => r.type === 'break').length} 个休息${rev ? `，${rev} 行待核对` : ''}。请检查后保存。`, `Found ${c} periods, ${rows.filter(r => r.type === 'break').length} breaks${rev ? `, ${rev} to check` : ''}. Check and save.`)
+            : L('没找到时间段。可以手动添加，或换一张更清晰的图。', 'No time ranges found. Add rows by hand, or try a clearer image.');
+        if (!rows.length) rows = [{ type: 'class', label: L('第1节', 'Period 1'), start: '08:00', end: '08:45', group: '', review: true }];
+        draw();
+    };
+    $d('[data-bell-parse]').onclick = () => parse($d('[data-bell-text]').value);
+    box.addEventListener('change', e => {
+        const t = e.target, i = +t.dataset.i;
+        if (t.dataset.bellK && rows[i]) { rows[i][t.dataset.bellK] = t.value; rows[i].review = false; if (t.dataset.bellK === 'type') draw(); else { t.closest('.bell-row')?.classList.remove('review'); t.closest('.bell-row')?.querySelector('.bell-flag')?.remove(); const out = bellToPeriods(rows, withEvening, group); saveBtn.disabled = !out.periods.length; saveBtn.textContent = L(`保存为节次（${out.periods.length} 节）`, `Save as periods (${out.periods.length})`); } }
+        else if ('bellEvening' in t.dataset) { withEvening = t.checked; draw(); }
+        else if ('bellGroup' in t.dataset) { group = t.value; draw(); }
+    });
+    box.addEventListener('click', e => {
+        const del = e.target.closest('[data-bell-del]'), add = e.target.closest('[data-bell-add]');
+        if (del) { rows.splice(+del.dataset.bellDel, 1); draw(); }
+        else if (add) { const last = rows.filter(r => r.type === 'class').at(-1), s = last ? toMin(last.end) + 10 : 480; rows.push({ type: 'class', label: L(`第${rows.filter(r => r.type === 'class').length + 1}节`, `Period ${rows.filter(r => r.type === 'class').length + 1}`), start: fromMin(Math.min(s, 1380)), end: fromMin(Math.min(s + 40, 1435)), group: '', review: false }); draw(); }
+    });
+    // 图片：框选 + OCR
+    const canvas = $d('[data-bell-canvas]');
+    const paint = () => {
+        if (!bitmap) return; const x = canvas.getContext('2d');
+        x.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        if (sel) { const k = canvas.width / bitmap.width; x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, 0, canvas.width, canvas.height); x.drawImage(bitmap, sel.x, sel.y, sel.w, sel.h, sel.x * k, sel.y * k, sel.w * k, sel.h * k); x.strokeStyle = '#4568be'; x.lineWidth = 3; x.strokeRect(sel.x * k, sel.y * k, sel.w * k, sel.h * k); }
+    };
+    const full = () => ({ x: 0, y: 0, w: bitmap.width, h: bitmap.height });
+    $d('[data-bell-img]').onchange = async e => {
+        const file = e.target.files[0]; if (!file) return;
+        try { bitmap = await createImageBitmap(file); } catch { status.textContent = L('无法读取这张图片', 'Cannot read this image'); return; }
+        $d('[data-bell-crop]').hidden = false;
+        const w = Math.min(900, bitmap.width); canvas.width = w; canvas.height = Math.round(bitmap.height * w / bitmap.width); sel = null; paint();
+        status.textContent = '';
+    };
+    let drag = null;
+    const pt = e => { const r = canvas.getBoundingClientRect(), k = bitmap.width / r.width; return { x: Math.max(0, Math.min(bitmap.width, (e.clientX - r.left) * k)), y: Math.max(0, Math.min(bitmap.height, (e.clientY - r.top) * k)) }; };
+    canvas.addEventListener('pointerdown', e => { if (!bitmap) return; drag = pt(e); canvas.setPointerCapture?.(e.pointerId); e.preventDefault(); });
+    canvas.addEventListener('pointermove', e => { if (!drag) return; const p = pt(e); sel = { x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }; paint(); });
+    canvas.addEventListener('pointerup', () => { drag = null; if (sel && (sel.w < 20 || sel.h < 20)) sel = null; paint(); });
+    $d('[data-bell-reset]').onclick = () => { sel = null; paint(); };
+    $d('[data-bell-ocr]').onclick = async () => {
+        if (!bitmap) return; const btn = $d('[data-bell-ocr]'); btn.disabled = true;
+        try {
+            const text = await ocrImageRegion(bitmap, sel || full(), s => { status.textContent = s; });
+            $d('[data-bell-text]').value = text.trim();
+            parse(text);
+            box.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+            status.textContent = L('图片识别结果（不一定准确，请逐行核对，原文已放进上面的文本框）：', 'OCR result (may be imperfect — check each row; the raw text is in the box above): ') + status.textContent;
+        } catch (err) { status.textContent = L('识别失败：', 'OCR failed: ') + (err?.message || err) + L('。可以直接在文本框里输入，或手动添加。', '. Type the times in the box or add rows by hand.'); if (!rows.length) parse(''); }
+        finally { btn.disabled = false; }
+    };
+    dlg.querySelector('form').onsubmit = e => {
+        e.preventDefault();
+        const out = bellToPeriods(rows, withEvening, group);
+        if (!out.periods.length) return;
+        save(t => { t.periods = out.periods; t.breaks = out.breaks; t.preset = 'custom'; }, L(`已设置 ${out.periods.length} 节课的时间`, `Set ${out.periods.length} period times`));
+        dlg.close();
+    };
+}
+
+/* ---------- 导入：网格课表（节次在左、星期在上，学校课表的通常样子） ---------- */
+const CN_NUM = { '零': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+function cnNum(s) {
+    s = String(s || '').trim(); if (/^\d+$/.test(s)) return +s;
+    if (!/^[零一二两三四五六七八九十]+$/.test(s)) return NaN;
+    if (s === '十') return 10;
+    const i = s.indexOf('十');
+    if (i < 0) return s.length === 1 ? CN_NUM[s] : NaN;
+    return (i === 0 ? 1 : CN_NUM[s[0]]) * 10 + (s[i + 1] ? CN_NUM[s[i + 1]] : 0);
+}
+function weekdayName(v) { // 表头用：不把纯数字当星期
+    const s = String(v || '').trim();
+    if (!s || /^\d+$/.test(s)) return null;
+    return parseDay(s.replace(/^(?:星期|周|礼拜)/, m => m)) || (/^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(s) ? parseDay(s) : null);
+}
+const TIME_RANGE = /(\d{1,2})[:：.](\d{2})\s*(?:-+|–|—|~|～|至|到)\s*(\d{1,2})[:：.](\d{2})/;
+const hhmm = (h, m) => String(+h).padStart(2, '0') + ':' + m;
+function parseRowHead(text) {
+    const s = String(text || '').trim(), t = TIME_RANGE.exec(s);
+    const rest = (t ? s.replace(t[0], ' ') : s).replace(/\s+/g, ' ').trim();
+    const m = /^第?\s*([0-9]+|[零一二两三四五六七八九十]+)\s*(?:(?:-|–|~|至|到|、|,)\s*第?\s*([0-9]+|[零一二两三四五六七八九十]+))?\s*(?:节|节次)?$/.exec(rest);
+    let nums = [];
+    if (m) { const a = cnNum(m[1]), b = m[2] ? cnNum(m[2]) : a; if (a >= 0 && b >= a && b - a < 6) for (let i = a; i <= b; i++) nums.push(i); }
+    return { text: s, nums, label: nums.length ? (nums.length > 1 ? `${nums[0]}-${nums.at(-1)}` : String(nums[0])) : rest, start: t ? hhmm(t[1], t[2]) : '', end: t ? hhmm(t[3], t[4]) : '' };
+}
+const SKIP_CELL = /^(?:不排课|空|无|休息|-+|—+|\/|／)$/;
+const SELF_CELL = /^(?:自修|自习|晚自习)$/;
+const SLOT_CELL = /^(等级走班|走班|选考|等级考|选科)\s*([0-9]|[一二三四五六])\s*(?:[/／|]\s*(?:自修|自习))?$/;
+const ROOM_TOKEN = /^(?:[A-Z]{1,6}-?[A-Z]?\d{2,4}[A-Z]?(?:[\\\/][A-Z]{1,6}-?[A-Z]?\d{2,4}[A-Z]?)*|\S*(?:楼|教室|馆|实验室|报告厅)\S*\d+\S*|\S*\d+\S*(?:教室|室|厅))$/;
+function parseCell(raw) {
+    let s = String(raw || '').replace(/[\s　]+/g, ' ').trim(), weeks = '', parity = 'all', room = '', teacher = '';
+    const notes = [];
+    const RANGE = '(?:\\d{1,2}\\s*(?:-|–|~|至)\\s*\\d{1,2}|\\d{1,2})(?:\\s*[,，、]\\s*(?:\\d{1,2}\\s*(?:-|–|~|至)\\s*\\d{1,2}|\\d{1,2}))*';
+    let m = new RegExp(`[（(]\\s*(?:第\\s*)?(${RANGE})\\s*周?\\s*[（(]?\\s*(单|双)?\\s*周?\\s*[)）]?\\s*[)）]`).exec(s)
+        || new RegExp(`(?:第\\s*)?(${RANGE})\\s*周\\s*(?:[（(]?\\s*(单|双)\\s*周?\\s*[)）]?)?`).exec(s);
+    if (m) { weeks = m[1].replace(/\s+/g, '').replace(/[，、]/g, ',').replace(/[–~至]/g, '-'); if (m[2]) parity = m[2] === '单' ? 'odd' : 'even'; s = s.replace(m[0], ' '); }
+    const pm = /[（(]?\s*(单|双)\s*周\s*[)）]?/.exec(s); if (pm) { parity = pm[1] === '单' ? 'odd' : 'even'; s = s.replace(pm[0], ' '); }
+    const tm = /(?:教师|老师|任课)[:：]\s*(\S+)/.exec(s); if (tm) { teacher = tm[1]; s = s.replace(tm[0], ' '); }
+    s = s.replace(/\b[A-Z]{2,}\d{4,}[A-Za-z]*(?:\.[0-9A-Za-z\/\-]+)?/g, code => { notes.push(code); return ' '; });
+    const tokens = s.split(' ').filter(Boolean), keep = [], rooms = [];
+    for (const tok of tokens) (ROOM_TOKEN.test(tok) ? rooms : keep).push(tok);
+    room = rooms.join(' ').replace(/\\/g, ' / ');
+    let name = keep.join(' ');
+    const alt = /\s*或\s*(\S+)$/.exec(name); if (alt && name.length > alt[0].length) { notes.push('或' + alt[1]); name = name.slice(0, alt.index); }
+    return { name: name.replace(/[\s,，;；]+$/, '').trim(), room, teacher, weeks, parity, notes: notes.join(' · ') };
+}
+function decodeTableFile(buf) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, ''); }
+    catch { return new TextDecoder('gb18030').decode(buf); }
+}
+function parseGrid(text) {
+    const lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/).map(l => l.replace(/[  \r]+$/, '')).filter(l => l.trim());
+    if (lines.length < 2) return null;
+    const sep = lines[0].includes('\t') ? '\t' : ',';
+    const split = l => sep === '\t' ? l.split('\t').map(x => x.trim()) : splitRow(l);
+    const header = split(lines[0]), dayCols = [];
+    header.forEach((h, j) => { if (j) { const d = weekdayName(h); if (d) dayCols.push({ col: j, day: d }); } });
+    if (dayCols.length < 3) return null;
+    const rows = [];
+    for (const line of lines.slice(1)) {
+        const cells = split(line);
+        if (cells.length === 1) { const h = parseRowHead(cells[0]); rows.push({ kind: 'break', text: h.label || cells[0], start: h.start, end: h.end }); continue; }
+        const head = parseRowHead(cells[0]);
+        const content = dayCols.map(dc => cells[dc.col] ?? ''), whole = new Set();
+        if (cells.length < header.length) { // 合并单元格复制出来会少列：最后一格铺满到最后一天
+            let k = -1; content.forEach((c, i) => { if (c.trim()) k = i; });
+            if (k >= 0) for (let i = k + 1; i < content.length; i++) { content[i] = content[k]; whole.add(i); whole.add(k); }
+        }
+        if (!head.nums.length && !head.start && content.every(c => !c.trim())) { rows.push({ kind: 'break', text: head.label, start: '', end: '' }); continue; }
+        rows.push({ kind: 'period', head, content, whole });
+    }
+    return { days: dayCols.map(d => d.day), rows, hasTimes: rows.some(r => r.kind === 'period' && r.head.start) };
+}
+function gaokaoElectives() {
+    const st = state.settings || {};
+    if (st.stage !== 'high') return [];
+    const g = st.gaokao || {}, core = /^(语文|数学|英语|外语)$/;
+    const fromSettings = g.system === '312' && g.first ? [g.first, ...(g.second || [])] : [];
+    const fromSubjects = (state.subjects || []).filter(s => s && s.gaokao && !s.archived && !core.test(s.name)).map(s => s.name);
+    return [...new Set([...fromSettings, ...fromSubjects])].filter(Boolean);
+}
+function gridSlots(parsed) {
+    const set = new Map();
+    for (const r of parsed.rows) if (r.kind === 'period') for (const c of r.content) { const m = SLOT_CELL.exec(c.trim()); if (m) set.set(m[1] + cnNum(m[2]), +cnNum(m[2])); }
+    return [...set].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([k, n]) => ({ key: k, n }));
+}
+function gridPeriodSource(parsed, choice) {
+    if (parsed.hasTimes) return null;
+    const nums = parsed.rows.filter(r => r.kind === 'period').flatMap(r => r.head.nums);
+    const covers = list => nums.every(n => list.some(p => p.label === String(n)));
+    if (choice === 'current' || (choice !== 'university8' && TT() && covers(TT().periods))) return { key: 'current', periods: TT()?.periods || PRESETS.university() };
+    return { key: 'university8', periods: PRESETS.university8() };
+}
+/* 把网格解析成要保存的课程。gs = {parsed, mapping, keepSelf, source, deleted:Set} */
+function buildGrid(gs) {
+    const { parsed } = gs, src = gridPeriodSource(parsed, gs.source), errors = [];
+    const prow = parsed.rows.map(r => {
+        if (r.kind !== 'period') return null;
+        if (parsed.hasTimes) { if (!r.head.start) errors.push(L(`「${r.head.text}」没有时间`, `“${r.head.text}” has no time`)); return { start: r.head.start, end: r.head.end }; }
+        const a = src.periods.find(p => p.label === String(r.head.nums[0])), b = src.periods.find(p => p.label === String(r.head.nums.at(-1)));
+        if (!a || !b) { errors.push(L(`「${r.head.text}」找不到对应的节次时间`, `No period time for “${r.head.text}”`)); return { start: '', end: '' }; }
+        return { start: a.start, end: b.end };
+    });
+    const periods = parsed.hasTimes ? parsed.rows.filter(r => r.kind === 'period' && r.head.start).map(r => P(r.head.label, r.head.start, r.head.end)) : (src.key === 'current' ? null : src.periods);
+    const cells = [];
+    parsed.days.forEach((day, di) => {
+        let run = null;
+        const flush = () => { if (run) cells.push(run); run = null; };
+        parsed.rows.forEach((r, ri) => {
+            if (r.kind !== 'period') { flush(); return; }
+            const raw = (r.content[di] || '').trim();
+            if (!raw || SKIP_CELL.test(raw)) { flush(); return; }
+            const prev = run && parsed.rows[run.rows.at(-1)], consecutive = prev && run.rows.at(-1) === ri - 1 && (!prev.head.nums.length || !r.head.nums.length || r.head.nums[0] === prev.head.nums.at(-1) + 1);
+            if (run && run.raw === raw && consecutive) { run.rows.push(ri); if (r.whole.has(di)) run.whole = true; return; }
+            flush(); run = { day, di, raw, rows: [ri], whole: r.whole.has(di) };
+        });
+        flush();
+    });
+    const out = [];
+    for (const c of cells) {
+        const id = `${c.day}:${c.rows[0]}`, a = prow[c.rows[0]], b = prow[c.rows.at(-1)];
+        const slot = SLOT_CELL.exec(c.raw);
+        let cls, kind = 'class';
+        if (slot) {
+            const key = slot[1] + cnNum(slot[2]), v = String(gs.mapping[key] ?? '').trim();
+            if (!v || SELF_CELL.test(v)) { kind = gs.keepSelf ? 'class' : 'self'; cls = { name: '自修', notes: key }; }
+            else cls = { name: v, notes: key };
+            cls.slot = key;
+        } else if (SELF_CELL.test(c.raw)) { kind = gs.keepSelf ? 'class' : 'self'; cls = { name: c.raw }; }
+        else cls = parseCell(c.raw);
+        if (!cls.name) { kind = 'skip'; cls.name = c.raw; }
+        out.push({ id, kind, deleted: gs.deleted.has(id), rowFrom: c.rows[0], rowTo: c.rows.at(-1), whole: c.whole, raw: c.raw,
+            cls: { room: '', teacher: '', weeks: '', parity: 'all', notes: '', ...cls, day: c.day, start: a?.start || '', end: b?.end || '' } });
+    }
+    for (const o of out) if (o.kind === 'class' && !(toMin(o.cls.end) > toMin(o.cls.start))) o.kind = 'bad';
+    return { cells: out, periods, source: src, errors: [...new Set(errors)], classes: out.filter(o => o.kind === 'class' && !o.deleted).map(o => o.cls) };
+}
+function gridPreviewHTML(gs, res) {
+    const { parsed } = gs, slots = gridSlots(parsed), electives = gaokaoElectives();
+    const POOL = ['物理', '化学', '生物', '历史', '地理', '政治', '技术'];
+    const slotUI = slots.length ? `<fieldset class="tt-slots"><legend>${L('走班 / 选考课对应哪一门？', 'Which subject is each elective slot?')}</legend>${slots.map(s => {
+        const v = gs.mapping[s.key] ?? '';
+        const control = electives.length
+            ? `<select data-tt-slot="${esc(s.key)}">${[...electives, ...(v && !electives.includes(v) && v !== '自修' ? [v] : [])].map(o => `<option ${o === v ? 'selected' : ''} data-user-text>${esc(o)}</option>`).join('')}<option value="自修" ${v === '自修' ? 'selected' : ''}>${L('自修（不选这门）', 'Self-study')}</option></select>`
+            : `<input data-tt-slot="${esc(s.key)}" list="tt-slot-pool" value="${esc(v)}" placeholder="${L('如：物理；留空 = 自修', 'e.g. Physics; empty = self-study')}">`;
+        return `<label class="tt-slot-row"><span data-user-text>${esc(s.key)}</span><b>→</b>${control}</label>`;
+    }).join('')}<datalist id="tt-slot-pool">${POOL.map(o => `<option value="${o}">`).join('')}<option value="自修"></datalist></fieldset>` : '';
+    const opts = `<div class="tt-grid-opts"><label class="tt-inline"><input type="checkbox" data-tt-keepself ${gs.keepSelf ? 'checked' : ''}> ${L('保留自修课', 'Keep self-study periods')}</label>
+      ${parsed.hasTimes ? `<span class="muted">${L(`将按表格里的时间设置 ${res.periods.length} 节课的节次`, `Periods will be set from the table's ${res.periods.length} time slots`)}</span>`
+        : `<label>${L('节次时间', 'Period times')}<select data-tt-source><option value="current" ${res.source.key === 'current' ? 'selected' : ''}>${L('沿用当前节次设置', 'Keep current periods')}</option><option value="university8" ${res.source.key === 'university8' ? 'selected' : ''}>${L('大学（8:00 起，每节 45 分钟）', 'University (8:00 start, 45-min)')}</option></select></label>`}
+      <label class="tt-inline"><input type="checkbox" data-tt-replace ${gs.replace ? 'checked' : ''}> ${L('导入前清空现有课程', 'Clear existing classes first')}</label></div>`;
+    const days = parsed.days, rowsTpl = parsed.rows.map(r => r.kind === 'break' ? 'auto' : 'minmax(38px,auto)').join(' ');
+    const heads = `<div class="tg-corner"></div>` + days.map((d, i) => `<div class="tg-day" style="grid-column:${i + 2};grid-row:1">${dayName(d)}</div>`).join('')
+        + parsed.rows.map((r, ri) => r.kind === 'break'
+            ? `<div class="tg-break" style="grid-row:${ri + 2};grid-column:1/${days.length + 2}">${L('已忽略：', 'Ignored: ')}<span data-user-text>${esc(r.text)}</span>${r.start ? ` ${r.start}–${r.end}` : ''}</div>`
+            : `<div class="tg-head" style="grid-row:${ri + 2};grid-column:1"><b data-user-text>${esc(/^\d/.test(r.head.label) ? L(`第${r.head.label}节`, `P${r.head.label}`) : r.head.label)}</b>${(() => { const t = res.cells.find(c => c.rowFrom === ri)?.cls; const p = parsed.hasTimes ? r.head : t; return p?.start ? `<small>${p.start}</small>` : ''; })()}</div>`).join('');
+    const blocks = res.cells.map(c => {
+        const cl = c.cls, label = c.kind === 'self' ? L('自修（不导入）', 'Self-study (skipped)') : c.kind === 'bad' ? L('时间无效', 'invalid time') : '';
+        return `<div class="tg-cell ${c.kind} ${c.deleted ? 'deleted' : ''} ${c.rowTo > c.rowFrom ? 'merged' : ''}" style="grid-row:${c.rowFrom + 2}/${c.rowTo + 3};grid-column:${days.indexOf(cl.day) + 2}" title="${esc(c.raw)}">
+          <b data-user-text>${esc(cl.name)}</b>${cl.room ? `<span data-user-text>${esc(cl.room)}</span>` : ''}<small class="tg-time">${cl.start}–${cl.end}</small>${cl.weeks || cl.parity !== 'all' || c.whole || label ? `<small>${[cl.weeks || cl.parity !== 'all' ? esc(weeksLabel(cl)) : '', c.whole ? L('整行', 'whole row') : '', label].filter(Boolean).join(' · ')}</small>` : ''}
+          ${cl.notes ? `<small class="tg-notes" data-user-text>${esc(cl.notes)}</small>` : ''}
+          ${c.kind === 'class' || c.kind === 'bad' ? `<button type="button" class="tg-del" data-tt-gdel="${esc(c.id)}" aria-label="${c.deleted ? L('恢复', 'Restore') : L('删除这格', 'Remove this cell')}">${c.deleted ? '↺' : '×'}</button>` : ''}</div>`;
+    }).join('');
+    return slotUI + opts + (res.errors.length ? `<p class="tt-error">${res.errors.map(esc).join('<br>')}</p>` : '')
+        + `<p class="muted">${L('下面是将要保存的课表。点 × 去掉识别错的格子。', 'This is the timetable as it will be saved. Tap × to drop a wrong cell.')}</p>
+        <div class="tg-scroll"><div class="tg" style="grid-template-columns:52px repeat(${days.length},minmax(0,1fr));grid-template-rows:auto ${rowsTpl}">${heads}${blocks}</div></div>`;
+}
+
 function addClasses(list, extra) {
     return save(t => {
         extra?.(t);
         for (const c of list) {
             const dup = t.classes.find(x => x.name === c.name && +x.day === +c.day && x.start === c.start && x.end === c.end && (x.room || '') === (c.room || '') && x.parity === c.parity);
-            const row = { id: dup?.id || uid(), name: c.name, room: c.room || '', teacher: c.teacher || '', day: +c.day, start: c.start, end: c.end, weeks: c.weeks || '', parity: c.parity || 'all', color: dup?.color || pickColor(c.name, t.classes) };
+            const row = { id: dup?.id || uid(), name: c.name, room: c.room || '', teacher: c.teacher || '', notes: c.notes || dup?.notes || '', day: +c.day, start: c.start, end: c.end, weeks: c.weeks || '', parity: c.parity || 'all', color: dup?.color || pickColor(c.name, t.classes) };
             t.classes = t.classes.filter(x => x.id !== row.id); t.classes.push(row);
         }
     }, L(`已导入 ${list.length} 门课`, `Imported ${list.length} classes`));
@@ -5700,13 +6037,22 @@ function importDialog(kind) {
     dlg.innerHTML = `<form method="dialog"><h2>${isICS ? L('从 .ics 导入课程', 'Import classes from .ics') : L('粘贴表格导入', 'Import from a pasted table')}</h2>
       ${isICS ? `<p class="muted">${L('从教务系统 / Learning Mall / e-Bridge 导出日历（.ics），每周重复的课会自动合并成一门课并算出上课周。', 'Export your calendar (.ics) from your school system; weekly repeats are merged into one class with its weeks.')}</p><label>${L('选择 .ics 文件', 'Choose .ics file')}<input type="file" accept=".ics,text/calendar" data-tt-file></label>
         <label class="tt-inline"><input type="checkbox" data-tt-autostart ${tt?.classes?.length ? '' : 'checked'}> <span data-tt-autostart-label>${L('以最早一节课所在周为第 1 周', 'Use the week of the earliest class as week 1')}</span></label>`
-        : `<p class="muted">${L('每行一门课，列顺序：星期, 开始, 结束, 课程, 教室, 周次[, 老师]。可直接从 Excel 复制粘贴；星期写 1–7 或 周一；周次如 1-16、1-15单、2-16双；开始也可写节次如 1-2（结束留空）。', 'One class per line: day, start, end, course, room, weeks[, teacher]. Paste straight from Excel; day as 1–7 or Mon; weeks like 1-16, 1-15 odd; start may be periods like 1-2 (leave end empty).')}</p>
+        : `<p class="muted">${L('直接粘贴学校的课表网格（第一行是星期、第一列是节次，可带时间），或每行一门课。可从 Excel / 网页表格复制，也可以选文件（.csv / .tsv / .txt，支持 GBK 编码）。', 'Paste your school timetable grid (weekdays across the top, periods down the side, times optional), or one class per line. Copy from Excel / a web page, or choose a file (.csv / .tsv / .txt, GBK supported).')}</p>
+        <label>${L('选择表格文件', 'Choose a table file')}<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" data-tt-tablefile></label>
+        <details class="tt-rowhelp"><summary>${L('每行一门课的格式', 'One-class-per-line format')}</summary><p class="muted">${L('每行一门课，列顺序：星期, 开始, 结束, 课程, 教室, 周次[, 老师]。可直接从 Excel 复制粘贴；星期写 1–7 或 周一；周次如 1-16、1-15单、2-16双；开始也可写节次如 1-2（结束留空）。', 'One class per line: day, start, end, course, room, weeks[, teacher]. Paste straight from Excel; day as 1–7 or Mon; weeks like 1-16, 1-15 odd; start may be periods like 1-2 (leave end empty).')}</p></details>
         <textarea rows="6" data-tt-csv placeholder="周一,09:00,10:50,高等数学,SD101,1-16\n周三,14:00,15:50,大学物理,EB202,1-15单"></textarea><button type="button" data-tt-preview>${L('预览', 'Preview')}</button>`}
       <div data-tt-preview-box></div><p class="tt-error" role="status"></p>
       <div class="button-row"><button type="submit" class="primary" data-tt-confirm disabled>${L('导入选中', 'Import selected')}</button><button type="button" data-tt-cancel>${L('取消', 'Cancel')}</button></div></form>`;
     document.body.append(dlg); dlg.showModal();
     const box = dlg.querySelector('[data-tt-preview-box]'), msg = dlg.querySelector('.tt-error'), ok = dlg.querySelector('[data-tt-confirm]');
-    let rows = [], extra = null, occ = null;
+    let rows = [], extra = null, occ = null, grid = null, gridRes = null;
+    const showGrid = () => {
+        gridRes = buildGrid(grid);
+        box.innerHTML = gridPreviewHTML(grid, gridRes);
+        const n = gridRes.classes.length, skipped = gridRes.cells.filter(c => c.kind === 'self').length;
+        msg.textContent = L(`识别为课表网格：将导入 ${n} 门课`, `Detected a timetable grid: ${n} classes to import`) + (skipped ? L(`，${skipped} 格自修不导入`, `, ${skipped} self-study cells skipped`) : '');
+        ok.disabled = !n || gridRes.errors.length > 0; ok.textContent = L(`导入（${n}）`, `Import (${n})`);
+    };
     dlg.addEventListener('close', () => dlg.remove());
     dlg.querySelector('[data-tt-cancel]').onclick = () => dlg.close();
     const show = () => {
@@ -5732,9 +6078,43 @@ function importDialog(kind) {
             catch (err) { msg.textContent = L('读取失败：', 'Could not read: ') + err.message; }
         };
         dlg.querySelector('[data-tt-autostart]').onchange = regroupICS;
-    } else dlg.querySelector('[data-tt-preview]').onclick = () => { rows = parseCSV(dlg.querySelector('[data-tt-csv]').value); extra = null; show(); };
+    } else {
+        const area = dlg.querySelector('[data-tt-csv]');
+        const preview = () => {
+            const text = area.value, parsed = parseGrid(text);
+            if (parsed) {
+                const electives = gaokaoElectives(), mapping = {};
+                gridSlots(parsed).forEach(s => { mapping[s.key] = electives[s.n - 1] || ''; });
+                grid = { parsed, mapping, keepSelf: false, source: 'auto', replace: false, deleted: new Set() };
+                showGrid();
+            } else { grid = null; rows = parseCSV(text); extra = null; show(); }
+        };
+        dlg.querySelector('[data-tt-preview]').onclick = preview;
+        dlg.querySelector('[data-tt-tablefile]').onchange = async e => {
+            const file = e.target.files[0]; if (!file) return;
+            try { area.value = decodeTableFile(await file.arrayBuffer()); preview(); } catch (err) { msg.textContent = L('读取失败：', 'Could not read: ') + err.message; }
+        };
+        box.addEventListener('change', e => {
+            if (!grid) return; const t = e.target;
+            if (t.dataset.ttSlot) grid.mapping[t.dataset.ttSlot] = t.value;
+            else if ('ttKeepself' in t.dataset) grid.keepSelf = t.checked;
+            else if ('ttSource' in t.dataset) grid.source = t.value;
+            else if ('ttReplace' in t.dataset) grid.replace = t.checked;
+            else return;
+            showGrid();
+        });
+        box.addEventListener('click', e => {
+            const b = e.target.closest('[data-tt-gdel]'); if (!b || !grid) return;
+            e.preventDefault(); const id = b.dataset.ttGdel; grid.deleted.has(id) ? grid.deleted.delete(id) : grid.deleted.add(id); showGrid();
+        });
+    }
     dlg.querySelector('form').onsubmit = e => {
         e.preventDefault();
+        if (grid && gridRes) {
+            const res = gridRes, rep = grid.replace;
+            addClasses(res.classes, t => { if (rep) t.classes = []; if (res.periods) { t.periods = res.periods; t.preset = res.source?.key === 'university8' ? 'university8' : 'custom'; } });
+            dlg.close(); return;
+        }
         const picked = [...box.querySelectorAll('[data-pick]')].filter(x => x.checked).map(x => rows[+x.dataset.pick].cls);
         if (!picked.length) { msg.textContent = L('请至少选择一门课', 'Select at least one class'); return; }
         addClasses(picked, extra); dlg.close();
@@ -5800,10 +6180,11 @@ document.addEventListener('click', e => {
     else if ('ttAdd' in d) classDialog(null);
     else if (d.ttWeekShift) { ttWeekOffset += +d.ttWeekShift; render(); }
     else if ('ttWeekNow' in d) { ttWeekOffset = 0; render(); }
-    else if (d.ttPreset) { if (TT()?.classes?.length && !confirm(L('套用模板会替换当前节次时间（课程保留原时间）。继续？', 'Apply preset? Period times are replaced (classes keep their times).'))) return stop(e); save(t => { t.preset = d.ttPreset; t.periods = PRESETS[d.ttPreset](); }, L('已套用节次模板', 'Preset applied')); }
+    else if (d.ttPreset) { if (TT()?.classes?.length && !confirm(L('套用模板会替换当前节次时间（课程保留原时间）。继续？', 'Apply preset? Period times are replaced (classes keep their times).'))) return stop(e); save(t => { t.preset = d.ttPreset; t.periods = PRESETS[d.ttPreset](); t.breaks = PRESET_BREAKS[d.ttPreset]?.() || []; }, L('已套用节次模板', 'Preset applied')); }
     else if ('ttPeriodAdd' in d) save(t => { const last = t.periods.at(-1), s = last ? toMin(last.end) + 10 : 540; t.periods.push(P(String(t.periods.filter(p => /^\d+$/.test(p.label)).length + 1), fromMin(Math.min(s, 1380)), fromMin(Math.min(s + 45, 1435)))); t.preset = 'custom'; });
     else if (d.ttPeriodDel != null) save(t => { t.periods.splice(+d.ttPeriodDel, 1); t.preset = 'custom'; });
     else if ('ttClear' in d) { if (confirm(L('清空所有课程？此操作不可撤销（建议先导出备份）。', 'Clear all classes? This cannot be undone (export a backup first).'))) save(t => { t.classes = []; }, L('已清空课程', 'Classes cleared')); }
+    else if ('ttBell' in d) bellDialog();
     else if ('ttImportIcs' in d) importDialog('ics');
     else if ('ttImportCsv' in d) importDialog('csv');
     else if (d.wsShift) { wsOffset = Math.min(0, wsOffset + +d.wsShift); render(); }
@@ -5862,6 +6243,15 @@ css.textContent = `
 .tt-class b{font-size:13px;word-break:break-word}.tt-class small{opacity:.85;font-size:11px}
 .tt-class.off{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 14%,#fff) 0 6px,color-mix(in srgb,var(--c) 8%,#fff) 6px 12px);color:color-mix(in srgb,var(--c) 70%,#333);flex:0 1 auto}
 .tt-class.inline{display:inline-flex;flex-direction:row;gap:8px;padding:8px 12px}
+.tt-break{font-size:11px;color:#8a9696;background:repeating-linear-gradient(90deg,#efede5 0 8px,#f6f4ee 8px 16px);border-radius:6px;padding:2px 8px;line-height:1.4}
+.tt-filebtn{position:relative;display:inline-flex!important;align-items:center;justify-content:center;flex-direction:row!important;margin:0!important;padding:8px 14px;min-height:40px;border:1px solid #dfe5ee;border-radius:10px;background:#fff;cursor:pointer}.tt-filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tt-crop canvas{width:100%;height:auto;border-radius:8px;touch-action:none;cursor:crosshair;display:block;margin:6px 0}
+.bell-opts{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;margin:6px 0}.bell-opts label{margin:0!important}
+.bell-rows{display:grid;gap:6px;max-height:46vh;overflow:auto;padding:2px}
+.bell-row{display:grid;grid-template-columns:84px minmax(0,1fr) 92px 92px 36px;gap:6px;align-items:center;padding:4px;border-radius:8px}
+.bell-row input,.bell-row select{min-width:0;margin:0}.bell-row button{margin:0;min-height:36px;padding:0}
+.bell-row.break{background:#f3f1ea}.bell-row.evening{background:color-mix(in srgb,#8a5cb8 8%,transparent)}.bell-row.review{box-shadow:inset 0 0 0 2px #e0a458;background:#fdf3e4}
+.bell-flag{grid-column:1/-1;color:#b4552d;font-size:11px;margin-top:-4px}
 .tt-settings{margin-top:16px}.tt-settings summary{cursor:pointer;font-weight:600;padding:8px 0}
 .tt-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tt-form label{display:flex;flex-direction:column;gap:4px}
@@ -5880,10 +6270,24 @@ css.textContent = `
 .tt-colors input:checked+i{outline:3px solid #23302f;outline-offset:2px}
 .tt-colors input:focus-visible+i{outline:3px solid #4568be;outline-offset:2px}
 .tt-error{color:#b4552d;min-height:1.2em;margin:6px 0}
-.tt-import textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:13px}
+.tt-import textarea,.tt-bell textarea{width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:13px}
 .tt-preview{max-height:260px;overflow:auto;margin-top:8px;border:1px solid #e4e8df;border-radius:10px}
 .tt-preview table{width:100%;border-collapse:collapse;font-size:13px}.tt-preview th,.tt-preview td{padding:6px 8px;border-bottom:1px solid #eef0ea;text-align:left;white-space:nowrap}
 .tt-preview tr.bad td{color:#b4552d;white-space:normal}.tt-preview input{width:auto}
+.tt-slots{border:1px solid #e4e8df;border-radius:12px;padding:8px 12px;margin:10px 0}.tt-slots legend{padding:0 4px;font-weight:600}
+.tt-slot-row{display:grid!important;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;margin:6px 0!important}.tt-slot-row select,.tt-slot-row input{min-width:0}
+.tt-grid-opts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:6px 0}.tt-grid-opts label{margin:0}
+.tg-scroll{max-height:56vh;overflow:auto;border:1px solid #e4e8df;border-radius:10px;padding:4px;margin-top:6px}
+.tg{display:grid;gap:2px;font-size:11px;min-width:min-content}
+.tg-day{text-align:center;font-weight:600;font-size:12px;padding:3px 0}
+.tg-head{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#6b7a7a;line-height:1.2}.tg-head b{color:#3b4848;white-space:nowrap}
+.tg-break{font-size:10px;color:#8a9696;background:#f3f1ea;border-radius:6px;padding:1px 6px}
+.tg-cell{position:relative;display:flex;flex-direction:column;gap:1px;padding:3px 18px 3px 5px;border-radius:7px;background:color-mix(in srgb,#4568be 13%,#fff);border-left:3px solid #4568be;min-width:0;line-height:1.25;overflow:hidden}
+.tg-cell b{font-size:12px;word-break:break-word}.tg-cell span,.tg-cell small{word-break:break-all;color:#4c5a5a}.tg-cell .tg-notes{color:#8a9696}
+.tg-cell.self,.tg-cell.skip{background:#f3f1ea;border-left-color:#c9c6bb;opacity:.75}.tg-cell.bad{background:#fbe9e2;border-left-color:#b4552d}
+.tg-cell.deleted{opacity:.4;text-decoration:line-through;background:#f3f1ea;border-left-color:#c9c6bb}
+.tg-del{position:absolute;top:1px;right:1px;width:22px;height:22px;min-height:0!important;min-width:0!important;padding:0!important;margin:0;border-radius:6px;font-size:14px;line-height:1;background:rgba(255,255,255,.8)}
+.tt-rowhelp summary{cursor:pointer;color:#4568be;font-size:13px}
 .ws-nav{display:flex;align-items:center;gap:8px}.ws-nav button{min-width:40px;min-height:40px}
 .ws-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0}
 .ws-block{border:1px solid #e4e8df;border-radius:14px;padding:12px 14px;background:#fffdf8}
@@ -5905,6 +6309,10 @@ css.textContent = `
  .tt-form{grid-template-columns:1fr 1fr}
  .tt-weekend{margin-left:0}
  .ws-mini-stats b{font-size:16px}
+ .bell-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px}.bell-row [data-bell-k=type]{grid-column:1;grid-row:1}.bell-row [data-bell-k=label]{grid-column:2;grid-row:1}.bell-row [data-bell-del]{grid-column:3;grid-row:1/3;height:100%}.bell-row [data-bell-k=start]{grid-column:1;grid-row:2}.bell-row [data-bell-k=end]{grid-column:2;grid-row:2}.bell-flag{grid-row:3}
+ .tg-cell{padding:3px 3px 3px 4px}.tg{font-size:10px}.tg-cell b{font-size:11px;padding-right:18px}.tg-cell .tg-time,.tg-cell .tg-notes{display:none}.tg-cell.merged .tg-time{display:block}
+ .tt-import .tg-del{width:22px;height:22px;font-size:13px}
+ .tt-import{padding-left:12px;padding-right:12px}
  .tt-top{flex-direction:column;align-items:stretch}
  .tt-top .button-row button{flex:1 1 auto;min-height:44px}
 }`;
@@ -5914,7 +6322,7 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
     '课程表': 'Timetable', '学习周报': 'Weekly summary', '下一节课': 'Next class', '今天没有课了': 'No more classes today'
 });
 
-window.campusTimetable = { weekNo, lessonsOn, nextClass, weekSummary, weekPack, parseCSV, parseICSClasses, compressWeeks, parseWeeks, PRESETS, open: openTimetable, openWeekly };
+window.campusTimetable = { parseBellText, bellToPeriods, parseGrid, buildGrid, parseCell, parseRowHead, weekNo, lessonsOn, nextClass, weekSummary, weekPack, parseCSV, parseICSClasses, compressWeeks, parseWeeks, PRESETS, open: openTimetable, openWeekly };
 render();
 })();
 </script>
