@@ -5995,6 +5995,10 @@ if (typeof workbenchLocale === 'object') {
 }
 syncPractice();
 restorePracticeSubject();
+render();
+})();
+</script>
+<script>
 /* 功能升级：AI 连接（自带 API Key，OpenAI 兼容接口）。
    替换原先依赖本机 18876 启动器的 AI 入口（ai-connection.html / __health / DeepSeek讲解本题）。
    1) AI 页：服务商预设（DeepSeek / Kimi / 通义千问 / 豆包 / 智谱 / 自定义）、密钥只存本机、测试连接、每月 Token 预算与用量；
@@ -6656,6 +6660,10 @@ if (typeof setWorkbenchLanguage === 'function') {
 }
 // 供测试/调试：不暴露密钥
 window.campusDeskAI = { configured, providerLabel: () => providerLabel(), usage, presets: Object.keys(PRESETS) };
+render();
+})();
+</script>
+<script>
 /* 功能升级：多设备同步（坚果云 / 任意 WebDAV）+ 每日自动本机备份。
    - 同步只传 state（文字数据），图片附件（IndexedDB 媒体）暂不同步。
    - 合并沿用已有 mergeBackup（按编号合并、updatedAt 新者优先、deletedRecords 删除标记），
