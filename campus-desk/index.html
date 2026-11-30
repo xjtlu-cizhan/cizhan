@@ -5186,4 +5186,669 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, { 
 render();
 })();
 </script>
+<script>
+/* 功能升级：AI 连接（自带 API Key，OpenAI 兼容接口）。
+   替换原先依赖本机 18876 启动器的 AI 入口（ai-connection.html / __health / DeepSeek讲解本题）。
+   1) AI 页：服务商预设（DeepSeek / Kimi / 通义千问 / 豆包 / 智谱 / 自定义）、密钥只存本机、测试连接、每月 Token 预算与用量；
+   2) 刷题与错题本：讲解本题（浏览器内流式输出）、分步提示、举一反三（生成相似题，预览后加入题库）；
+   3) AI 页：学习助手对话，可选附带今日待办 / 本周专注 / 错题薄弱考点的简短摘要（发送前可预览）。
+   未配置服务时保留原来的「复制提示词 → 粘贴 / 编辑解析」流程。
+   网络：App 内走 window.campusDesk.fetch（Rust 转发，无跨域限制，但只能一次性返回，故不流式）；网页版用 fetch 流式。
+   密钥：独立 localStorage 键，不进 state、不进导出/同步，不写日志，错误信息里也会抹掉。 */
+(() => {
+const EN = () => typeof workbenchLocale === 'object' && workbenchLocale.language === 'en';
+const L = (zh, en) => EN() ? en : zh;
+
+const CFG_KEY = 'wbshare-ai-config';     // 服务商 / 地址 / 模型 / 预算（本机设置）
+const SECRET_KEY = 'wbshare-ai-secret';  // API 密钥（本机，按服务商分别保存）
+const USAGE_KEY = 'wbshare-ai-usage';    // 本月用量（本机）
+const CHAT_KEY = 'wbshare-ai-chat';      // 学习助手对话（本机，最多 40 条）
+
+const PRESETS = {
+    deepseek: { name: 'DeepSeek', en: 'DeepSeek', base: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-v4-pro'], streamUsage: true, keyURL: 'https://platform.deepseek.com/api_keys' },
+    kimi: { name: 'Kimi（月之暗面）', en: 'Kimi (Moonshot)', base: 'https://api.moonshot.cn/v1', models: ['kimi-k3.1-pro', 'moonshot-v1-8k'], streamUsage: false, keyURL: 'https://platform.moonshot.cn/console/api-keys' },
+    qwen: { name: '通义千问（阿里云百炼）', en: 'Qwen (DashScope)', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-flash', 'qwen-max'], streamUsage: true, keyURL: 'https://bailian.console.aliyun.com/' },
+    doubao: { name: '豆包（火山方舟）', en: 'Doubao (Volcengine Ark)', base: 'https://ark.cn-beijing.volces.com/api/v3', models: [], modelHint: 'ep-… 接入点 ID 或 doubao-seed-… 模型 ID', streamUsage: true, keyURL: 'https://console.volcengine.com/ark' },
+    glm: { name: '智谱 GLM', en: 'Zhipu GLM', base: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-5.3'], streamUsage: false, keyURL: 'https://open.bigmodel.cn/usercenter/apikeys' },
+    custom: { name: '自定义（OpenAI 兼容）', en: 'Custom (OpenAI-compatible)', base: '', models: [], streamUsage: true }
+};
+const presetName = id => EN() ? PRESETS[id].en : PRESETS[id].name;
+const shortName = id => presetName(id).replace(/[（(].*$/, '').trim();
+
+/* ---------- 本机存储 ---------- */
+function readJSON(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; }
+}
+function writeJSON(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { toast(L('本机存储已满，设置未保存', 'Local storage full; not saved')); return false; } }
+function cfg() {
+    const raw = readJSON(CFG_KEY, {});
+    const preset = PRESETS[raw.preset] ? raw.preset : 'deepseek';
+    const p = raw.presets?.[preset] || {};
+    return { preset, base: String(p.base ?? PRESETS[preset].base).trim(), model: String(p.model ?? (PRESETS[preset].models[0] || '')).trim(), budget: Math.max(0, Number(raw.budget) || 0), raw };
+}
+function saveCfg({ preset, base, model, budget }) {
+    const raw = readJSON(CFG_KEY, {});
+    if (preset) raw.preset = preset;
+    const id = raw.preset || 'deepseek';
+    raw.presets ??= {};
+    raw.presets[id] = { ...(raw.presets[id] || {}), ...(base !== undefined ? { base } : {}), ...(model !== undefined ? { model } : {}) };
+    if (budget !== undefined) raw.budget = budget;
+    return writeJSON(CFG_KEY, raw);
+}
+const secret = (preset = cfg().preset) => String(readJSON(SECRET_KEY, {})[preset] || '');
+function setSecret(preset, key) { const all = readJSON(SECRET_KEY, {}); if (key) all[preset] = key; else delete all[preset]; return writeJSON(SECRET_KEY, all); }
+function configured() { const c = cfg(); return !!(c.base && c.model && secret(c.preset)); }
+const providerLabel = (c = cfg()) => shortName(c.preset) + ' · ' + c.model;
+
+// 错误信息里抹掉密钥（服务商有时会回显）
+function scrub(text) {
+    let out = String(text ?? '');
+    for (const k of Object.values(readJSON(SECRET_KEY, {}))) if (k && k.length > 5) out = out.split(k).join('[密钥]');
+    return out.replace(/\b(sk|ak)-[A-Za-z0-9_-]{8,}/g, '[密钥]').replace(/Bearer\s+\S+/gi, 'Bearer [密钥]');
+}
+
+/* ---------- 用量与预算 ---------- */
+const thisMonth = () => today().slice(0, 7);
+function usage() { const u = readJSON(USAGE_KEY, {}); return u.month === thisMonth() ? u : { month: thisMonth(), prompt: 0, completion: 0, total: 0, calls: 0, estimated: 0 }; }
+function addUsage(u, estimatedTokens) {
+    const cur = usage(), before = cur.total, budget = cfg().budget;
+    cur.calls++;
+    if (u) {
+        const p = Number(u.prompt_tokens) || 0, c = Number(u.completion_tokens) || 0, t = Number(u.total_tokens) || p + c;
+        cur.prompt += p; cur.completion += c; cur.total += t;
+    } else { cur.total += estimatedTokens; cur.estimated = (cur.estimated || 0) + estimatedTokens; }
+    writeJSON(USAGE_KEY, cur);
+    if (budget && before < budget && cur.total >= budget)
+        toast(L(`本月 AI 用量已达到你设的预算（${budget.toLocaleString()} tokens）`, `Monthly AI budget reached (${budget.toLocaleString()} tokens)`));
+    for (const el of document.querySelectorAll('[data-ai-usage]')) el.outerHTML = usageHTML();
+}
+function budgetGate() {
+    const budget = cfg().budget, u = usage();
+    if (!budget || u.total < budget) return true;
+    return confirm(L(`本月 AI 用量 ${u.total.toLocaleString()} tokens，已超过你设的预算 ${budget.toLocaleString()}。仍要继续调用吗？`,
+        `This month's AI usage (${u.total.toLocaleString()} tokens) exceeds your budget (${budget.toLocaleString()}). Continue anyway?`));
+}
+
+/* ---------- 请求 ---------- */
+class AIError extends Error { constructor(message, code) { super(message); this.code = code; } }
+const CORS_MSG = () => L('网页版可能被浏览器拦截跨站请求，请在 App 中使用，或检查服务商是否允许浏览器访问（也请确认网络和接口地址无误）。',
+    'The browser may have blocked this cross-site request. Use the App, or check that the provider allows browser access (and that the network and Base URL are correct).');
+function httpError(status, bodyText) {
+    let detail = '';
+    try { const j = JSON.parse(bodyText); detail = j.error?.message || j.message || j.error_msg || (typeof j.error === 'string' ? j.error : ''); }
+    catch { detail = String(bodyText || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
+    detail = scrub(detail).slice(0, 180);
+    const balance = L('账户余额不足（402），请到服务商控制台充值后再试。', 'Insufficient balance (402). Top up in the provider console.');
+    let msg = ({
+        400: L('请求被拒绝（400）：模型名或参数可能不被支持。', 'Request rejected (400): model or parameters may be unsupported.'),
+        401: L('密钥无效或已过期（401）。请检查 API Key 是否复制完整、是否属于当前服务商。', 'Invalid or expired API key (401). Check that the key is complete and belongs to this provider.'),
+        402: balance,
+        403: L('没有权限（403）：该密钥无权使用此模型，或账户尚未开通。', 'Forbidden (403): this key cannot use the model, or the account is not activated.'),
+        404: L('接口地址或模型名不正确（404）。请检查 Base URL 和模型名。', 'Wrong Base URL or model name (404).'),
+        429: L('请求太频繁或额度已用完（429），请稍后再试。', 'Rate limited or quota exhausted (429). Try again later.')
+    })[status] || (status >= 500 ? L(`服务商暂时出错（${status}），请稍后重试。`, `Provider error (${status}). Try again later.`) : L(`请求失败（${status}）。`, `Request failed (${status}).`));
+    if (status !== 401 && status !== 402 && /insufficient|balance|余额|欠费|arrear/i.test(detail)) msg = balance;
+    return new AIError(msg + (detail ? ' · ' + detail : ''), status);
+}
+function parseCompletion(text) {
+    let j; try { j = JSON.parse(text); } catch { throw new AIError(L('服务商返回的内容无法识别。', 'Unrecognized response from provider.'), 'parse'); }
+    if (j.error) throw new AIError(scrub(j.error.message || JSON.stringify(j.error)).slice(0, 200), 'api');
+    const content = j.choices?.[0]?.message?.content;
+    if (typeof content !== 'string') throw new AIError(L('服务商返回的内容为空或格式不对。', 'Empty or malformed response.'), 'parse');
+    return { content, usage: j.usage || null };
+}
+const estimate = (messages, content) => Math.ceil((messages.reduce((n, m) => n + String(m.content).length, 0) + String(content).length) / 1.5);
+const abortError = () => new AIError(L('已取消', 'Cancelled'), 'abort');
+const timeoutError = () => new AIError(L('等待太久没有响应，已超时。可以稍后重试，或换一个更快的模型。', 'Timed out waiting for the provider. Retry later or use a faster model.'), 'timeout');
+
+async function aiRequest({ messages, onDelta, signal, maxTokens = 1500, temperature = 0.4, timeout = 90000 }) {
+    const c = cfg(), key = secret(c.preset);
+    if (!c.base || !c.model || !key) throw new AIError(L('尚未配置 AI 服务，请先到 AI 页填写服务商和密钥。', 'AI is not configured. Set a provider and key on the AI tab.'), 'config');
+    if (!/^https?:\/\/[^\s/]+/i.test(c.base)) throw new AIError(L('接口地址应以 https:// 开头。', 'Base URL must start with https://'), 'config');
+    if (signal?.aborted) throw abortError();
+    const url = c.base.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '') + '/chat/completions';
+    const app = typeof window.campusDesk?.fetch === 'function';
+    const stream = !!onDelta && !app;
+    const body = { model: c.model, messages, stream, max_tokens: maxTokens, temperature };
+    if (stream && PRESETS[c.preset].streamUsage) body.stream_options = { include_usage: true };
+    const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key, 'Accept': stream ? 'text/event-stream' : 'application/json' };
+    const finish = (content, u) => { addUsage(u, u ? 0 : estimate(messages, content)); return { content, usage: u }; };
+
+    if (app) {
+        // App：经 Rust 转发（无跨域限制），整段返回；取消时丢弃结果
+        let res;
+        try {
+            res = await new Promise((resolve, reject) => {
+                const onAbort = () => reject(abortError());
+                signal?.addEventListener('abort', onAbort, { once: true });
+                const timer = setTimeout(() => reject(timeoutError()), timeout + 3000);
+                window.campusDesk.fetch(url, { method: 'POST', headers, body: JSON.stringify(body), timeout })
+                    .then(resolve, reject).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
+            });
+        } catch (e) {
+            if (e instanceof AIError) throw e;
+            const m = scrub(e?.message || e);
+            if (/timed? ?out|超时/i.test(m)) throw timeoutError();
+            throw new AIError(L('网络请求失败，请检查网络和接口地址。', 'Network request failed. Check your connection and Base URL.') + (m ? ' · ' + m.slice(0, 160) : ''), 'network');
+        }
+        const text = await res.text();
+        if (signal?.aborted) throw abortError();
+        if (!res.ok) throw httpError(res.status, text);
+        const out = parseCompletion(text);
+        onDelta?.(out.content);
+        return finish(out.content, out.usage);
+    }
+
+    const ctrl = new AbortController();
+    let timedOut = false, timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeout);
+    const onAbort = () => ctrl.abort();
+    signal?.addEventListener('abort', onAbort);
+    try {
+        let res;
+        try { res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal, cache: 'no-store' }); }
+        catch (e) { if (signal?.aborted) throw abortError(); if (timedOut) throw timeoutError(); throw new AIError(CORS_MSG(), 'network'); }
+        if (!res.ok) throw httpError(res.status, await res.text().catch(() => ''));
+        if (!stream || !res.body || !/event-stream/i.test(res.headers.get('content-type') || '')) {
+            const out = parseCompletion(await res.text());
+            onDelta?.(out.content);
+            return finish(out.content, out.usage);
+        }
+        const reader = res.body.getReader(), dec = new TextDecoder();
+        let buf = '', content = '', u = null;
+        for (;;) {
+            clearTimeout(timer); timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, Math.min(timeout, 60000)); // 流式：60 秒无新内容视为超时
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split(/\r?\n/); buf = lines.pop();
+            for (const line of lines) {
+                const t = line.trim();
+                if (!t.startsWith('data:')) continue;
+                const data = t.slice(5).trim();
+                if (!data || data === '[DONE]') continue;
+                let j; try { j = JSON.parse(data); } catch { continue; }
+                if (j.error) throw new AIError(scrub(j.error.message || L('生成中断', 'Stream error')).slice(0, 200), 'api');
+                const ch = j.choices?.[0];
+                const piece = ch?.delta?.content;
+                if (piece) { content += piece; onDelta(content); }
+                if (j.usage) u = j.usage; else if (ch?.usage) u = ch.usage;
+            }
+        }
+        if (!content.trim()) throw new AIError(L('模型没有返回内容，请重试或换一个模型。', 'The model returned nothing. Retry or switch model.'), 'empty');
+        return finish(content, u);
+    } catch (e) {
+        if (e instanceof AIError) throw e;
+        if (signal?.aborted) throw abortError();
+        if (timedOut) throw timeoutError();
+        throw new AIError(L('连接中断：', 'Connection lost: ') + scrub(e?.message || e).slice(0, 160), 'network');
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
+}
+
+/* ---------- 提示词 ---------- */
+const SYS_BASE = '你是“工作台”里的学习辅导老师，学生是中国的大学生或高中生。用简体中文回答，简洁、分步骤。'
+    + '只输出纯文本：不要使用 LaTeX（不要出现 $、\\frac、\\sqrt 之类），数学式用普通字符和 Unicode 书写，例如 x² + 2x、√3、a/b、≤、≥、∫、Σ、π、lim(x→0)；'
+    + '不要使用 Markdown 标题、表格或加粗符号；可以用“1. 2. 3.”编号和短段落。题目信息不全或你不确定时直接说明，不要编造。';
+const SYS_EXPLAIN = SYS_BASE + '\n请按以下结构讲解这道题，每部分单独成段：\n【考点】一两句话\n【思路】为什么这样做\n【解答】分步推导，每步一行\n【答案】最终答案\n【易错点】1–3 条\n'
+    + '如果题库已有答案与你的推导不一致，请在【答案】里明确指出并说明理由；如果提供了学生做错的作答，请指出错在哪里。';
+const SYS_HINTS = SYS_BASE + '\n现在只给提示，绝对不要给出最终答案、正确选项或完整推导。请给出 2–3 条由浅入深的提示：第 1 条点明考点或方向，第 2 条给出关键的一步，第 3 条（可选）提醒易错处或如何检验。每条不超过 80 字。'
+    + '\n只输出 JSON，不要任何其他文字，格式：{"hints":["提示1","提示2","提示3"]}';
+const SYS_CHAT = SYS_BASE.replace('学习辅导老师', '学习助手') + '\n你可以帮学生解答学习问题、安排学习计划、分析薄弱点。回答控制在 300 字以内，除非学生要求详细。涉及事实、政策或考试安排时提醒学生以官方信息为准。';
+const TYPES = ['单选', '多选', '判断', '填空', '简答', '计算', '代码'];
+function sysSimilar(n, type, level) {
+    return SYS_BASE + `\n请根据给出的原题，编写 ${n} 道考查相同知识点的新练习题（难度：${level}），题型为“${type}”。不要照抄原题，数字和情境要改变；每道题必须能独立解答，答案必须正确且唯一。`
+        + '\n只输出 JSON，不要任何其他文字，格式：\n{"questions":[{"type":"' + type + '","stem":"题干","options":[{"id":"A","text":"选项内容"}],"answer":["A"],"explanation":"简要解析","hint":"一句提示","knowledge":["考点"],"difficulty":"基础"}]}'
+        + '\n规则：单选、多选题给 4 个选项，answer 填选项字母（多选可多个）；判断题 options 为空数组，answer 为 ["对"] 或 ["错"]；填空、计算、简答题 options 为空数组，answer 填最终结果；代码题可加 "code" 字段放代码。difficulty 只能是 基础、中等、较难 之一。';
+}
+const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; };
+function questionText(q, { withAnswer = true, withMine = false } = {}) {
+    const lines = [`科目：${practiceSubjectName(canonicalSubject(q.subject))}；题型：${q.type}`];
+    if (q.runtimeContext) lines.push('运行环境：' + q.runtimeContext);
+    lines.push('题干：\n' + (String(q.stem || '').trim() || '（无文字题干）'));
+    if (q.options?.length) lines.push('选项：\n' + q.options.map(o => `${o.id}. ${o.text}`).join('\n'));
+    if (q.code) lines.push('代码：\n' + clip(q.code, 4000));
+    if (q.knowledge?.length) lines.push('考点：' + q.knowledge.join('、'));
+    const imgs = bankImages(q).length;
+    if (imgs) lines.push(`（本题附有 ${imgs} 张图片，本次没有发送图片。若解题依赖图中信息，请明确说明缺少什么，不要猜测图中内容。）`);
+    if (withAnswer && q.answer?.length) lines.push((q.status === '已确认' ? '参考答案：' : '题库已有答案（未确认，可能有误，请核验）：') + q.answer.join('；'));
+    if (withMine) {
+        const last = state.attempts.filter(a => a.questionId === q.id && a.result === 'wrong').at(-1);
+        if (last?.answer?.length) lines.push('学生最近一次做错的作答：' + clip(last.answer.join('；'), 500));
+    }
+    return clip(lines.join('\n\n'), 9000);
+}
+const imageOnly = q => bankImages(q).length > 0 && String(q.stem || '').replace(/[\s\p{P}]/gu, '').replace(/如图|见图|图片|题目/g, '').length < 6 && !(q.options || []).some(o => String(o.text || '').trim());
+
+// 轻量清理：去掉 Markdown 加粗/标题和 LaTeX 定界符，让结果在现有 <pre> 里好看
+function cleanAIText(s) {
+    return String(s ?? '').replace(/\r/g, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '')
+        .replace(/\$\$([\s\S]+?)\$\$/g, '$1').replace(/\$([^$\n]+?)\$/g, '$1').replace(/\\\(|\\\)|\\\[|\\\]/g, '')
+        .replace(/([A-Za-z0-9)\]])\^\{?([0-9])\}?(?![0-9])/g, (m, a, d) => a + '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])
+        .replace(/\n{3,}/g, '\n\n').trim();
+}
+function extractJSON(text) {
+    const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+    const tryParse = s => { try { return JSON.parse(s); } catch { return undefined; } };
+    let v = tryParse(t); if (v !== undefined) return v;
+    const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i); if (fence && (v = tryParse(fence[1].trim())) !== undefined) return v;
+    const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a && (v = tryParse(t.slice(a, b + 1))) !== undefined) return v;
+    const c = t.indexOf('['), d = t.lastIndexOf(']'); if (c >= 0 && d > c && (v = tryParse(t.slice(c, d + 1))) !== undefined) return v;
+    return null;
+}
+const aiStamp = () => { const c = cfg(); return { provider: shortName(c.preset), model: c.model, at: Date.now(), date: today() }; };
+
+/* ---------- 保存到本题（与「粘贴 / 编辑解析」同一数据路径：state.questionNotes） ---------- */
+function saveNote(id, patch) {
+    return commitStudy(d => {
+        d.questionNotes ??= {};
+        const prev = d.questionNotes[id];
+        d.questionNotes[id] = { ...(prev || { hints: [], explanation: '' }), ...patch, updatedAt: Date.now(),
+            history: [...(prev?.history || []), ...(prev ? [{ explanation: prev.explanation, hints: prev.hints, status: prev.status, origin: prev.origin, at: prev.updatedAt }] : [])] };
+    });
+}
+
+/* ---------- 刷题 / 错题本：讲解、提示、举一反三 ---------- */
+const results = new Map(); // qid → {kind, phase:'running'|'done'|'error'|'image'|'setup', text, hints, error, ctrl, stamp}
+const findQ = id => state.questions.find(q => q.id === id);
+const spinner = '<span class="ai-spin" aria-hidden="true"></span>';
+
+function outHTML(q) {
+    const r = results.get(q.id); if (!r) return '';
+    const id = esc(q.id), label = r.kind === 'hints' ? L('分步提示', 'Step hints') : L('讲解', 'Explanation');
+    if (r.phase === 'setup') return `<div class="ai-out"><p class="ai-status">${L('还没有配置 AI 服务。可以去 AI 页填入自己的 API Key（DeepSeek、Kimi、通义千问、豆包、智谱都支持），也可以继续用原来的方式：复制提示词到任意 AI 聊天，再用「粘贴 / 编辑解析」保存到本题。',
+        'No AI provider is set up yet. Add your own API key on the AI tab, or copy the prompt into any AI chat and save the answer with “Paste / edit analysis”.')}</p>
+        <div class="button-row"><button class="primary" data-ai-goto>${L('去设置 AI', 'Set up AI')}</button><button data-prompt-q="${id}">${L('复制本题提示词', 'Copy prompt')}</button><button data-edit-analysis="${id}">${L('粘贴 / 编辑解析', 'Paste / edit analysis')}</button><button data-ai-close="${id}">${L('收起', 'Close')}</button></div></div>`;
+    if (r.phase === 'image') return `<div class="ai-out"><p class="ai-status warn">${L('这道题的内容主要在图片里，当前模型可能读不了图片（本版本不发送图片）。只发送文字的话，模型可能无法解答。', 'This question is mostly an image, and the current model may not read images (images are not sent in this version). Sending text only may not be enough.')}</p>
+        <div class="button-row"><button data-ai-textonly="${id}" data-kind="${r.kind}">${L('仍只发送文字', 'Send text only')}</button><button data-ai-close="${id}">${L('取消', 'Cancel')}</button></div></div>`;
+    if (r.phase === 'running') return `<div class="ai-out" aria-live="polite"><p class="ai-status">${spinner}${L('正在生成', 'Generating')}${label}… <span class="muted">${esc(providerLabel())}</span> <button data-ai-cancel="${id}">${L('取消', 'Cancel')}</button></p>${r.kind === 'explain' ? `<div class="ai-text" data-user-text>${esc(cleanAIText(r.text || ''))}</div>` : ''}</div>`;
+    if (r.phase === 'error') return `<div class="ai-out"><p class="ai-status err" role="alert">${esc(r.error)}</p><div class="button-row"><button data-ai-retry="${id}" data-kind="${r.kind}">${L('重试', 'Retry')}</button>${r.error && /配置|configured/.test(r.error) ? `<button data-ai-goto>${L('去设置 AI', 'Set up AI')}</button>` : ''}<button data-ai-close="${id}">${L('收起', 'Close')}</button></div></div>`;
+    const stamp = r.stamp ? `${esc(r.stamp.provider)} · ${esc(r.stamp.model)} · ${esc(r.stamp.date)}` : '';
+    if (r.kind === 'hints') return `<div class="ai-out"><p class="ai-status ok">${L('已保存为本题的解题思路提示', 'Saved as this question’s hints')} · <span class="ai-tag">${L('AI 生成，请自行核对', 'AI-generated, please verify')}</span> <span class="muted">${stamp}</span></p>
+        <ol class="ai-hints">${(r.hints || []).map((h, i) => i === 0 ? `<li data-user-text>${esc(h)}</li>` : `<li><details><summary>${L('继续看第 ' + (i + 1) + ' 条提示', 'Show hint ' + (i + 1))}</summary><span data-user-text>${esc(h)}</span></details></li>`).join('')}</ol>
+        <div class="button-row"><button data-ai-explain="${id}">${L('看完整讲解', 'Full explanation')}</button><button data-ai-close="${id}">${L('收起', 'Close')}</button></div></div>`;
+    return `<div class="ai-out"><p class="ai-status ok">${L('已保存到本题解析', 'Saved to this question’s analysis')} · <span class="ai-tag">${L('AI 生成，请自行核对', 'AI-generated, please verify')}</span> <span class="muted">${stamp}</span></p>
+        <div class="ai-text" data-user-text>${esc(cleanAIText(r.text || ''))}</div>
+        <div class="button-row"><button data-edit-analysis="${id}">${L('编辑解析', 'Edit analysis')}</button><button data-ai-close="${id}">${L('收起', 'Close')}</button></div></div>`;
+}
+function assistHTML(q) {
+    const id = esc(q.id), aiHints = state.questionNotes?.[q.id]?.aiHints;
+    return `<section class="ai-assist" data-ai-q="${id}"><div class="ai-assist-row"><span class="ai-badge">AI</span>
+        <button data-ai-explain="${id}">${L('讲解本题', 'Explain')}</button><button data-ai-hints="${id}">${L('分步提示', 'Step hints')}</button><button data-ai-similar="${id}">${L('举一反三', 'Similar questions')}</button>
+        ${configured() ? '' : `<span class="muted ai-hint-note">${L('未配置', 'Not set up')}</span>`}</div>
+        ${aiHints && !results.has(q.id) ? `<p class="muted ai-note">${L('本题提示由 AI 生成', 'Hints AI-generated')}（${esc(aiHints.provider)} · ${esc(aiHints.model)} · ${esc(aiHints.date || '')}），${L('请自行核对', 'please verify')}</p>` : ''}
+        ${outHTML(q)}</section>`;
+}
+function refreshAssist(id) {
+    const q = findQ(id); if (!q) return;
+    for (const el of document.querySelectorAll('.ai-assist')) if (el.dataset.aiQ === id) el.outerHTML = assistHTML(q);
+}
+function paintText(id, text) {
+    for (const el of document.querySelectorAll('.ai-assist')) if (el.dataset.aiQ === id) { const t = el.querySelector('.ai-text'); if (t) t.textContent = cleanAIText(text); }
+}
+
+async function runQuestion(id, kind, { textOnly = false } = {}) {
+    const q = findQ(id); if (!q) return;
+    if (results.get(id)?.phase === 'running') return;
+    if (!configured()) { results.set(id, { kind, phase: 'setup' }); return refreshAssist(id); }
+    if (!textOnly && imageOnly(q)) { results.set(id, { kind, phase: 'image' }); return refreshAssist(id); }
+    if (!budgetGate()) return;
+    if (typeof saveCurrentDraft === 'function' && !saveCurrentDraft()) return;
+    const ctrl = new AbortController(), r = { kind, phase: 'running', text: '', ctrl };
+    results.set(id, r); refreshAssist(id);
+    try {
+        if (kind === 'explain') {
+            const out = await aiRequest({ messages: [{ role: 'system', content: SYS_EXPLAIN }, { role: 'user', content: questionText(q, { withAnswer: true, withMine: true }) }],
+                onDelta: text => { r.text = text; paintText(id, text); }, signal: ctrl.signal, maxTokens: 2000, timeout: 120000 });
+            const stamp = aiStamp(), body = cleanAIText(out.content);
+            const header = `［AI 生成，请自行核对 · ${stamp.provider} · ${stamp.model} · ${stamp.date}］`;
+            if (!saveNote(id, { explanation: header + '\n' + body, status: '待核对', origin: `AI 生成（${stamp.provider} · ${stamp.model} · ${stamp.date}），请自行核对`, aiExplanation: stamp })) throw new AIError(L('讲解已生成，但保存失败（本机存储可能已满）。', 'Generated but could not be saved (storage may be full).'), 'save');
+            results.set(id, { kind, phase: 'done', text: body, stamp });
+        } else {
+            const out = await aiRequest({ messages: [{ role: 'system', content: SYS_HINTS }, { role: 'user', content: questionText(q, { withAnswer: false }) }], signal: ctrl.signal, maxTokens: 600, temperature: 0.3, timeout: 60000 });
+            const parsed = extractJSON(out.content);
+            let hints = Array.isArray(parsed?.hints) ? parsed.hints : Array.isArray(parsed) ? parsed : null;
+            if (!hints) hints = cleanAIText(out.content).split('\n').map(s => s.replace(/^\s*(?:提示)?\s*\d+[.、:：)]\s*/, '').trim()).filter(s => s.length > 3);
+            hints = hints.filter(h => typeof h === 'string').map(h => clip(cleanAIText(h), 300)).filter(Boolean).slice(0, 3);
+            if (!hints.length) throw new AIError(L('没能从模型回复中读出提示，请重试。', 'Could not read hints from the reply. Retry.'), 'parse');
+            const stamp = aiStamp();
+            if (!saveNote(id, { hints, aiHints: stamp })) throw new AIError(L('提示已生成，但保存失败。', 'Generated but could not be saved.'), 'save');
+            results.set(id, { kind, phase: 'done', hints, stamp });
+        }
+        render();
+    } catch (e) {
+        if (e.code === 'abort') results.delete(id);
+        else results.set(id, { kind, phase: 'error', error: e.message || String(e) });
+        refreshAssist(id);
+    }
+}
+
+/* 举一反三：生成 → 校验 → 预览 → 选择加入题库 */
+function sanitizeQuestion(raw, src, i, stamp) {
+    if (!raw || typeof raw !== 'object') return null;
+    const str = (v, max) => typeof v === 'string' ? cleanAIText(v).slice(0, max).trim() : typeof v === 'number' ? String(v) : '';
+    const type = TYPES.includes(raw.type) ? raw.type : src.type;
+    const stem = str(raw.stem, 3000); if (stem.length < 4) return null;
+    let options = [], answer = (Array.isArray(raw.answer) ? raw.answer : raw.answer != null ? [raw.answer] : []).map(a => str(a, 600)).filter(Boolean).slice(0, 10);
+    if (type === '单选' || type === '多选') {
+        options = (Array.isArray(raw.options) ? raw.options : []).map((o, k) => {
+            if (typeof o === 'string') { const m = o.match(/^\s*([A-Ha-h])\s*[.．、:：)）]\s*([\s\S]*)$/); return { id: m ? m[1].toUpperCase() : 'ABCDEFGH'[k], text: str(m ? m[2] : o, 600) }; }
+            return { id: String(o?.id ?? 'ABCDEFGH'[k]).trim().toUpperCase(), text: str(o?.text ?? o?.content ?? '', 600) };
+        }).filter(o => o.text).slice(0, 8);
+        if (options.length < 2) return null;
+        if (new Set(options.map(o => o.id)).size !== options.length || options.some(o => !/^[A-H]$/.test(o.id))) { options = options.map((o, k) => ({ ...o, id: 'ABCDEFGH'[k] })); answer = []; }
+        answer = [...new Set(answer.flatMap(a => a.toUpperCase().replace(/[^A-H]/g, '').split('')))];
+        if (answer.some(a => !options.some(o => o.id === a)) || type === '单选' && answer.length !== 1 || !answer.length) answer = [];
+    } else if (type === '判断') {
+        const a = answer[0] || '';
+        answer = /^(对|正确|是|true|√|t)$/i.test(a) ? ['对'] : /^(错|错误|否|false|×|f)$/i.test(a) ? ['错'] : [];
+    }
+    const knowledge = (Array.isArray(raw.knowledge) ? raw.knowledge : []).map(k => str(k, 30)).filter(Boolean).slice(0, 6);
+    const hint = str(raw.hint, 300);
+    return {
+        id: 'ai-' + Date.now().toString(36) + '-' + i + Math.random().toString(36).slice(2, 6),
+        subject: canonicalSubject(src.subject), ...(src.language ? { language: src.language } : {}), ...(src.runtimeContext ? { runtimeContext: src.runtimeContext } : {}),
+        type, stem, options, answer, explanation: str(raw.explanation, 4000), hint, hints: hint ? [hint] : [],
+        knowledge: knowledge.length ? knowledge : [...(src.knowledge || [])],
+        difficulty: ['基础', '中等', '较难'].includes(raw.difficulty) ? raw.difficulty : '中等',
+        status: 'AI生成·待核对', images: [], code: typeof raw.code === 'string' ? raw.code.slice(0, 4000) : '',
+        aiGenerated: { provider: stamp.provider, model: stamp.model, at: stamp.at, date: stamp.date, fromQuestion: src.id }, createdAt: Date.now()
+    };
+}
+function similarDialog(id) {
+    const src = findQ(id); if (!src) return;
+    if (!configured()) { results.set(id, { kind: 'similar', phase: 'setup' }); return refreshAssist(id); }
+    if (typeof saveCurrentDraft === 'function' && !saveCurrentDraft()) return;
+    document.querySelector('#aiSimilarDialog')?.remove();
+    const dg = document.createElement('dialog');
+    dg.id = 'aiSimilarDialog'; dg.className = 'ai-dialog';
+    let ctrl = null, items = [];
+    dg.innerHTML = `<h2>${L('举一反三', 'Similar questions')} · <span data-user-text>${esc(src.id)}</span></h2>
+        <p class="muted">${L('根据本题生成考同一知识点的新题。生成的题目会标为「AI生成·待核对」，不会自动判分；加入前请先看一遍。', 'Generates new questions on the same topic. They are marked “AI-generated · to verify” and are not auto-graded.')}</p>
+        ${imageOnly(src) ? `<p class="ai-status warn">${L('本题内容主要在图片里，只会发送文字，生成效果可能不好。', 'This question is mostly an image; only text is sent, so results may be poor.')}</p>` : ''}
+        <div class="ai-similar-opts"><label>${L('数量', 'Count')}<select id="aiSimCount">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>${L('题型', 'Type')}<select id="aiSimType">${TYPES.map(t => `<option value="${t}" ${t === src.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label>${L('难度', 'Difficulty')}<select id="aiSimLevel"><option value="与原题相当">${L('与原题相当', 'Same')}</option><option value="比原题稍易">${L('稍易', 'Easier')}</option><option value="比原题稍难">${L('稍难', 'Harder')}</option></select></label></div>
+        <div class="button-row"><button class="primary" id="aiSimGo">${L('生成', 'Generate')}</button><button id="aiSimClose">${L('关闭', 'Close')}</button></div>
+        <p id="aiSimStatus" role="status" aria-live="polite"></p><div id="aiSimList"></div>
+        <div class="button-row" id="aiSimAddRow" hidden><button class="primary" id="aiSimAdd">${L('加入题库', 'Add to bank')}</button></div>`;
+    document.body.append(dg); dg.showModal();
+    const $d = s => dg.querySelector(s), status = $d('#aiSimStatus');
+    const close = () => { ctrl?.abort(); dg.remove(); };
+    $d('#aiSimClose').onclick = close;
+    dg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    const syncAdd = () => { const n = dg.querySelectorAll('[data-sim-pick]:checked').length; $d('#aiSimAdd').textContent = L(`加入题库（${n}）`, `Add to bank (${n})`); $d('#aiSimAdd').disabled = !n; };
+    $d('#aiSimGo').onclick = async () => {
+        if (ctrl) { ctrl.abort(); return; }
+        if (!budgetGate()) return;
+        const n = Number($d('#aiSimCount').value) || 3, type = $d('#aiSimType').value, level = $d('#aiSimLevel').value;
+        ctrl = new AbortController();
+        $d('#aiSimGo').textContent = L('取消生成', 'Cancel'); $d('#aiSimList').innerHTML = ''; $d('#aiSimAddRow').hidden = true;
+        status.className = ''; status.innerHTML = spinner + esc(L('正在生成，通常需要十几秒到一分钟…', 'Generating; this usually takes 10–60 seconds…'));
+        try {
+            const out = await aiRequest({ messages: [{ role: 'system', content: sysSimilar(n, type, level) }, { role: 'user', content: '原题：\n' + questionText(src, { withAnswer: true }) }],
+                signal: ctrl.signal, maxTokens: Math.min(1000 * n + 500, 6000), temperature: 0.7, timeout: 150000 });
+            const parsed = extractJSON(out.content), list = Array.isArray(parsed?.questions) ? parsed.questions : Array.isArray(parsed) ? parsed : null;
+            if (!list) throw new AIError(L('模型没有按要求返回 JSON，请重试。', 'The model did not return valid JSON. Retry.'), 'parse');
+            const stamp = aiStamp();
+            items = list.slice(0, 8).map((raw, i) => sanitizeQuestion(raw, src, i, stamp)).filter(Boolean);
+            const dropped = list.length - items.length;
+            if (!items.length) throw new AIError(L('生成的题目都不完整，已丢弃，请重试。', 'All generated questions were incomplete and were dropped.'), 'parse');
+            status.className = 'ai-status ok';
+            status.textContent = L(`生成了 ${items.length} 道题`, `Generated ${items.length}`) + (dropped ? L(`（另有 ${dropped} 道不完整，已丢弃）`, ` (${dropped} incomplete dropped)`) : '') + L('。请检查后勾选加入；答案未经人工确认。', '. Review, then pick which to add; answers are unverified.');
+            $d('#aiSimList').innerHTML = items.map((q, i) => `<article class="ai-sim-item"><label class="ai-sim-pick"><input type="checkbox" data-sim-pick="${i}" checked> ${L('加入', 'Add')} · ${esc(q.type)} · ${esc(q.difficulty)}${q.answer.length ? '' : ' · <span class="warn">' + L('无可用答案', 'no usable answer') + '</span>'}</label>
+                <p class="ai-sim-stem" data-user-text>${esc(q.stem)}</p>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}${q.options.map(o => `<p class="ai-sim-opt" data-user-text>${esc(o.id)}. ${esc(o.text)}</p>`).join('')}
+                <details><summary>${L('答案与解析', 'Answer & explanation')}</summary><p data-user-text>${L('答案：', 'Answer: ')}${esc(q.answer.join('；') || L('（无）', '(none)'))}</p>${q.explanation ? `<p class="ai-text" data-user-text>${esc(q.explanation)}</p>` : ''}<p class="muted">${L('考点：', 'Topics: ')}${esc(q.knowledge.join('、') || '—')}</p></details></article>`).join('');
+            $d('#aiSimAddRow').hidden = false;
+            dg.querySelectorAll('[data-sim-pick]').forEach(el => el.onchange = syncAdd); syncAdd();
+        } catch (e) {
+            if (e.code !== 'abort') { status.className = 'ai-status err'; status.textContent = e.message; } else { status.className = ''; status.textContent = L('已取消', 'Cancelled'); }
+        } finally { ctrl = null; if (dg.isConnected) $d('#aiSimGo').textContent = L('重新生成', 'Regenerate'); }
+    };
+    $d('#aiSimAdd').onclick = () => {
+        const picked = [...dg.querySelectorAll('[data-sim-pick]:checked')].map(el => items[Number(el.dataset.simPick)]).filter(Boolean);
+        if (!picked.length) return;
+        if (commitStudy(d => { const ids = new Set(d.questions.map(q => q.id)); for (const q of picked) if (!ids.has(q.id)) d.questions.push(structuredClone(q)); })) {
+            dg.remove(); render();
+            toast(L(`已加入 ${picked.length} 道 AI 题目（待核对），可在刷题「${practiceSubjectName(canonicalSubject(src.subject))}」中练习`, `Added ${picked.length} AI questions (to verify)`));
+        }
+    };
+}
+
+/* ---------- 学习助手（AI 页） ---------- */
+let chat = (() => { const v = readJSON(CHAT_KEY, null); return Array.isArray(v?.messages) ? v.messages.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-40) : []; })();
+const saveChat = () => writeJSON(CHAT_KEY, { messages: chat.filter(m => !m.pending).slice(-40) });
+const ctxOn = { tasks: false, focus: false, weak: false };
+let chatCtrl = null, chatDraft = '', testMsg = null, formDraft = {}; // formDraft：设置表单里尚未保存的输入，重新渲染时保留
+
+function ctxTasks() {
+    const d = today();
+    const ts = (state.tasks || []).filter(t => t.date === d || t.dueDate === d || (!t.done && overdue(t))).slice(0, 15);
+    if (!ts.length) return `今日待办（${d}）：无。`;
+    return `今日待办（${d}）：\n` + ts.map(t => `- ${t.done ? '[已完成]' : overdue(t) ? '[已逾期]' : '[未完成]'} ${clip(t.title, 40)}${t.time ? ' ' + t.time + (t.endTime ? '-' + t.endTime : '') : ''}${t.dueDate && t.dueDate !== t.date ? ' 截止' + t.dueDate : ''}${t.category ? '（' + clip(t.category, 10) + '）' : ''}`).join('\n');
+}
+function ctxFocus() {
+    try {
+        const rows = focusSlices(Date.now()), now = today(), start = shift(now, -((WorkbenchTime.weekday(now) + 6) % 7));
+        const inWeek = rows.filter(r => r.day >= start && r.day <= now), total = inWeek.reduce((n, r) => n + r.ms, 0);
+        const subj = new Map(); for (const r of inWeek) { const k = (typeof focusSubject === 'function' ? focusSubject(r.subject) : r.subject) || '未分科'; subj.set(k, (subj.get(k) || 0) + r.ms); }
+        const perDay = []; for (let d = start; d <= now; d = shift(d, 1)) perDay.push(Math.round(inWeek.filter(r => r.day === d).reduce((n, r) => n + r.ms, 0) / 60000));
+        return `本周专注（${start} 起，周一到今天）：共 ${Math.round(total / 60000)} 分钟；按科目：${[...subj].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(v / 60000)} 分钟`).join('、') || '无'}；每天分钟数：${perDay.join(' / ')}。`;
+    } catch { return '本周专注：暂无数据。'; }
+}
+function ctxWeak() {
+    const rows = mistakeEntries().filter(x => !masteredQuestion(x.q));
+    if (!rows.length) return '错题本：没有未掌握的错题。';
+    const tags = new Map(), subj = new Map();
+    for (const { q } of rows) {
+        for (const k of q.knowledge?.length ? q.knowledge : ['未标考点']) tags.set(k, (tags.get(k) || 0) + 1);
+        const s = practiceSubjectName(canonicalSubject(q.subject)); subj.set(s, (subj.get(s) || 0) + 1);
+    }
+    return `错题本：未掌握 ${rows.length} 题；按科目：${[...subj].map(([k, v]) => `${k} ${v} 题`).join('、')}；薄弱考点（题数）：${[...tags].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k}（${v}）`).join('、')}。`;
+}
+const contextText = () => [ctxOn.tasks && ctxTasks(), ctxOn.focus && ctxFocus(), ctxOn.weak && ctxWeak()].filter(Boolean).join('\n');
+
+function usageHTML() {
+    const u = usage(), budget = cfg().budget, pct = budget ? Math.min(100, Math.round(u.total / budget * 100)) : 0, over = budget && u.total >= budget;
+    return `<div class="ai-usage" data-ai-usage><p>${L('本月已用', 'Used this month')} <b>${u.total.toLocaleString()}</b> tokens · ${u.calls} ${L('次调用', 'calls')}${budget ? ` / ${L('预算', 'budget')} ${budget.toLocaleString()}` : ''}${u.estimated ? ` <span class="muted">（${L('其中约', 'incl. ~')}${u.estimated.toLocaleString()} ${L('为估算', 'estimated')}）</span>` : ''}
+        <button data-ai-resetusage>${L('清零', 'Reset')}</button></p>${budget ? `<div class="ai-bar ${over ? 'over' : ''}"><i style="width:${pct}%"></i></div>` : ''}
+        ${over ? `<p class="ai-status warn">${L('已超过本月预算，继续调用前会再次询问。', 'Over budget; you will be asked before each further call.')}</p>` : ''}</div>`;
+}
+function chatMsgHTML(m, i) {
+    const who = m.role === 'user' ? L('我', 'Me') : 'AI';
+    return `<div class="ai-msg ${m.role}${m.error ? ' error' : ''}" data-i="${i}"><span class="ai-who">${who}</span><div class="ai-msg-text" data-user-text>${m.pending && !m.content ? spinner : esc(m.role === 'assistant' ? cleanAIText(m.content) : m.content)}</div>${m.ctx ? `<span class="muted ai-ctx-mark">${L('附带了上下文', 'with context')}</span>` : ''}</div>`;
+}
+function chatHTML() {
+    const ok = configured(), ctx = contextText();
+    return `<section class="panel ai-chat"><div class="panelhead"><h2>${L('学习助手', 'Study assistant')}</h2>${chat.length ? `<button data-ai-chatclear>${L('清空对话', 'Clear chat')}</button>` : ''}</div>
+        ${ok ? '' : `<p class="ai-status warn">${L('先在上方配置 AI 服务后才能对话。', 'Set up an AI provider above to chat.')}</p>`}
+        <div class="ai-ctx"><span>${L('附带我的数据（可选）：', 'Share my data (optional):')}</span>
+          ${[['tasks', L('今日待办', 'Today’s tasks')], ['focus', L('本周专注', 'This week’s focus')], ['weak', L('错题薄弱考点', 'Weak topics')]].map(([k, label]) => `<label class="ai-chip"><input type="checkbox" data-ai-ctx="${k}" ${ctxOn[k] ? 'checked' : ''}> ${label}</label>`).join('')}</div>
+        <details class="ai-ctx-preview" ${ctx ? 'open' : ''}><summary>${ctx ? L(`将随问题发送的上下文（${ctx.length} 字）`, `Context to be sent (${ctx.length} chars)`) : L('未勾选时只发送你输入的问题，不发送任何个人数据', 'Nothing ticked: only your question is sent')}</summary>${ctx ? `<pre data-user-text>${esc(ctx)}</pre>` : ''}</details>
+        <div class="ai-msgs" id="aiMsgs">${chat.map(chatMsgHTML).join('') || `<p class="muted">${L('例如：“帮我把今天的待办排个学习顺序”“我极限总错，给我一个复习计划”。', 'e.g. “Order today’s tasks for studying” or “Make a review plan for limits”.')}</p>`}</div>
+        <form id="aiChatForm" class="ai-chat-form"><textarea id="aiChatInput" rows="3" placeholder="${esc(L('输入问题，Ctrl/⌘ + Enter 发送', 'Ask something; Ctrl/⌘+Enter to send'))}" ${ok ? '' : 'disabled'}></textarea>
+          <div class="button-row"><button class="primary" type="submit" id="aiChatSend" ${ok && !chatCtrl ? '' : 'disabled'}>${L('发送', 'Send')}</button><button type="button" data-ai-chatstop ${chatCtrl ? '' : 'hidden'}>${L('停止', 'Stop')}</button></div></form>
+        <p class="muted">${L('AI 回答可能出错，重要内容请自行核对。', 'AI answers can be wrong; verify anything important.')}</p></section>`;
+}
+function settingsHTML() {
+    const c = cfg(), p = PRESETS[c.preset], key = secret(c.preset), ok = configured();
+    const app = typeof window.campusDesk?.fetch === 'function';
+    return `<section class="panel ai-settings"><div class="panelhead"><h2>${L('AI 服务（使用你自己的 API Key）', 'AI provider (bring your own API key)')}</h2><span class="ai-pill ${ok ? 'on' : ''}">${ok ? L('已配置', 'Ready') + ' · ' + esc(providerLabel(c)) : L('未配置', 'Not set up')}</span></div>
+        <p class="muted">${L('支持 OpenAI 兼容接口的国内外服务。密钥只保存在这台设备上，不会写进备份、导出或同步；费用由服务商按你的账户计费。', 'Works with OpenAI-compatible providers. The key stays on this device only — never in backups, exports or sync. The provider bills your own account.')}
+        ${app ? L('当前在 App 中：请求经 App 转发，不受浏览器跨域限制（讲解会一次性显示）。', 'Running in the App: requests go through the App (no CORS limits; explanations appear all at once).') : L('当前是网页版：部分服务商可能拦截浏览器直接访问，遇到问题请改用 App。', 'Web version: some providers block direct browser access; use the App if so.')}</p>
+        <div class="ai-grid">
+          <label>${L('服务商', 'Provider')}<select id="aiPreset">${Object.keys(PRESETS).map(id => `<option value="${id}" ${id === c.preset ? 'selected' : ''}>${esc(presetName(id))}</option>`).join('')}</select></label>
+          <label>${L('接口地址（Base URL）', 'Base URL')}<input id="aiBase" autocomplete="off" spellcheck="false" value="${esc(c.base)}" placeholder="https://…/v1"></label>
+          <label>${L('模型', 'Model')}<input id="aiModel" autocomplete="off" spellcheck="false" list="aiModelList" value="${esc(c.model)}" placeholder="${esc(p.modelHint || L('模型名', 'model name'))}"><datalist id="aiModelList">${p.models.map(m => `<option value="${esc(m)}">`).join('')}</datalist></label>
+          <label>API Key<span class="ai-key"><input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(key ? L('已保存', 'Saved') + '：••••' + key.slice(-4) + L('（留空则不修改）', ' (leave blank to keep)') : L('粘贴你的 API Key', 'Paste your API key'))}"><button type="button" data-ai-showkey>${L('显示', 'Show')}</button></span></label>
+          <label>${L('每月 Token 预算（可选，0 表示不限）', 'Monthly token budget (optional, 0 = none)')}<input id="aiBudget" type="number" min="0" step="10000" inputmode="numeric" value="${c.budget || 0}"></label>
+        </div>
+        <div class="button-row"><button class="primary" data-ai-save>${L('保存', 'Save')}</button><button data-ai-test>${L('测试连接', 'Test connection')}</button>${key ? `<button data-ai-clearkey>${L('清除密钥', 'Remove key')}</button>` : ''}${p.keyURL ? `<a class="ai-link" href="${esc(p.keyURL)}" target="_blank" rel="noopener noreferrer">${L('去申请 / 管理密钥', 'Get / manage keys')} ↗</a>` : ''}</div>
+        <p id="aiTestStatus" role="status" aria-live="polite" class="${testMsg ? 'ai-status ' + testMsg.cls : ''}">${testMsg ? (testMsg.cls === 'run' ? spinner : '') + esc(testMsg.text) : ''}</p>
+        ${usageHTML()}<p class="muted">${L('用量取自服务商返回的 usage 字段，只统计本设备；实际扣费以服务商账单为准。', 'Usage comes from the provider’s “usage” field, this device only; your provider’s bill is authoritative.')}</p></section>`;
+}
+function aiPageHTML() {
+    return settingsHTML() + chatHTML() + `<section class="panel ai-fallback"><h2>${L('不想用 API？', 'Prefer not to use an API?')}</h2><p>${L('在刷题或错题本里点「复制本题GPT提示词」，粘贴到任意 AI 聊天（网页版 DeepSeek、Kimi、豆包等都行），再用「粘贴 / 编辑解析」把讲解保存到本题。', 'In practice or the mistake notebook, copy the question prompt into any AI chat, then save the answer with “Paste / edit analysis”.')}</p><button data-study="题库">${L('去刷题', 'Go to practice')}</button></section>`;
+}
+aiPreparation = aiPageHTML;
+
+function readForm() {
+    const base = document.querySelector('#aiBase')?.value.trim() ?? '', model = document.querySelector('#aiModel')?.value.trim() ?? '';
+    const key = document.querySelector('#aiKey')?.value.trim() ?? '', budget = Math.max(0, Math.floor(Number(document.querySelector('#aiBudget')?.value) || 0));
+    return { base, model, key, budget };
+}
+function saveForm({ quiet = false } = {}) {
+    const preset = cfg().preset, f = readForm();
+    if (f.base && !/^https?:\/\/[^\s/]+/i.test(f.base)) { toast(L('接口地址应以 https:// 开头', 'Base URL must start with https://')); return false; }
+    if (/[^\x21-\x7e]/.test(f.key)) { toast(L('密钥里有空格或中文字符，请重新复制', 'The key contains spaces or non-ASCII characters')); return false; }
+    if (!saveCfg({ preset, base: f.base, model: f.model, budget: f.budget })) return false;
+    formDraft = {};
+    if (f.key && !setSecret(preset, f.key)) return false;
+    if (!quiet) toast(configured() ? L('已保存。可以点「测试连接」确认一下。', 'Saved. Try “Test connection”.') : L('已保存，但还缺少：', 'Saved, still missing: ') + [!f.base && L('接口地址', 'Base URL'), !f.model && L('模型', 'model'), !secret(preset) && 'API Key'].filter(Boolean).join('、'));
+    return true;
+}
+async function testConnection() {
+    if (!saveForm({ quiet: true })) return;
+    if (!configured()) { testMsg = { cls: 'err', text: L('请先填写接口地址、模型和 API Key。', 'Fill in Base URL, model and API key first.') }; return render(); }
+    testMsg = { cls: 'run', text: L('正在测试…', 'Testing…') }; render();
+    const t0 = performance.now();
+    try {
+        await aiRequest({ messages: [{ role: 'user', content: '你好，请只回复 OK' }], maxTokens: 8, temperature: 0, timeout: 25000 });
+        testMsg = { cls: 'ok', text: L(`连接成功 · ${providerLabel()} · 用时 ${Math.round(performance.now() - t0)} 毫秒`, `Connected · ${providerLabel()} · ${Math.round(performance.now() - t0)} ms`) };
+    } catch (e) { testMsg = { cls: 'err', text: L('连接失败：', 'Failed: ') + e.message }; }
+    if (desktopModule === 'ai') render();
+}
+async function sendChat() {
+    const input = document.querySelector('#aiChatInput'), text = (input?.value || '').trim();
+    if (!text || chatCtrl) return;
+    if (!configured()) return toast(L('请先配置 AI 服务', 'Set up an AI provider first'));
+    if (!budgetGate()) return;
+    const ctx = contextText();
+    chat.push({ role: 'user', content: clip(text, 4000), ctx: !!ctx, at: Date.now() });
+    const reply = { role: 'assistant', content: '', pending: true, at: Date.now() };
+    chat.push(reply); chatDraft = ''; if (input) input.value = ''; chatCtrl = new AbortController(); saveChat(); render();
+    const history = chat.filter(m => m !== reply && !m.error).slice(-12).map(m => ({ role: m.role, content: m.content }));
+    const system = SYS_CHAT + (ctx ? `\n\n以下是学生自己选择分享的学习数据（北京时间 ${today()}），只在相关时使用：\n${ctx}` : '');
+    const paint = () => { const el = document.querySelector(`#aiMsgs .ai-msg[data-i="${chat.indexOf(reply)}"] .ai-msg-text`); if (el) el.textContent = cleanAIText(reply.content); const box = document.querySelector('#aiMsgs'); if (box) box.scrollTop = box.scrollHeight; };
+    try {
+        const out = await aiRequest({ messages: [{ role: 'system', content: system }, ...history], onDelta: t => { reply.content = t; paint(); }, signal: chatCtrl.signal, maxTokens: 1200, temperature: 0.6, timeout: 90000 });
+        reply.content = out.content;
+    } catch (e) {
+        if (e.code === 'abort') { if (!reply.content) chat.splice(chat.indexOf(reply), 1); else reply.content += L('\n（已停止）', '\n(stopped)'); }
+        else { reply.content = e.message; reply.error = true; }
+    }
+    delete reply.pending; chatCtrl = null; saveChat();
+    if (desktopModule === 'ai') render();
+}
+
+/* ---------- 渲染与事件 ---------- */
+const aiPriorSupport = supportHTML;
+supportHTML = function (q) {
+    let html = aiPriorSupport(q).replace(/<button data-deepseek-question="[^"]*">DeepSeek讲解本题<\/button>/g, '');
+    if (configured()) html = html.replace('>获取新解析（需服务）<', '>' + L('AI 重新生成解析', 'Regenerate with AI') + '<');
+    return assistHTML(q) + html;
+};
+
+const aiPriorRender = render;
+render = function () {
+    const focused = document.activeElement?.id === 'aiChatInput';
+    const draft = document.querySelector('#aiChatInput')?.value;
+    if (typeof draft === 'string') chatDraft = draft;
+    aiPriorRender();
+    // 讲解进行中 / 已完成时，展开所在的折叠区（错题本里在「详情」里面）
+    for (const el of document.querySelectorAll('.ai-assist .ai-out')) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement?.closest('details'); } }
+    if (desktopModule !== 'ai') return;
+    const input = document.querySelector('#aiChatInput');
+    if (input) {
+        input.value = chatDraft;
+        input.oninput = () => { chatDraft = input.value; };
+        input.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendChat(); } };
+        if (focused) input.focus();
+    }
+    const form = document.querySelector('#aiChatForm');
+    if (form) form.onsubmit = e => { e.preventDefault(); sendChat(); };
+    const preset = document.querySelector('#aiPreset');
+    if (preset) preset.onchange = () => { saveCfg({ preset: preset.value }); testMsg = null; formDraft = {}; render(); };
+    for (const id of ['aiBase', 'aiModel', 'aiKey', 'aiBudget']) {
+        const el = document.querySelector('#' + id); if (!el) continue;
+        if (id in formDraft) el.value = formDraft[id];
+        el.oninput = () => { formDraft[id] = el.value; };
+    }
+    for (const box of document.querySelectorAll('[data-ai-ctx]')) box.onchange = () => { ctxOn[box.dataset.aiCtx] = box.checked; render(); };
+    const msgs = document.querySelector('#aiMsgs'); if (msgs) msgs.scrollTop = msgs.scrollHeight;
+};
+
+// window 捕获阶段：早于题库原有的 document 捕获监听（其中「获取新解析（需服务）」会直接复制提示词）
+window.addEventListener('click', e => {
+    const b = e.target.closest?.('button'); if (!b) return;
+    const d = b.dataset;
+    let handled = true;
+    if (d.aiExplain) runQuestion(d.aiExplain, 'explain');
+    else if (d.aiHints) runQuestion(d.aiHints, 'hints');
+    else if (d.aiSimilar) similarDialog(d.aiSimilar);
+    else if (d.aiTextonly) runQuestion(d.aiTextonly, d.kind === 'hints' ? 'hints' : 'explain', { textOnly: true });
+    else if (d.aiRetry) { results.delete(d.aiRetry); d.kind === 'similar' ? similarDialog(d.aiRetry) : runQuestion(d.aiRetry, d.kind === 'hints' ? 'hints' : 'explain'); }
+    else if (d.aiCancel) results.get(d.aiCancel)?.ctrl?.abort();
+    else if (d.aiClose) { results.delete(d.aiClose); refreshAssist(d.aiClose); }
+    else if ('aiGoto' in d) { if (typeof saveCurrentDraft === 'function' && !saveCurrentDraft()) return; routeDesktop('ai'); window.scrollTo?.(0, 0); }
+    else if ((d.regenerateQ || d.deepseekQuestion) && configured()) runQuestion(d.regenerateQ || d.deepseekQuestion, 'explain');
+    else if (d.deepseekQuestion) { results.set(d.deepseekQuestion, { kind: 'explain', phase: 'setup' }); refreshAssist(d.deepseekQuestion); }
+    else if ('aiSave' in d) { if (saveForm()) { testMsg = null; render(); } }
+    else if ('aiTest' in d) testConnection();
+    else if ('aiClearkey' in d) { if (confirm(L('确定从这台设备上删除该服务商的 API Key 吗？', 'Remove this provider’s API key from this device?'))) { setSecret(cfg().preset, ''); testMsg = null; render(); toast(L('密钥已删除', 'Key removed')); } }
+    else if ('aiShowkey' in d) { const k = document.querySelector('#aiKey'); if (k) { k.type = k.type === 'password' ? 'text' : 'password'; b.textContent = k.type === 'password' ? L('显示', 'Show') : L('隐藏', 'Hide'); } }
+    else if ('aiResetusage' in d) { if (confirm(L('把本月用量计数清零？（不影响服务商账单）', 'Reset this month’s usage counter? (Your provider bill is unaffected)'))) { writeJSON(USAGE_KEY, { month: thisMonth(), prompt: 0, completion: 0, total: 0, calls: 0, estimated: 0 }); render(); } }
+    else if ('aiChatclear' in d) { if (!chatCtrl && confirm(L('清空学习助手的对话记录？', 'Clear the assistant chat?'))) { chat = []; saveChat(); render(); } }
+    else if ('aiChatstop' in d) chatCtrl?.abort();
+    else handled = false;
+    if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+
+const css = document.createElement('style');
+css.textContent = `.ai-assist{margin:12px 0;padding:10px 12px;border:1px solid #e4dfc9;border-radius:12px;background:#faf7ec}
+.ai-assist-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ai-assist-row button{min-height:40px}
+.ai-badge{font-size:12px;font-weight:700;letter-spacing:.04em;color:#fff;background:#648c79;border-radius:6px;padding:3px 7px}
+.ai-out{margin-top:10px}.ai-out .button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ai-out .button-row button{min-height:40px}
+.ai-text{white-space:pre-wrap;word-break:break-word;line-height:1.7;background:#fff;border:1px solid #e4dfc9;border-radius:10px;padding:10px 12px;margin:8px 0;max-height:60vh;overflow:auto}
+.ai-status{margin:6px 0;line-height:1.6}.ai-status.ok{color:#2d6a4f}.ai-status.err{color:#b4372d}.ai-status.warn{color:#9a5b13}
+.ai-tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:999px;background:#fff3d6;color:#8a5a00}
+.ai-note{margin:6px 0 0;font-size:13px}.ai-hint-note{font-size:12px}
+.ai-hints{margin:6px 0;padding-left:22px;line-height:1.7}.ai-hints li{margin:4px 0}
+.ai-spin{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid #cfdcd4;border-top-color:#648c79;border-radius:50%;animation:aispin .8s linear infinite}
+@keyframes aispin{to{transform:rotate(360deg)}}
+.ai-settings .panelhead,.ai-chat .panelhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ai-pill{font-size:13px;padding:4px 10px;border-radius:999px;background:#f1f3f7;color:#66748a}.ai-pill.on{background:#e3f4ea;color:#2d6a4f}
+.ai-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:12px 0}.ai-grid label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ai-grid input,.ai-grid select{min-height:40px;box-sizing:border-box;width:100%}
+.ai-key{display:flex;gap:6px}.ai-key input{flex:1;min-width:0}.ai-key button{flex:none}
+.ai-settings .button-row,.ai-chat .button-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ai-settings .button-row button,.ai-chat .button-row button{min-height:40px}
+.ai-link{font-size:14px;color:#648c79}
+.ai-usage{margin-top:12px;padding:10px 12px;border-radius:10px;background:#faf7ec}.ai-usage p{margin:4px 0}.ai-usage button{padding:4px 10px;margin-left:6px}
+.ai-bar{height:6px;border-radius:3px;background:#e4dfc9;overflow:hidden}.ai-bar i{display:block;height:100%;background:#648c79}.ai-bar.over i{background:#c2492f}
+.ai-ctx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.ai-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #dce2eb;border-radius:999px;padding:6px 12px;min-height:40px;box-sizing:border-box;cursor:pointer;background:#fff}
+.ai-chip input{display:inline;width:auto;margin:0}
+.ai-ctx-preview{margin:6px 0 10px}.ai-ctx-preview pre{white-space:pre-wrap;font-size:13px;background:#faf7ec;border-radius:8px;padding:8px 10px;max-height:200px;overflow:auto}
+.ai-msgs{display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto;padding:4px 2px;margin-bottom:10px}
+.ai-msg{max-width:88%;padding:9px 12px;border-radius:12px;line-height:1.65;position:relative}.ai-msg.user{align-self:flex-end;background:#648c79;color:#fff}
+.ai-msg.assistant{align-self:flex-start;background:#f2efe3}.ai-msg.error{background:#fdeceb;color:#b4372d}
+.ai-who{display:block;font-size:11px;opacity:.7;margin-bottom:2px}.ai-msg-text{white-space:pre-wrap;word-break:break-word}.ai-ctx-mark{display:block;font-size:11px;color:inherit;opacity:.75}
+.ai-chat-form textarea{width:100%;box-sizing:border-box;margin-bottom:8px}
+.ai-dialog{width:680px}.ai-similar-opts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.ai-similar-opts label{display:flex;flex-direction:column;gap:4px;min-width:110px}
+.ai-similar-opts select{min-height:40px}
+.ai-sim-item{border:1px solid #e4dfc9;border-radius:10px;padding:10px 12px;margin:10px 0}.ai-sim-pick{display:flex;align-items:center;gap:8px;font-size:13px;color:#66748a;min-height:32px}.ai-sim-pick input{display:inline;width:auto;margin:0}
+.ai-sim-stem{white-space:pre-wrap;font-weight:600;margin:6px 0}.ai-sim-opt{margin:2px 0 2px 8px}.ai-sim-item .warn{color:#9a5b13}
+@media(max-width:700px){.ai-grid{grid-template-columns:1fr}.ai-msg{max-width:94%}.ai-assist{padding:10px}.ai-assist-row button{flex:1 1 auto}.ai-dialog{padding:18px}}`;
+document.head.append(css);
+
+if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
+    'AI · 由你决定如何使用': 'AI · You decide how to use it', 'AI 重新生成解析': 'Regenerate with AI', '获取新解析（需服务）': 'Get new analysis (needs service)'
+});
+if (typeof setWorkbenchLanguage === 'function') {
+    const aiPriorLanguage = setWorkbenchLanguage;
+    setWorkbenchLanguage = function (...args) { const r = aiPriorLanguage.apply(this, args); render(); return r; };
+}
+// 供测试/调试：不暴露密钥
+window.campusDeskAI = { configured, providerLabel: () => providerLabel(), usage, presets: Object.keys(PRESETS) };
+render();
+})();
+</script>
 </body></html>
