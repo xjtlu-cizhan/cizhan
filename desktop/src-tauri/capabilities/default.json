@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "工作台只加载打包在 App 内的本地页面，不开放任何系统接口。",
+  "windows": ["main"],
+  "permissions": []
+}
