@@ -233,7 +233,8 @@ h2.section-title{margin-top:26px}
   background:var(--card);border:2px solid var(--border);transition:.15s;display:flex;
   flex-direction:column;align-items:center;gap:3px;
 }
-.rate-btn .kbd{font-size:11px;font-weight:600;color:var(--muted)}
+.rate-btn .kbd{font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
+.forecast{margin-top:6px;font-size:12.5px;color:var(--primary-d);font-weight:600}
 .rate-btn:hover{border-color:var(--primary);transform:translateY(-2px)}
 .rate-btn.good:hover{border-color:var(--primary);background:var(--primary-l)}
 .rate-btn.fuzzy:hover{border-color:var(--warn);background:var(--warn-l)}
@@ -512,6 +513,7 @@ html:has(#campus-safe-area)::before{background:color-mix(in srgb,var(--bg) 94%,t
           <button class="btn btn-ghost" id="extra-btn" hidden>再学一组 (+10)</button>
         </div>
         <div class="mt8" id="start-sub" style="font-size:12.5px;color:var(--muted)"></div>
+        <div class="forecast" id="forecast"></div>
       </div>
       <div class="card cal-wrap">
         <div class="section-title" style="margin-bottom:8px">📅 打卡日历</div>
@@ -607,7 +609,11 @@ html:has(#campus-safe-area)::before{background:color-mix(in srgb,var(--bg) 94%,t
         <input type="text" id="set-email" placeholder="you@example.com">
       </div>
       <div class="set-row">
-        <div class="lbl"><b>艾宾浩斯复习计划</b><span>学新词后的第 1 / 2 / 4 / 7 / 15 / 30 天复习；每天先复习到期单词，再学新词。复习时：认识→进入下一阶段；模糊→缩短间隔；忘记→回到第 1 天</span></div>
+        <div class="lbl"><b>复习算法</b><span id="set-sched-desc"></span></div>
+        <div class="radio-group">
+          <label><input type="radio" name="sched" value="fsrs"><span>FSRS 智能</span></label>
+          <label><input type="radio" name="sched" value="classic"><span>经典</span></label>
+        </div>
       </div>
       <div class="set-row">
         <div class="lbl"><b>数据备份</b><span>导出/导入全部单词本和学习进度 (JSON)</span></div>
@@ -629,7 +635,7 @@ html:has(#campus-safe-area)::before{background:color-mix(in srgb,var(--bg) 94%,t
         <button class="btn btn-danger btn-small" id="set-reset">清空全部数据</button>
       </div>
     </div>
-    <p class="muted" style="text-align:center;margin-top:20px;font-size:12.5px">词斩背单词 v1.9 · 数据保存在浏览器本地 · 离线词库 + 双语例句库 + 雅思词库 · iPhone 可用 Safari 打开本站并「添加到主屏幕」</p>
+    <p class="muted" style="text-align:center;margin-top:20px;font-size:12.5px">词斩背单词 v2.0 · 数据保存在浏览器本地 · 离线词库 + 双语例句库 + 雅思词库 · iPhone 可用 Safari 打开本站并「添加到主屏幕」</p>
   </section>
 </main>
 
@@ -843,7 +849,7 @@ function inferBookSrc(b){
 function defaultState(){
   return {
     v: STORE_VERSION, books: [], currentBookId: null,
-    settings: { dailyNew: 20, accent: 1, shuffleNew: false, autoplay: true, spellCheck: true, mymemoryEmail: '', theme: 'light', intervals: [1,2,4,7,15,30] },
+    settings: { dailyNew: 20, accent: 1, shuffleNew: false, autoplay: true, spellCheck: true, mymemoryEmail: '', theme: 'light', intervals: [1,2,4,7,15,30], scheduler: 'fsrs' },
     stats: { streak: 0, bestStreak: 0, lastStudyDate: '', daysStudied: 0, log: {}, totals: { reviews: 0 } },
   };
 }
@@ -1147,14 +1153,92 @@ function dueWords(){
     .filter(w => w.status === 'learning' && w.nextReview && w.nextReview <= t)
     .sort((a,b) => a.nextReview < b.nextReview ? -1 : 1);
 }
-function applyReview(w, grade){
+/* ---- 复习调度：默认 FSRS（自由间隔重复调度，FSRS-5 公开公式 + 默认参数），设置里可切回经典艾宾浩斯固定间隔 ---- */
+const FSRS_W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+const FSRS_DECAY = -0.5, FSRS_FACTOR = 19 / 81, FSRS_RETENTION = 0.9;
+const FSRS_MASTER_DAYS = 90;   /* 下次间隔 ≥ 90 天视为「已掌握」（经典模式是第 30 天复习后掌握） */
+const GRADE_NUM = { bad: 1, fuzzy: 2, good: 3 };   /* 忘记 = Again，模糊 = Hard，认识 = Good */
+const clampN = (x, a, b) => Math.min(b, Math.max(a, x));
+const round3 = x => Math.round(x * 1000) / 1000;
+function daysBetween(a, b){
+  const p = d => { const [y, m, dd] = String(d).split('-').map(Number); return Date.UTC(y, m - 1, dd); };
+  const v = Math.round((p(b) - p(a)) / 86400000);
+  return isNaN(v) ? 0 : v;
+}
+function fsrsR(t, S){ return Math.pow(1 + FSRS_FACTOR * t / S, FSRS_DECAY); }
+function fsrsInterval(S){ return S / FSRS_FACTOR * (Math.pow(FSRS_RETENTION, 1 / FSRS_DECAY) - 1); }
+function fsrsD0(G){ return clampN(FSRS_W[4] - Math.exp(FSRS_W[5] * (G - 1)) + 1, 1, 10); }
+function fsrsNextD(D, G){
+  const d1 = D - FSRS_W[6] * (G - 3) * (10 - D) / 9;
+  return clampN(FSRS_W[7] * fsrsD0(4) + (1 - FSRS_W[7]) * d1, 1, 10);
+}
+/* 旧数据（经典模式学过的词）第一次用 FSRS 复习时的初始记忆状态：
+   稳定性 ≈ 经典计划给它安排的间隔（那时认为这么久之后还记得），难度按答对/答错次数估计。 */
+function fsrsFromClassic(w){
   const iv = state.settings.intervals;
-  if (grade === 'good') w.stage = Math.min((w.stage||0) + 1, iv.length);
-  else if (grade === 'bad') w.stage = 0;
-  if (w.stage >= iv.length) { w.status = 'mastered'; w.nextReview = ''; }
-  else if (grade === 'bad') { w.nextReview = today(); }
-  else if (grade === 'fuzzy') { w.nextReview = addDays(today(), Math.max(1, Math.ceil((iv[w.stage] || 1) / 2))); }
-  else { w.nextReview = addDays(today(), iv[w.stage]); }
+  const from = w.lastReview || w.learnedAt;
+  let gap = (from && w.nextReview) ? daysBetween(from, w.nextReview) : 0;
+  if (!(gap > 0)) gap = iv[Math.max(0, (w.stage || 0) - 1)] || 1;
+  const d = clampN(fsrsD0(3) + 1.2 * (w.wrong || 0) - 0.4 * (w.right || 0), 1, 10);
+  return { s: Math.max(1, gap), d };
+}
+function classicStageFor(days){
+  const iv = state.settings.intervals;
+  let k = 0;
+  while (k < iv.length - 1 && iv[k] < days) k++;
+  return k;
+}
+/* 纯函数：算出评分后的新调度字段，不改动单词（复习按钮上的「N 天」预览也用它） */
+function classicNext(w, grade){
+  const iv = state.settings.intervals;
+  let stage = w.stage || 0, status = w.status, nextReview;
+  if (grade === 'good') stage = Math.min(stage + 1, iv.length);
+  else if (grade === 'bad') stage = 0;
+  if (stage >= iv.length) { status = 'mastered'; nextReview = ''; }
+  else if (grade === 'bad') nextReview = today();
+  else if (grade === 'fuzzy') nextReview = addDays(today(), Math.max(1, Math.ceil((iv[stage] || 1) / 2)));
+  else nextReview = addDays(today(), iv[stage]);
+  return { stage, status, nextReview };
+}
+function fsrsNext(w, grade){
+  const G = GRADE_NUM[grade] || 3;
+  const t = today();
+  const m = (w.fsrs && w.fsrs.s > 0) ? { s: w.fsrs.s, d: clampN(w.fsrs.d || fsrsD0(3), 1, 10) } : fsrsFromClassic(w);
+  const elapsed = Math.max(0, daysBetween(w.lastReview || w.learnedAt || t, t));
+  let S;
+  if (elapsed === 0) {
+    S = m.s * Math.exp(FSRS_W[17] * (G - 3 + FSRS_W[18]));          /* 同一天内再次复习 */
+  } else {
+    const R = fsrsR(elapsed, m.s);
+    if (G === 1) {
+      const sf = FSRS_W[11] * Math.pow(m.d, -FSRS_W[12]) * (Math.pow(m.s + 1, FSRS_W[13]) - 1) * Math.exp(FSRS_W[14] * (1 - R));
+      S = Math.min(sf, m.s / Math.exp(FSRS_W[17] * FSRS_W[18]));   /* 与 FSRS-5 参考实现一致：遗忘后稳定性不高于短期上限 */
+    } else {
+      const hard = G === 2 ? FSRS_W[15] : 1;
+      S = m.s * (1 + Math.exp(FSRS_W[8]) * (11 - m.d) * Math.pow(m.s, -FSRS_W[9]) * (Math.exp(FSRS_W[10] * (1 - R)) - 1) * hard);
+    }
+  }
+  S = clampN(S, 0.1, 36500);
+  const D = fsrsNextD(m.d, G);
+  const out = { fsrs: { s: round3(S), d: round3(D) }, status: w.status };
+  if (G === 1) { out.nextReview = t; out.stage = 0; }
+  else {
+    const days = Math.max(1, Math.round(fsrsInterval(S)));
+    if (days >= FSRS_MASTER_DAYS) { out.status = 'mastered'; out.nextReview = ''; out.stage = state.settings.intervals.length; }
+    else { out.nextReview = addDays(t, days); out.stage = classicStageFor(days); }
+  }
+  return out;
+}
+function useFSRS(){ return state.settings.scheduler !== 'classic'; }
+function scheduleNext(w, grade){ return useFSRS() ? fsrsNext(w, grade) : classicNext(w, grade); }
+function nextLabel(w, grade){
+  const n = scheduleNext(w, grade);
+  if (!n.nextReview) return '掌握';
+  const d = daysBetween(today(), n.nextReview);
+  return d <= 0 ? '今天' : d + '天';
+}
+function applyReview(w, grade){
+  Object.assign(w, scheduleNext(w, grade));
   w.lastReview = today(); w.lastResult = grade;
   if (grade === 'good') w.right = (w.right||0) + 1;
   else if (grade === 'bad') w.wrong = (w.wrong||0) + 1;
@@ -1165,12 +1249,14 @@ function applyReview(w, grade){
 function learnWord(w){
   w.status = 'learning'; w.stage = 0;
   w.nextReview = addDays(today(), 1);  /* 第 1 天复习 = 明天 */
+  if (useFSRS()) w.fsrs = { s: FSRS_W[2], d: round3(fsrsD0(3)) };   /* 看卡 + 选词义 + 拼写都通过，相当于一次「认识」 */
   w.learnedAt = today();
   markStudy('new');
   save();
 }
 function resetWord(w){
   w.status = 'new'; w.stage = 0; w.nextReview = ''; w.learnedAt = null;
+  delete w.fsrs;
   w.lastReview = null; w.lastResult = null;
   save();
 }
@@ -1282,9 +1368,9 @@ function renderStudy(){
       '<button class="btn btn-primary btn-big btn-block" id="reveal-btn">👁 显示释义</button>' +
       '<div id="rating-row" hidden>' +
       '<div class="rating-row">' +
-      '<button class="rate-btn good" data-grade="good"><span class="emoji">😊</span>认识<span class="kbd">1</span></button>' +
-      '<button class="rate-btn fuzzy" data-grade="fuzzy"><span class="emoji">🤔</span>模糊<span class="kbd">2</span></button>' +
-      '<button class="rate-btn bad" data-grade="bad"><span class="emoji">😵</span>忘记<span class="kbd">3</span></button>' +
+      '<button class="rate-btn good" data-grade="good"><span class="emoji">😊</span>认识<span class="kbd">' + esc(nextLabel(w, 'good')) + ' · 1</span></button>' +
+      '<button class="rate-btn fuzzy" data-grade="fuzzy"><span class="emoji">🤔</span>模糊<span class="kbd">' + esc(nextLabel(w, 'fuzzy')) + ' · 2</span></button>' +
+      '<button class="rate-btn bad" data-grade="bad"><span class="emoji">😵</span>忘记<span class="kbd">' + esc(nextLabel(w, 'bad')) + ' · 3</span></button>' +
       '</div></div>';
   } else if (session.phase === 'quiz') {
     chip.textContent = '🎯 选词义';
@@ -1495,7 +1581,7 @@ function renderDone(){
   const s = statsCalc();
   $('#study-card').innerHTML =
     '<div class="done-wrap"><span class="done-emoji">🎉</span><h2>今日学习完成！</h2>' +
-    '<p>按照艾宾浩斯曲线，明天会自动安排复习</p>' +
+    '<p>' + (useFSRS() ? '已按记忆曲线（FSRS）安排好之后的复习' : '按照艾宾浩斯曲线，明天会自动安排复习') + '</p>' +
     '<div class="done-stats">' +
     '<div class="done-stat"><b>' + session.counts.review + '</b>今日复习</div>' +
     '<div class="done-stat"><b>' + session.counts.new + '</b>今日新学</div>' +
@@ -1575,7 +1661,7 @@ function renderDashboard(){
   extraBtn.hidden = true;
   if (s.due > 0) {
     startBtn.textContent = '🔔 先复习 ' + s.due + ' 个单词';
-    sub.textContent = '按照艾宾浩斯曲线，先复习到期单词，再学新词';
+    sub.textContent = '先复习到期单词，再学新词';
   } else if (unlearned > 0 && s.learnedToday < state.settings.dailyNew) {
     startBtn.textContent = '📖 开始学习新词';
     sub.textContent = '今日目标：再学 ' + (state.settings.dailyNew - s.learnedToday) + ' 个新词';
@@ -1589,6 +1675,10 @@ function renderDashboard(){
   }
   if (planDone() && s.due === 0 && unlearned > 0) extraBtn.hidden = false;
 
+  const tmr = addDays(t, 1);
+  const lw = allWords().filter(w => w.status === 'learning' && w.nextReview);
+  const tomorrowNew = lw.filter(w => w.nextReview === tmr).length;
+  $('#forecast').textContent = '📅 明天待复习 ' + (tomorrowNew + s.due) + ' 个' + (s.due ? '（含今天还没复习的 ' + s.due + ' 个）' : '') + ' · ' + (useFSRS() ? 'FSRS 智能调度' : '经典艾宾浩斯');
   $('#cal-streak').textContent = s.streak + ' 天';
   $('#cal-best').textContent = (state.stats.bestStreak || 0) + ' 天';
   $('#cal-days').textContent = (state.stats.daysStudied || 0) + ' 天';
@@ -1847,6 +1937,10 @@ function renderSettings(){
   const acc = state.settings.accent;
   $$('input[name=accent]').forEach(r => r.checked = Number(r.value) === acc);
   $('#set-shuffle').checked = !!state.settings.shuffleNew;
+  $$('input[name=sched]').forEach(r => r.checked = r.value === (useFSRS() ? 'fsrs' : 'classic'));
+  $('#set-sched-desc').textContent = useFSRS()
+    ? 'FSRS：根据每个词的记忆稳定性和难度安排复习，记得牢的间隔越拉越长，忘了的很快回来；目标记住率 90%，间隔达到 90 天视为掌握。复习时：认识 / 模糊 / 忘记，按钮上会显示下次复习是几天后。'
+    : '经典艾宾浩斯：学新词后的第 1 / 2 / 4 / 7 / 15 / 30 天复习。复习时：认识→进入下一阶段；模糊→缩短间隔；忘记→回到第 1 天。';
   $('#set-autoplay').checked = !!state.settings.autoplay;
   $('#set-spell').checked = !!state.settings.spellCheck;
   $('#set-email').value = state.settings.mymemoryEmail || '';
@@ -1896,6 +1990,12 @@ function bindSettings(){
     save(); toast('发音口音已切换', 'ok');
   }));
   $('#set-shuffle').addEventListener('change', e => { state.settings.shuffleNew = e.target.checked; save(); });
+  $$('input[name=sched]').forEach(r => r.addEventListener('change', () => {
+    if (!r.checked) return;
+    state.settings.scheduler = r.value;
+    save(); renderSettings();
+    toast(r.value === 'classic' ? '已切换为经典艾宾浩斯间隔（已安排好的复习日期不变）' : '已切换为 FSRS 智能调度（已安排好的复习日期不变，下次复习起生效）', 'ok');
+  }));
   $('#set-autoplay').addEventListener('change', e => { state.settings.autoplay = e.target.checked; save(); });
   $('#set-spell').addEventListener('change', e => { state.settings.spellCheck = e.target.checked; save(); toast(e.target.checked ? '已开启拼写环节' : '已关闭拼写环节', 'ok'); });
   $('#set-email').addEventListener('change', e => { state.settings.mymemoryEmail = e.target.value.trim(); save(); toast('已保存（例句翻译额度提升至 5 万字符/天）', 'ok'); });
@@ -2550,7 +2650,7 @@ window.__CZ = {
   today, addDays,
   parseTextLines, parseCSV, parseJSON,
   lookupLocal, enrichWord, translateSafe,
-  dueWords, applyReview, learnWord, resetWord, statsCalc,
+  dueWords, applyReview, learnWord, resetWord, statsCalc, scheduleNext, fsrsNext, classicNext, nextLabel,
   startStudy, renderStudy, onRate, onLearnNext, onQuizPick, advance,
   getSession: () => session,
   playWord,
@@ -2561,7 +2661,7 @@ window.__CZ = {
   seedSampleIfEmpty,
   openImportModal,
 };
-console.log('词斩背单词 v1.9 · 离线词库 ' + Object.keys(DICT).length + ' 词 · 例句库 ' + Object.keys(SENT).length + ' 词 · 雅思词库 ' + IELTS_WORDS.length + ' 词 · 词形映射 ' + Object.keys(LEMMA).length + ' 项');
+console.log('词斩背单词 v2.0 · 离线词库 ' + Object.keys(DICT).length + ' 词 · 例句库 ' + Object.keys(SENT).length + ' 词 · 雅思词库 ' + IELTS_WORDS.length + ' 词 · 词形映射 ' + Object.keys(LEMMA).length + ' 项');
 </script>
 </body>
 </html>
