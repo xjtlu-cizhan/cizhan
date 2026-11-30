@@ -4472,4 +4472,296 @@ const originalConfirm=window.confirm.bind(window);
 const originalPrompt=window.prompt.bind(window);
 window.confirm=message=>originalConfirm(workbenchLocale.language==='en'?workbenchEnglish(String(message)):message);
 window.prompt=(message,value)=>originalPrompt(workbenchLocale.language==='en'?workbenchEnglish(String(message)):message,value);
+</script><script>
+/* 功能升级 2026-11-30：课程日历导入（ICS）+ 错题按遗忘规律重做 / 按考点归类。
+   以补丁层追加，沿用本文件已有的「包一层旧函数」写法；不改动已有数据结构，只新增字段。 */
+(() => {
+const DAY = 86400000;
+const EN = () => typeof workbenchLocale === 'object' && workbenchLocale.language === 'en';
+const L = (zh, en) => EN() ? en : zh;
+
+/* ---------- 一、课程日历导入（ICS） ---------- */
+const ICS_FEED_KEY = 'wbshare-calendar-feed'; // 订阅链接含个人令牌：只存本机，不进备份导出
+const ICS_KEEP_PAST_DAYS = 14;
+
+function icsUnescape(v) { return v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1'); }
+
+function parseICS(text) {
+    const lines = text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+    const events = []; let cur = null;
+    for (const line of lines) {
+        if (/^BEGIN:VEVENT$/i.test(line)) { cur = {}; continue; }
+        if (/^END:VEVENT$/i.test(line)) { if (cur) events.push(cur); cur = null; continue; }
+        if (!cur) continue;
+        const i = line.indexOf(':'); if (i < 0) continue;
+        const [name, ...params] = line.slice(0, i).split(';');
+        const p = {}; for (const kv of params) { const [k, v = ''] = kv.split('='); p[k.toUpperCase()] = v.replace(/^"|"$/g, ''); }
+        cur[name.toUpperCase()] = { value: line.slice(i + 1), params: p };
+    }
+    return events;
+}
+
+// 某时区墙上时间 → UTC 毫秒
+function zonedToUTC(y, mo, d, h, mi, s, tz) {
+    const guess = Date.UTC(y, mo - 1, d, h, mi, s);
+    const offset = at => {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            .formatToParts(new Date(at)).map(x => [x.type, x.value]));
+        return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - at;
+    };
+    let utc = guess - offset(guess);
+    return guess - offset(utc);
+}
+
+// ICS 时间 → 北京时间 {date, time}；全天事件 time 为空
+function icsMoment(prop) {
+    if (!prop) return null;
+    const v = prop.value.trim();
+    const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
+    if (!m) return null;
+    const [, y, mo, d, h, mi, s = '00', z] = m;
+    if (h === undefined || prop.params.VALUE === 'DATE') return { date: `${y}-${mo}-${d}`, time: '', allDay: true };
+    let utc;
+    if (z) utc = Date.UTC(+y, mo - 1, +d, +h, +mi, +s);
+    else if (prop.params.TZID) { try { utc = zonedToUTC(+y, +mo, +d, +h, +mi, +s, prop.params.TZID); } catch { utc = null; } }
+    if (utc == null) return { date: `${y}-${mo}-${d}`, time: `${h}:${mi}`, allDay: false }; // 浮动时间按北京时间
+    return { date: ScheduleCore.day(utc), time: ScheduleCore.clock(utc), allDay: false, at: utc };
+}
+
+function icsToTask(ev) {
+    const title = icsUnescape(ev.SUMMARY?.value || '').trim();
+    const start = icsMoment(ev.DTSTART); if (!title || !start) return null;
+    const end = icsMoment(ev.DTEND);
+    const course = icsUnescape(ev.CATEGORIES?.value || '').split(',')[0].trim();
+    const notes = icsUnescape(ev.DESCRIPTION?.value || '').replace(/<[^>]+>/g, '').trim();
+    const sameMoment = !end || (end.date === start.date && end.time === start.time);
+    const isDeadline = !start.allDay && (sameMoment || /\b(due|closes?|deadline)\b|截止/i.test(title));
+    const isExam = /exam|midterm|final|quiz|test|考试|测验/i.test(title);
+    const base = {
+        title: course && !title.includes(course) ? `${course} · ${title}` : title,
+        category: isExam ? '考试' : '课程', course,
+        location: icsUnescape(ev.LOCATION?.value || ''), notes,
+        source: 'ics', sourceRecordId: (ev.UID?.value || `${title}|${ev.DTSTART.value}`).trim(),
+        sourceURL: ev.URL?.value || '', eventDate: start.date, eventDateConfirmed: true,
+        platformStatus: '课程日历导入', rawNotice: notes || title
+    };
+    if (start.allDay) return { ...base, scheduleType: 'all', kind: 'all', date: start.date, time: '', endTime: '', dueDate: start.date, dueTime: '' };
+    if (isDeadline) return { ...base, scheduleType: 'deadline', kind: 'none', date: start.date, time: '', endTime: '', dueDate: start.date, dueTime: start.time };
+    return { ...base, scheduleType: 'block', kind: 'timed', date: start.date, time: start.time,
+        endTime: end?.time || '', endDate: end && end.date !== start.date ? end.date : '', dueDate: end?.date || start.date, dueTime: end?.time || '' };
+}
+
+const TRACKED = ['title', 'date', 'time', 'endTime', 'endDate', 'dueDate', 'dueTime', 'location', 'scheduleType'];
+function importICSText(text) {
+    const events = parseICS(text);
+    if (!events.length) throw Error('文件里没有找到日程（VEVENT）。请确认是 .ics 日历文件。');
+    const cutoff = shift(today(), -ICS_KEEP_PAST_DAYS);
+    const rows = events.map(icsToTask).filter(Boolean);
+    const recent = rows.filter(t => (t.dueDate || t.date) >= cutoff);
+    const result = { added: 0, updated: 0, unchanged: 0, skippedPast: rows.length - recent.length, invalid: events.length - rows.length };
+    const ok = commitStudy(d => {
+        for (const t of recent) {
+            const old = d.tasks.find(x => x.source === 'ics' && x.sourceRecordId === t.sourceRecordId);
+            if (!old) { d.tasks.push({ ...t, id: uid(), done: false, priority: t.category === '考试' ? '重要' : '普通', reminder: 'both', importedAt: Date.now() }); result.added++; continue; }
+            const changed = TRACKED.some(k => (old[k] || '') !== (t[k] || ''));
+            if (!changed) { result.unchanged++; continue; }
+            (old.sourceHistory ??= []).push({ at: Date.now(), ...Object.fromEntries(TRACKED.map(k => [k, old[k]])) });
+            if (old.sourceHistory.length > 5) old.sourceHistory = old.sourceHistory.slice(-5);
+            // 保留本人修改过的：完成状态、备注、优先级、提醒、分类
+            Object.assign(old, { ...t, notes: old.notes || t.notes, category: old.category || t.category }, { sourceChanged: true, updatedAt: Date.now() });
+            result.updated++;
+        }
+    });
+    if (!ok) throw Error('保存失败');
+    return result;
+}
+
+function icsSummary(r) {
+    if (EN()) return `${r.added} added · ${r.updated} updated · ${r.unchanged} unchanged` +
+        (r.skippedPast ? ` · ${r.skippedPast} older than two weeks skipped` : '') + (r.invalid ? ` · ${r.invalid} unreadable` : '');
+    return `新增 ${r.added} 项 · 更新 ${r.updated} 项 · 无变化 ${r.unchanged} 项` +
+        (r.skippedPast ? ` · 跳过 ${r.skippedPast} 项两周前的旧日程` : '') + (r.invalid ? ` · ${r.invalid} 项无法识别` : '');
+}
+
+function openCalendarImport() {
+    if (!saveCurrentDraft()) return;
+    const saved = localStorage.getItem(ICS_FEED_KEY) || '';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'ics-dialog';
+    dialog.innerHTML = `<form method="dialog"><div class="modalhead"><h2>导入课程日历</h2><button type="button" data-close>✕</button></div>
+      <p class="muted">把学校学习平台的作业截止、考试、课程安排一次导入待办。Learning Mall（Moodle）：日历 → 导出日历 → 选择「所有课程」「近期和即将到来」→ 导出，得到 .ics 文件或订阅链接。</p>
+      <label>方式一：选择 .ics 文件<input type="file" accept=".ics,text/calendar" data-ics-file></label>
+      <label>方式二：日历订阅链接<input type="url" data-ics-url placeholder="https://…/calendar/export_execute.php?…" value="${esc(saved)}"></label>
+      <p class="muted">订阅链接含个人令牌，只保存在本机，不会进入备份导出。浏览器网页版通常会被学校服务器拦截跨站读取；遇到这种情况请用方式一。做成 App 后可直接用链接一键刷新。</p>
+      <p role="status" data-ics-status></p>
+      <div class="button-row"><button type="button" class="primary" data-ics-fetch>${saved ? '刷新订阅' : '用链接导入'}</button><button type="button" data-close>关闭</button></div></form>`;
+    const status = dialog.querySelector('[data-ics-status]');
+    const finish = r => { status.textContent = L('导入完成：', 'Imported: ') + icsSummary(r); render(); toast(L('课程日历：', 'Course calendar: ') + icsSummary(r)); };
+    dialog.querySelectorAll('[data-close]').forEach(b => b.onclick = () => dialog.close());
+    dialog.onclose = () => dialog.remove();
+    dialog.querySelector('[data-ics-file]').onchange = async e => {
+        const file = e.target.files[0]; if (!file) return;
+        try { finish(importICSText(await file.text())); } catch (err) { status.textContent = '导入失败：' + err.message; }
+        e.target.value = ''; // 允许再次选择同一个文件（例如重新下载后覆盖导入）
+    };
+    dialog.querySelector('[data-ics-fetch]').onclick = async () => {
+        const url = dialog.querySelector('[data-ics-url]').value.trim();
+        if (!/^https:\/\//i.test(url)) { status.textContent = '请填写以 https:// 开头的订阅链接。'; return; }
+        status.textContent = '正在读取日历…';
+        let text;
+        try {
+            const res = await fetch(url, { credentials: 'omit' });
+            if (!res.ok) throw Error('HTTP ' + res.status);
+            text = await res.text();
+        } catch (err) {
+            status.textContent = '无法直接读取这个链接（' + err.message + '）。网页版常被学校服务器拦截，请在浏览器打开链接下载 .ics 文件，再用方式一导入。';
+            return;
+        }
+        try { localStorage.setItem(ICS_FEED_KEY, url); finish(importICSText(text)); }
+        catch (err) { status.textContent = '导入失败：' + err.message; }
+    };
+    document.body.append(dialog); dialog.showModal();
+}
+
+/* ---------- 二、错题按遗忘规律重做 + 按考点归类 ---------- */
+const REDO_DAYS = [1, 3, 7, 14, 30]; // 做错后 1 天重做；每做对一次，间隔拉长；连续做对 5 次完成周期
+let mistakeView = 'list';
+
+// 完全由作答记录推算，不新增存储：导入、合并备份后自动一致
+function redoInfo(q) {
+    const tries = state.attempts.filter(a => a.questionId === q.id).sort((a, b) => a.at - b.at);
+    let lastWrong = -1; tries.forEach((a, i) => { if (wasWrongAttempt(a) && a.result !== 'correct') lastWrong = i; });
+    if (lastWrong < 0) return null;
+    const after = tries.slice(lastWrong + 1).filter(a => a.result === 'correct');
+    const stage = after.length;
+    if (stage >= REDO_DAYS.length) return { stage, done: true };
+    const last = (after.at(-1) || tries[lastWrong]).at;
+    const dueDay = ScheduleCore.day(last + REDO_DAYS[stage] * DAY);
+    return { stage, done: false, dueDay, due: dueDay <= today() };
+}
+
+function redoQueue() {
+    const rows = mistakeEntries().filter(x => !masteredQuestion(x.q)).map(x => ({ ...x, info: redoInfo(x.q) })).filter(x => x.info);
+    const due = rows.filter(x => !x.info.done && x.info.due).sort((a, b) => a.info.dueDay.localeCompare(b.info.dueDay));
+    const later = rows.filter(x => !x.info.done && !x.info.due).sort((a, b) => a.info.dueDay.localeCompare(b.info.dueDay));
+    const done = rows.filter(x => x.info.done);
+    return { due, later, done };
+}
+
+function startMistakeRound(ids) {
+    if (!ids.length) return toast('暂无需要重做的错题。');
+    if (!saveCurrentDraft()) return;
+    const p = { ...initialPractice(), source: 'mistakes', mastery: '全部', round: { id: uid(), ids, index: 0, completed: false, startedAt: Date.now() } };
+    if (commitStudy(d => d.practice = p)) openPractice();
+}
+
+function redoBanner() {
+    const { due, later, done } = redoQueue();
+    const next = later[0];
+    const nextCount = next ? later.filter(x => x.info.dueDay === next.info.dueDay).length : 0;
+    const title = L(`今日待重做 ${due.length} 题`, `${due.length} due for redo today`);
+    const rule = L('做错后 1 天重做；每做对一次，间隔拉长到 3 / 7 / 14 / 30 天；做错就从头开始。', 'Redo 1 day after a miss; each correct redo stretches the gap to 3 / 7 / 14 / 30 days; a miss starts over. ');
+    const nextText = next ? L(`下一批：${next.info.dueDay.slice(5)} · ${nextCount} 题。`, `Next: ${next.info.dueDay.slice(5)} · ${nextCount}. `) : '';
+    const doneText = done.length ? L(`已有 ${done.length} 题连续做对 5 次，可标为已掌握。`, `${done.length} correct 5 times in a row — ready to mark mastered.`) : '';
+    return `<div class="redo-banner"><div data-user-text><b>${title}</b>
+        <p class="muted">${rule}${nextText}${doneText}</p></div>
+        <button class="primary" data-redo-today ${due.length ? '' : 'disabled'}>开始今日重做</button></div>
+        <div class="tabs redo-view"><button data-mistake-view="list" class="${mistakeView === 'list' ? 'active' : ''}">按题目</button><button data-mistake-view="tags" class="${mistakeView === 'tags' ? 'active' : ''}">按考点</button></div>`;
+}
+
+function tagGroupsHTML() {
+    const entries = filteredMistakes(), groups = new Map();
+    for (const e of entries) for (const tag of (e.q.knowledge?.length ? e.q.knowledge : ['未标考点'])) {
+        if (!groups.has(tag)) groups.set(tag, []); groups.get(tag).push(e);
+    }
+    const rows = [...groups.entries()].map(([tag, list]) => {
+        const open = list.filter(e => !masteredQuestion(e.q)), dueN = open.filter(e => redoInfo(e.q)?.due).length;
+        const errors = list.reduce((n, e) => n + e.errors.length, 0);
+        return { tag, list, open, dueN, errors };
+    }).sort((a, b) => (a.tag === '未标考点') - (b.tag === '未标考点') || b.open.length - a.open.length || b.errors - a.errors);
+    if (!rows.length) return '<div class="empty">暂无符合条件的错题。</div>';
+    const max = Math.max(...rows.map(r => r.errors));
+    return `<div class="tag-groups">${rows.map(r => `<article class="record tag-group">
+        <div class="panelhead"><h3 data-user-text>${esc(r.tag === '未标考点' ? L('未标考点', 'Untagged') : r.tag)}</h3><button data-redo-tag="${esc(r.tag)}" ${r.open.length ? '' : 'disabled'}>重练此考点</button></div>
+        <p class="study-status" data-user-text>${L(`${r.list.length} 题 · 未掌握 ${r.open.length} · 累计错 ${r.errors} 次${r.dueN ? ` · 今日待重做 ${r.dueN}` : ''}`, `${r.list.length} questions · ${r.open.length} not mastered · missed ${r.errors} times${r.dueN ? ` · ${r.dueN} due today` : ''}`)}</p>
+        <div class="tag-bar"><i style="width:${Math.max(4, Math.round(r.errors / max * 100))}%"></i></div>
+        ${r.tag === '未标考点' ? `<p class="muted" data-user-text>${L('在「按题目」视图中打开详情 → 编辑考点，即可归入对应考点。', 'Open a question in “By question” → Details → Edit topics to file it under a topic.')}</p>` : ''}
+      </article>`).join('')}</div>`;
+}
+
+const upgradePriorNotebook = notebookPanel;
+notebookPanel = function () {
+    let html = upgradePriorNotebook();
+    html = html.replace('<div class="study-search">', redoBanner() + '<div class="study-search">');
+    if (mistakeView === 'tags') {
+        const start = html.indexOf('<div class="study-mistake-list">'), end = html.lastIndexOf('</section>');
+        if (start > 0 && end > start) html = html.slice(0, start) + tagGroupsHTML() + html.slice(end);
+    }
+    return html;
+};
+
+function annotateMistakeList() {
+    for (const btn of document.querySelectorAll('.study-mistake-list [data-review-mistake]')) {
+        const q = state.questions.find(x => x.id === btn.dataset.reviewMistake), line = btn.closest('article')?.querySelector('.study-status');
+        if (!q || !line || line.querySelector('.redo-when') || masteredQuestion(q)) continue;
+        const info = redoInfo(q); if (!info) continue;
+        const span = document.createElement('span'); span.className = 'redo-when' + (info.due ? ' is-due' : '');
+        span.textContent = info.done ? L(' · 已连续做对 5 次，可标为已掌握', ' · correct 5 times, ready to mark mastered') : info.due ? L(' · 今天该重做', ' · due today') : L(` · 下次重做 ${info.dueDay.slice(5)}`, ` · next redo ${info.dueDay.slice(5)}`);
+        line.append(span);
+    }
+}
+
+/* ---------- 挂载：按钮、事件、样式、英文界面 ---------- */
+function injectButtons() {
+    const add = document.querySelector('#content [data-home-add]');
+    if (add && !add.parentNode.querySelector('[data-ics-import]')) {
+        const b = document.createElement('button'); b.dataset.icsImport = ''; b.textContent = '导入课程日历';
+        const wrap = document.createElement('div'); wrap.className = 'button-row ics-row';
+        add.replaceWith(wrap); wrap.append(b, add);
+    }
+    const tasksImport = document.querySelector('#content button[data-import="tasks"]');
+    if (tasksImport && !tasksImport.parentNode.querySelector('[data-ics-import]')) {
+        const b = document.createElement('button'); b.dataset.icsImport = ''; b.textContent = '导入课程日历';
+        tasksImport.after(b);
+    }
+}
+
+const upgradePriorRender = render;
+render = function () { upgradePriorRender(); injectButtons(); annotateMistakeList(); };
+
+document.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset; let handled = true;
+    if ('icsImport' in d) openCalendarImport();
+    else if ('redoToday' in d) startMistakeRound(redoQueue().due.map(x => x.q.id));
+    else if (d.redoTag) startMistakeRound(filteredMistakes().filter(x => !masteredQuestion(x.q) && (d.redoTag === '未标考点' ? !x.q.knowledge?.length : x.q.knowledge?.includes(d.redoTag))).map(x => x.q.id));
+    else if (d.mistakeView) { mistakeView = d.mistakeView; render(); }
+    else handled = false;
+    if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+
+const css = document.createElement('style');
+css.textContent = `.redo-banner{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 16px;margin:4px 0 12px;border-radius:14px;background:color-mix(in srgb,#277b79 9%,transparent)}
+.redo-banner p{margin:4px 0 0}.redo-banner button{white-space:nowrap;flex:none}.redo-view{margin-bottom:12px}.redo-when{color:var(--muted,#6b7a7a)}.redo-when.is-due{color:#b4552d;font-weight:600}
+.tag-groups{display:grid;gap:10px}.tag-group h3{margin:0}.tag-bar{height:6px;border-radius:3px;background:color-mix(in srgb,#277b79 12%,transparent);overflow:hidden}.tag-bar i{display:block;height:100%;background:#277b79}
+.ics-row{gap:8px;flex-wrap:wrap}.ics-dialog{max-width:560px}.ics-dialog label{display:block;margin:12px 0}
+@media(max-width:640px){.redo-banner{flex-direction:column;align-items:stretch}}`;
+document.head.append(css);
+
+if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
+    '导入课程日历': 'Import course calendar', '方式一：选择 .ics 文件': 'Option 1: choose an .ics file',
+    '方式二：日历订阅链接': 'Option 2: calendar subscription link', '用链接导入': 'Import from link', '刷新订阅': 'Refresh subscription',
+    '正在读取日历…': 'Reading calendar…', '开始今日重做': "Start today's redo", '按题目': 'By question', '按考点': 'By topic',
+    '重练此考点': 'Practice this topic', '未标考点': 'Untagged', '今天该重做': 'Due today'
+});
+
+// 切换中英文时重新渲染，让本补丁里按语言生成的文字跟着变
+if (typeof setWorkbenchLanguage === 'function') {
+    const upgradePriorLanguage = setWorkbenchLanguage;
+    setWorkbenchLanguage = function (...args) { const r = upgradePriorLanguage.apply(this, args); render(); return r; };
+}
+
+render();
+})();
 </script></body></html>
