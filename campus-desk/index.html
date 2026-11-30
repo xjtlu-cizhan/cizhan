@@ -6656,6 +6656,591 @@ if (typeof setWorkbenchLanguage === 'function') {
 }
 // 供测试/调试：不暴露密钥
 window.campusDeskAI = { configured, providerLabel: () => providerLabel(), usage, presets: Object.keys(PRESETS) };
+/* 功能升级：多设备同步（坚果云 / 任意 WebDAV）+ 每日自动本机备份。
+   - 同步只传 state（文字数据），图片附件（IndexedDB 媒体）暂不同步。
+   - 合并沿用已有 mergeBackup（按编号合并、updatedAt 新者优先、deletedRecords 删除标记），
+     本层补充：用 save() 直接改动（未打时间戳 / 未记删除）的记录在同步前按"上次同步快照"补记；
+     收藏 / 草稿 / 笔记等非数组集合的删除标记（state.syncTombstones）；偏好设置按 settingsUpdatedAt 后写者优先；
+     计时中的 activeSession 只留本机。
+   - 合并结果写入时不重新打时间戳（避免"同步时间"冒充"修改时间"导致旧内容覆盖新内容）。
+   - 每次应用云端合并前，在 IndexedDB 保留同步前副本（最近 3 份），可「撤销上次同步」。
+   - 账号 / 应用密码只存本机 localStorage（campus-desk-webdav-v1），不进入 state、备份或导出。 */
+(() => {
+const L = (zh, en) => (typeof workbenchLocale === 'object' && workbenchLocale.language === 'en') ? en : zh;
+const CRED_KEY = 'campus-desk-webdav-v1';
+const STATUS_KEY = 'campus-desk-sync-status-v1';
+const BK_KEY = 'campus-desk-autobackup-v1';
+const REMOTE_FILE = 'campus-desk-sync.json';
+const SYNC_FORMAT = 'campus-desk.sync.v1';
+const DEFAULT_URL = 'https://dav.jianguoyun.com/dav/';
+const DEFAULT_FOLDER = '工作台/';
+const DEVICE_LOCAL_SETTINGS = ['brightness', 'blur', 'mask', 'obsidianAutoExport', 'vibrate'];
+const OBJ_KEYS = ['questionDrafts', 'questionNotes', 'questionPictures'];
+const SET_KEYS = ['favorites'];
+const COLLS = (typeof portableCollections !== 'undefined' && Array.isArray(portableCollections)) ? portableCollections
+    : ['tasks', 'questions', 'words', 'wordBooks', 'records', 'sessions', 'attempts', 'health'];
+const AUTO_DEBOUNCE_MS = 30 * 1000, AUTO_INTERVAL_MS = 10 * 60 * 1000, KEEP_PRESYNC = 3, KEEP_BACKUPS = 7;
+const WEB_CORS_MSG = '网页版受浏览器限制，无法直接连接坚果云；请在 App 里使用同步，或使用「导出 / 导入」';
+const WEB_CORS_MSG_EN = 'The web version cannot reach Jianguoyun because of browser restrictions. Please sync in the app, or use Export / Import.';
+
+/* ---------------- 小工具 ---------------- */
+const readJSON = (key, fallback) => { try { return { ...fallback, ...(JSON.parse(localStorage.getItem(key)) || {}) }; } catch { return { ...fallback }; } };
+const writeJSON = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const creds = () => readJSON(CRED_KEY, { url: DEFAULT_URL, user: '', pass: '', folder: DEFAULT_FOLDER, auto: false });
+const setCreds = patch => writeJSON(CRED_KEY, { ...creds(), ...patch });
+const status = () => readJSON(STATUS_KEY, {});
+const setStatus = patch => writeJSON(STATUS_KEY, { ...status(), ...patch });
+const bkPrefs = () => readJSON(BK_KEY, { weekly: false });
+const setBkPrefs = patch => writeJSON(BK_KEY, { ...bkPrefs(), ...patch });
+const sj = v => (typeof stableJSON === 'function' ? stableJSON(v) : JSON.stringify(v));
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+const rowTime = row => (typeof portableTime === 'function' ? portableTime(row) : Math.max(Number(row?.updatedAt) || 0, Number(row?.at) || 0));
+const deviceId = () => (typeof portableDevice === 'function' ? portableDevice() : 'device');
+const deviceName = () => (window.campusDesk?.mobile ? L('手机', 'Phone') : window.campusDesk ? L('电脑', 'Computer') : L('浏览器', 'Browser'));
+function utf8b64(text) { const bytes = new TextEncoder().encode(text); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+function fmtTime(ms) {
+    if (!ms) return L('从未', 'never');
+    const d = new Date(ms), day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(d);
+    const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    return (day === today() ? L('今天 ', 'Today ') : day.slice(5) + ' ') + clock;
+}
+function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+class SyncError extends Error { constructor(msg, code) { super(msg); this.code = code; } }
+
+/* ---------------- IndexedDB（同步前副本 / 快照 / 自动备份） ---------------- */
+let dbPromise = null;
+function db() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+        let req; try { req = indexedDB.open('campus-desk-sync', 1); } catch (e) { reject(e); return; }
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('kv')) req.result.createObjectStore('kv'); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || Error('IndexedDB 打开失败'));
+        req.onblocked = () => reject(Error(L('本机存储被其他工作台页面占用，请关闭旧页面后重试', 'Storage is locked by another tab')));
+    }).catch(err => { dbPromise = null; throw err; });
+    return dbPromise;
+}
+async function kv(mode, fn) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+        const tx = d.transaction('kv', mode), store = tx.objectStore('kv'); let out;
+        const r = fn(store); if (r) r.onsuccess = () => { out = r.result; };
+        tx.oncomplete = () => resolve(out); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || Error('aborted'));
+    });
+}
+const idbGet = key => kv('readonly', s => s.get(key));
+const idbPut = (key, value) => kv('readwrite', s => s.put(value, key));
+const idbDel = key => kv('readwrite', s => s.delete(key));
+const idbKeys = () => kv('readonly', s => s.getAllKeys());
+
+/* ---------------- 快照：上次同步时本机每条记录的编号 + 指纹 ---------------- */
+function takeSnapshot(s) {
+    const snap = { at: Date.now(), colls: {}, keys: {} };
+    for (const c of COLLS) { const m = {}; for (const row of s[c] || []) if (row?.id) m[row.id] = [fnv(sj(row)), rowTime(row)]; snap.colls[c] = m; }
+    for (const k of OBJ_KEYS) snap.keys[k] = Object.keys(s[k] || {});
+    for (const k of SET_KEYS) snap.keys[k] = (s[k] || []).map(String);
+    return snap;
+}
+// 找出"上次同步之后"本机的改动里没有打时间戳 / 没记删除的（例如直接 save() 的任务删除），补记。
+function localChangePlan(s, snap) {
+    const plan = { edits: [], deletes: [], fresh: [], tombs: {} };
+    if (!snap) return plan;
+    const now = Date.now();
+    for (const c of COLLS) {
+        const prev = snap.colls?.[c] || {}, seen = new Set();
+        for (const row of s[c] || []) {
+            if (!row?.id) continue; seen.add(row.id);
+            const p = prev[row.id];
+            if (!p) { if (!rowTime(row)) plan.fresh.push([c, row.id]); continue; }
+            if (p[0] !== fnv(sj(row)) && rowTime(row) <= p[1]) plan.edits.push([c, row.id]);
+        }
+        for (const id of Object.keys(prev)) if (!seen.has(id) && !s.deletedRecords?.[c]?.[id]) plan.deletes.push([c, id]);
+    }
+    const marks = s.syncTombstones || {};
+    for (const k of [...OBJ_KEYS, ...SET_KEYS]) {
+        const before = new Set(snap.keys?.[k] || []);
+        const nowKeys = new Set(OBJ_KEYS.includes(k) ? Object.keys(s[k] || {}) : (s[k] || []).map(String));
+        for (const key of before) if (!nowKeys.has(key)) plan.tombs[k + ':' + key] = { at: now, alive: false };
+        for (const key of nowKeys) if (!before.has(key) && marks[k + ':' + key] && marks[k + ':' + key].alive === false) plan.tombs[k + ':' + key] = { at: now, alive: true };
+    }
+    return plan;
+}
+function applyChangePlan(d, plan) {
+    const now = Date.now(), dev = deviceId();
+    const find = (c, id) => (d[c] || []).find(r => r.id === id);
+    for (const [c, id] of [...plan.edits, ...plan.fresh]) { const row = find(c, id); if (row) { row.updatedAt = Math.max(now, rowTime(row) + 1); row.sourceDevice = dev; } }
+    d.deletedRecords ??= {};
+    for (const [c, id] of plan.deletes) { d.deletedRecords[c] ??= {}; d.deletedRecords[c][id] = { at: now, device: dev }; }
+    d.syncTombstones = { ...(d.syncTombstones || {}), ...plan.tombs };
+}
+const planSize = p => p.edits.length + p.deletes.length + p.fresh.length + Object.keys(p.tombs).length;
+
+/* ---------------- 偏好设置：settingsUpdatedAt 后写者优先 ---------------- */
+function prefsFP(s) {
+    const settings = { ...(s.settings || {}) }; for (const k of DEVICE_LOCAL_SETTINGS) delete settings[k];
+    return sj({ settings, subjects: s.subjects || [] });
+}
+let lastPrefsFP = null;
+function stampPrefs(obj) {
+    if (!obj || !obj.settings) return;
+    const fp = prefsFP(obj);
+    if (lastPrefsFP !== null && fp !== lastPrefsFP) obj.settingsUpdatedAt = Date.now();
+    lastPrefsFP = fp;
+}
+
+/* ---------------- 合并 ---------------- */
+function mergeMarks(a = {}, b = {}) {
+    const out = { ...a };
+    for (const [k, m] of Object.entries(b || {})) if (!out[k] || Number(m?.at) > Number(out[k].at)) out[k] = { ...m };
+    return out;
+}
+function syncMerge(local, remoteState) {
+    const remote = structuredClone(remoteState);
+    delete remote.activeSession; // 计时以本机为准；云端的"进行中"可能早已结束
+    const m = mergeBackup(structuredClone(local), remote);
+    // 同一编号、时间戳相同但内容不同（如各设备安装时各自生成的默认词书）：按内容确定性地选一份，
+    // 两台设备得到相同结果（否则会互相覆盖、反复上传）；另一份留在 transferConflicts 里。
+    const conflicts = new Map((m.transferConflicts || []).map(row => [row.key, row]));
+    for (const c of COLLS) {
+        if (c === 'words' || c === 'questions' || !Array.isArray(m[c])) continue;
+        const lmap = new Map((local[c] || []).map(r => [r.id, r])), rmap = new Map((remote[c] || []).map(r => [r.id, r]));
+        m[c] = m[c].map(row => {
+            const l = lmap.get(row.id), r = rmap.get(row.id);
+            if (!l || !r || rowTime(l) !== rowTime(r)) return row;
+            const ls = sj(l), rs = sj(r); if (ls === rs) return row;
+            const [win, lose] = ls > rs ? [l, r] : [r, l];
+            conflicts.set(c + ':' + row.id, { key: c + ':' + row.id, local: structuredClone(win), incoming: structuredClone(lose), resolution: 'same-time-content-tiebreak' });
+            return structuredClone(win);
+        });
+    }
+    if (conflicts.size) m.transferConflicts = [...conflicts.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
+    if (local.activeSession) m.activeSession = structuredClone(local.activeSession); else delete m.activeSession;
+    if (local.recoveredSessions) m.recoveredSessions = structuredClone(local.recoveredSessions);
+    m.syncTombstones = mergeMarks(local.syncTombstones, remote.syncTombstones);
+    for (const k of OBJ_KEYS) if (m[k] && typeof m[k] === 'object') for (const key of Object.keys(m[k])) if (m.syncTombstones[k + ':' + key]?.alive === false) delete m[k][key];
+    for (const k of SET_KEYS) if (Array.isArray(m[k])) m[k] = m[k].filter(v => m.syncTombstones[k + ':' + String(v)]?.alive !== false);
+    const lt = Number(local.settingsUpdatedAt) || 0, rt = Number(remote.settingsUpdatedAt) || 0;
+    if (rt > lt && remote.settings) {
+        const s = structuredClone(remote.settings);
+        for (const k of DEVICE_LOCAL_SETTINGS) { if (k in (local.settings || {})) s[k] = local.settings[k]; else delete s[k]; }
+        m.settings = s; m.subjects = structuredClone(remote.subjects || local.subjects || []); m.settingsUpdatedAt = rt;
+    } else {
+        m.settings = structuredClone(local.settings);
+        // 各设备默认科目编号不同：按名称去重，避免出现两个"高数"
+        const list = structuredClone(local.subjects || []);
+        if (rt === lt) { const names = new Set(list.map(x => String(x.name).trim())); for (const x of remote.subjects || []) if (!names.has(String(x.name).trim())) { list.push(structuredClone(x)); names.add(String(x.name).trim()); } }
+        m.subjects = list; if (lt) m.settingsUpdatedAt = lt; else delete m.settingsUpdatedAt;
+    }
+    if (Array.isArray(m.quotes) && Number(m.quoteIndex) >= m.quotes.length) m.quoteIndex = 0;
+    return m;
+}
+// 写入合并结果但不重新打时间戳：让 persistDraft 的比较基准等于合并结果。
+let applying = false;
+function applyWithoutRestamp(next) {
+    const real = state, fake = { ...real };
+    for (const k of [...COLLS, 'deletedRecords', 'learningResetAt']) if (k in next) fake[k] = next[k];
+    lastPrefsFP = prefsFP(next);
+    applying = true; state = fake;
+    try { persistDraft(next); }
+    catch (err) { state = real; throw err; }
+    finally { applying = false; if (state === fake) state = real; }
+}
+// 比较时忽略记录顺序（各设备合并后顺序可能不同，但内容相同时不必重新上传）
+function canonSJ(s) { const d = { ...s }; for (const c of COLLS) if (Array.isArray(d[c])) d[c] = [...d[c]].sort((a, b) => String(a?.id).localeCompare(String(b?.id))); return sj(d); }
+const uploadState = s => { const d = structuredClone(s); delete d.activeSession; delete d.healthAttachments; if (d.settings) for (const k of DEVICE_LOCAL_SETTINGS) delete d.settings[k]; return d; };
+
+/* ---------------- 网络 ---------------- */
+function baseUrl(c) { let u = String(c.url || DEFAULT_URL).trim(); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return u.endsWith('/') ? u : u + '/'; }
+function folderSegs(c) { return String(c.folder ?? DEFAULT_FOLDER).split('/').map(x => x.trim()).filter(Boolean); }
+function folderUrl(c, n) { const segs = folderSegs(c).slice(0, n ?? undefined); return baseUrl(c) + segs.map(encodeURIComponent).map(x => x + '/').join(''); }
+const fileUrl = c => folderUrl(c) + encodeURIComponent(REMOTE_FILE);
+async function req(c, method, url, { headers = {}, body } = {}) {
+    const h = { Authorization: 'Basic ' + utf8b64(String(c.user).trim() + ':' + String(c.pass)), ...headers };
+    if (window.campusDesk?.fetch) {
+        try { return await window.campusDesk.fetch(url, { method, headers: h, body, timeout: 45000 }); }
+        catch (err) {
+            const msg = String(err?.message || err || '');
+            throw new SyncError(navigator.onLine === false ? L('网络未连接，请联网后再同步（本机数据不受影响）', 'You are offline. Local data is safe.')
+                : L('无法连接服务器，请检查网络和服务器地址（本机数据不受影响）', 'Cannot reach the server; check network and URL. Local data is safe.') + (msg ? '\n' + msg.slice(0, 160) : ''), 'network');
+        }
+    }
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+    try { return await fetch(url, { method, headers: h, body, signal: ctl.signal, cache: 'no-store', credentials: 'omit' }); }
+    catch (err) {
+        if (navigator.onLine === false) throw new SyncError(L('网络未连接，请联网后再同步（本机数据不受影响）', 'You are offline. Local data is safe.'), 'network');
+        if (err?.name === 'AbortError') throw new SyncError(L('连接超时，请稍后再试', 'Connection timed out'), 'network');
+        throw new SyncError(L(WEB_CORS_MSG, WEB_CORS_MSG_EN), 'cors');
+    } finally { clearTimeout(timer); }
+}
+function httpError(status, what) {
+    if (status === 401) return new SyncError(L('账号或应用密码不正确（401）。坚果云要用「第三方应用密码」，不是登录密码。', 'Wrong account or app password (401). Jianguoyun needs a third-party app password, not your login password.'), 'auth');
+    if (status === 403) return new SyncError(L('没有访问权限（403），请检查远程文件夹和应用密码权限', 'Access denied (403)'), 'auth');
+    if (status === 404) return new SyncError(L('服务器地址不存在（404），请检查服务器地址', 'Server path not found (404)'), 'http');
+    if (status === 409) return new SyncError(L('远程文件夹的上级目录不存在（409）', 'Parent folder missing (409)'), 'http');
+    if (status === 429 || status === 503) return new SyncError(L('服务器繁忙或请求过于频繁，请稍后再试', 'Server busy / rate limited, try later'), 'http');
+    if (status === 507) return new SyncError(L('云端空间不足（507）', 'Cloud storage full (507)'), 'http');
+    return new SyncError(L(what + '失败（HTTP ' + status + '）', what + ' failed (HTTP ' + status + ')'), 'http');
+}
+function requireCreds(c) {
+    if (!String(c.user || '').trim() || !c.pass) throw new SyncError(L('请先填写账号（邮箱）和应用密码', 'Please enter account and app password'), 'config');
+    try { new URL(baseUrl(c)); } catch { throw new SyncError(L('服务器地址格式不正确', 'Invalid server URL'), 'config'); }
+}
+async function ensureFolder(c) {
+    const segs = folderSegs(c);
+    for (let i = 1; i <= segs.length; i++) {
+        const r = await req(c, 'MKCOL', folderUrl(c, i));
+        if (r.ok || r.status === 405 || r.status === 301) continue; // 405 = 已存在
+        throw httpError(r.status, L('创建远程文件夹', 'Create folder'));
+    }
+}
+async function testConnection() {
+    const c = creds(); requireCreds(c);
+    const r = await req(c, 'PROPFIND', baseUrl(c), { headers: { Depth: '0', 'Content-Type': 'application/xml; charset=utf-8' },
+        body: '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>' });
+    if (!(r.ok || r.status === 207)) throw httpError(r.status, L('连接', 'Connect'));
+    await ensureFolder(c);
+    return true;
+}
+
+/* ---------------- 同步 ---------------- */
+let running = null, dirty = false, debounceTimer = null;
+function syncNow(reason = 'manual') {
+    if (running) return running;
+    running = doSync(reason).finally(() => { running = null; refreshPanel(); });
+    refreshPanel();
+    return running;
+}
+async function savePresync(reason) {
+    const snap = await idbGet('snapshot').catch(() => null);
+    let copy, guard = 0;
+    do { copy = structuredClone(state); await idbPut('presync:' + String(Date.now()).padStart(15, '0'), { at: Date.now(), reason, state: copy, snapshot: snap || null }); }
+    while (sj(copy) !== sj(state) && ++guard < 3);
+    const keys = (await idbKeys()).filter(k => String(k).startsWith('presync:')).sort();
+    for (const k of keys.slice(0, Math.max(0, keys.length - KEEP_PRESYNC))) await idbDel(k);
+}
+async function doSync(reason) {
+    const c = creds();
+    try {
+        requireCreds(c);
+        setStatus({ running: true });
+        await ensureFolder(c);
+        // 1) 补记未打时间戳的本机改动
+        const plan = localChangePlan(state, await idbGet('snapshot').catch(() => null));
+        if (planSize(plan) && !commitStudy(d => applyChangePlan(d, plan))) throw new SyncError(L('本机数据保存失败，已停止同步', 'Local save failed; sync stopped'), 'local');
+        let presaved = false, outcome = 'same';
+        for (let attempt = 0; attempt < 4; attempt++) {
+            const g = await req(c, 'GET', fileUrl(c), { headers: { 'Cache-Control': 'no-cache' } });
+            let remote = null, etag = null;
+            if (g.status === 200) {
+                etag = g.headers.get('etag');
+                const text = await g.text();
+                try { remote = JSON.parse(text); } catch { throw new SyncError(L('云端同步文件已损坏，未做任何更改。可在坚果云里删除 ', 'Remote sync file is corrupted; nothing changed. Delete ') + REMOTE_FILE + L(' 后重新同步', ' on the server and sync again'), 'remote'); }
+                if (remote?.format !== SYNC_FORMAT || !remote.state) throw new SyncError(L('云端文件不是工作台同步文件，未做任何更改', 'Remote file is not a Campus Desk sync file'), 'remote');
+            } else if (g.status !== 404) throw httpError(g.status, L('下载', 'Download'));
+            // 2) 合并云端（只在确有变化时写入，写入前保留同步前副本）
+            if (remote) {
+                let merged = syncMerge(state, remote.state);
+                if (sj(merged) !== sj(state)) {
+                    if (!presaved) { await savePresync(reason); presaved = true; merged = syncMerge(state, remote.state); }
+                    applyWithoutRestamp(merged); outcome = 'merged';
+                    try { render(); } catch (e) { console.warn(e); }
+                }
+            }
+            // 3) 上传（If-Match 防止覆盖别的设备刚写入的内容）
+            const payload = uploadState(state);
+            if (remote && canonSJ(remote.state) === canonSJ(payload)) { await idbPut('snapshot', takeSnapshot(payload)); return finish(outcome); }
+            const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+            if (etag) headers['If-Match'] = etag; else if (!remote) headers['If-None-Match'] = '*';
+            const body = JSON.stringify({ format: SYNC_FORMAT, version: 1, updatedAt: Date.now(), device: { id: deviceId(), name: deviceName() }, note: 'Campus Desk sync data (images not included)', state: payload });
+            const p = await req(c, 'PUT', fileUrl(c), { headers, body });
+            if (p.status === 412) continue; // 别的设备刚刚写过：重新下载、合并、再试
+            if (!p.ok) throw httpError(p.status, L('上传', 'Upload'));
+            await idbPut('snapshot', takeSnapshot(payload));
+            return finish(outcome === 'merged' ? 'merged' : 'uploaded');
+        }
+        throw new SyncError(L('云端文件正被其他设备频繁修改，请稍后再试（本机数据不受影响）', 'Remote file keeps changing; try again later'), 'conflict');
+    } catch (err) {
+        const msg = err instanceof SyncError ? err.message : L('同步失败：', 'Sync failed: ') + (err?.message || err);
+        const wasOk = status().ok !== false;
+        setStatus({ running: false, ok: false, error: msg, code: err?.code || 'error', lastTryAt: Date.now() });
+        if (reason === 'manual' || reason === 'test' || wasOk) toast(msg.split('\n')[0]);
+        throw err;
+    }
+    function finish(outcome) {
+        dirty = false;
+        setStatus({ running: false, ok: true, error: '', code: '', lastSyncAt: Date.now(), lastTryAt: Date.now(), outcome });
+        if (reason === 'manual') toast(outcome === 'merged' ? L('同步完成：已合并其他设备的更改', 'Synced: merged changes from other devices') : outcome === 'uploaded' ? L('同步完成：已上传本机更改', 'Synced: uploaded local changes') : L('同步完成：已是最新', 'Synced: already up to date'));
+        return outcome;
+    }
+}
+async function undoLastSync() {
+    const keys = (await idbKeys()).filter(k => String(k).startsWith('presync:')).sort();
+    if (!keys.length) return toast(L('还没有可撤销的同步', 'No sync to undo'));
+    const entry = await idbGet(keys.at(-1));
+    const ok = await confirmDialog({
+        title: L('撤销上次同步？', 'Undo last sync?'),
+        body: L('将恢复到 ' + fmtTime(entry.at) + ' 同步之前的本机数据。之后在本机做的修改也会一起撤回；当前数据会先另存一份，可再次撤销。为避免马上又被同步回来，自动同步会暂停。',
+            'Local data returns to before the sync at ' + fmtTime(entry.at) + '. Later local edits are undone too; the current data is saved first so you can undo again. Auto sync will be paused.'),
+        okText: L('撤销同步', 'Undo sync')
+    });
+    if (!ok) return;
+    try {
+        const current = { at: Date.now(), reason: 'undo', state: structuredClone(state), snapshot: await idbGet('snapshot').catch(() => null) };
+        normalizeState(structuredClone(entry.state));
+        applyWithoutRestamp(structuredClone(entry.state));
+        await idbDel(keys.at(-1));
+        await idbPut('presync:' + String(Date.now()).padStart(15, '0'), current);
+        if (entry.snapshot) await idbPut('snapshot', entry.snapshot); else await idbDel('snapshot');
+        setCreds({ auto: false });
+        render(); toast(L('已撤销上次同步；自动同步已暂停', 'Last sync undone; auto sync paused'));
+    } catch (err) { toast(L('撤销未完成：', 'Undo failed: ') + (err?.message || err)); }
+}
+
+/* ---------------- 自动同步触发 ---------------- */
+function autoOn() { const c = creds(); return !!(c.auto && c.user && c.pass); }
+function markDirty() {
+    if (applying) return;
+    dirty = true;
+    if (!autoOn()) return;
+    // 第一次改动后约 30 秒同步一次；期间继续改动不再顺延（否则有定时保存时会一直推迟）
+    if (debounceTimer) return;
+    debounceTimer = setTimeout(() => { debounceTimer = null; if (autoOn() && dirty) syncNow('auto').catch(() => {}); }, AUTO_DEBOUNCE_MS);
+}
+const priorSave = save;
+save = function (...args) { if (!applying) stampPrefs(state); const r = priorSave.apply(this, args); markDirty(); return r; };
+const priorPersist = persistDraft;
+persistDraft = function (draft, ...args) { if (!applying) stampPrefs(draft); const r = priorPersist.call(this, draft, ...args); markDirty(); return r; };
+lastPrefsFP = state?.settings ? prefsFP(state) : null;
+setInterval(() => { if (autoOn() && document.visibilityState !== 'hidden') syncNow('auto').catch(() => {}); }, AUTO_INTERVAL_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty && autoOn()) { clearTimeout(debounceTimer); debounceTimer = null; syncNow('auto').catch(() => {}); } });
+setTimeout(() => { if (autoOn()) syncNow('auto').catch(() => {}); }, 2500);
+if (status().running) setStatus({ running: false });
+
+/* ---------------- 每日自动备份（本机 IndexedDB，保留 7 天） ---------------- */
+function backupData() { const d = exportState(); return typeof stripExportSecrets === 'function' ? stripExportSecrets(d) : d; }
+async function backupIndex() { return (await idbGet('backup-index').catch(() => null)) || []; }
+async function createBackup(force = false) {
+    const date = today(), key = 'backup:' + date;
+    const index = await backupIndex();
+    if (!force && index.some(x => x.date === date)) return false;
+    const data = backupData(), text = JSON.stringify(data);
+    const counts = { tasks: data.tasks?.length || 0, questions: data.questions?.length || 0, words: data.words?.length || 0, attempts: data.attempts?.length || 0, sessions: data.sessions?.length || 0 };
+    await idbPut(key, { date, at: Date.now(), data });
+    let next = [{ date, at: Date.now(), size: text.length, counts }, ...index.filter(x => x.date !== date)].sort((a, b) => b.date.localeCompare(a.date));
+    for (const old of next.slice(KEEP_BACKUPS)) await idbDel('backup:' + old.date);
+    next = next.slice(0, KEEP_BACKUPS);
+    await idbPut('backup-index', next);
+    return true;
+}
+async function runDailyBackup() { try { const made = await createBackup(false); if (made) refreshPanel(); return made; } catch (err) { console.warn('auto backup failed', err); return false; } }
+async function loadBackup(date) { const entry = await idbGet('backup:' + date); if (!entry?.data) throw Error(L('这份备份已不在本机', 'Backup no longer available')); return entry; }
+async function restoreBackup(date) {
+    let entry; try { entry = await loadBackup(date); normalizeState(structuredClone(entry.data)); } catch (err) { return toast(L('无法读取备份：', 'Cannot read backup: ') + err.message); }
+    const choice = await confirmDialog({
+        title: L('恢复 ' + date + ' 的自动备份', 'Restore backup from ' + date),
+        body: L('「合并」：把备份里有、当前没有的记录加回来，现有数据不变（推荐）。\n「完整替换」：当前数据换成这份备份，备份之后的新记录会消失；若开启了同步，其他设备上的这些记录也会被删除。两种方式都会先保留恢复前快照，可用「恢复上次导入前的数据」退回。',
+            '"Merge" adds back records missing now and keeps current data (recommended). "Replace" makes current data equal to the backup; newer records disappear (and on other devices if sync is on). A snapshot is kept either way.'),
+        okText: L('合并', 'Merge'), altText: L('完整替换…', 'Replace…')
+    });
+    if (!choice) return;
+    try {
+        if (choice === 'alt') {
+            const sure = await confirmDialog({ title: L('确认完整替换？', 'Confirm replace?'), body: L('当前数据将被 ' + date + ' 的备份完全替换。', 'Current data will be fully replaced by the backup from ' + date + '.'), okText: L('确认替换', 'Replace'), danger: true, check: L('我明白备份之后的记录会被替换掉', 'I understand newer records will be replaced') });
+            if (!sure) return;
+            persistDraft(structuredClone(entry.data), KEY + '-previous');
+        } else persistDraft(mergeBackup(state, structuredClone(entry.data)), KEY + '-previous');
+        try { if (typeof migrate === 'function') migrate(); } catch (e) { console.warn(e); }
+        try { if (typeof mergeBank === 'function') mergeBank(); } catch (e) { console.warn(e); }
+        render(); toast(choice === 'alt' ? L('已用备份完整替换；恢复前数据已保留快照', 'Replaced from backup; previous data kept as snapshot') : L('已合并备份；恢复前数据已保留快照', 'Backup merged; previous data kept as snapshot'));
+    } catch (err) { toast(L('恢复未完成：', 'Restore failed: ') + (err?.message || err)); }
+}
+async function downloadBackup(date) {
+    try { const entry = await loadBackup(date); download('工作台完整恢复_' + date + '.json', JSON.stringify(entry.data, null, 2), 'application/json'); }
+    catch (err) { toast(L('下载失败：', 'Download failed: ') + err.message); }
+}
+// 记录"导出到文件"的时间，用于每周提醒
+const priorDownload = download;
+download = function (name, ...rest) { if (/备份|恢复|迁移包|数据包/.test(String(name))) setBkPrefs({ lastFileExportAt: Date.now() }); return priorDownload.call(this, name, ...rest); };
+function weeklyReminder() {
+    const p = bkPrefs(), now = Date.now();
+    if (!p.weekly) return;
+    if (now - (p.lastFileExportAt || 0) > 7 * 864e5 && now - (p.lastReminderAt || 0) > 864e5) {
+        setBkPrefs({ lastReminderAt: now });
+        toast(L('提醒：已经一周没有把备份导出到文件了。去 设置 → 自动备份 点「下载」，存到电脑或网盘更安全。', 'Reminder: no backup exported to a file this week. Settings → Auto backup → Download.'));
+    }
+}
+setTimeout(() => { runDailyBackup(); weeklyReminder(); }, 4000);
+setInterval(() => { runDailyBackup(); weeklyReminder(); }, 60 * 60 * 1000);
+
+/* ---------------- 页内确认对话框（不用 window.confirm） ---------------- */
+function confirmDialog({ title, body, okText, altText, danger, check }) {
+    return new Promise(resolve => {
+        const dg = document.createElement('dialog'); dg.className = 'cd-confirm';
+        dg.innerHTML = `<h2></h2><p class="cd-confirm-body"></p>${check ? '<label class="cd-check"><input type="checkbox" data-cd-check> <span></span></label>' : ''}<div class="cd-confirm-actions"><button data-cd-cancel>${L('取消', 'Cancel')}</button>${altText ? '<button data-cd-alt></button>' : ''}<button data-cd-ok class="${danger ? 'cd-danger' : 'primary'}"></button></div>`;
+        dg.querySelector('h2').textContent = title; dg.querySelector('.cd-confirm-body').textContent = body;
+        dg.querySelector('[data-cd-ok]').textContent = okText || L('确定', 'OK');
+        if (altText) dg.querySelector('[data-cd-alt]').textContent = altText;
+        if (check) { dg.querySelector('.cd-check span').textContent = check; const ok = dg.querySelector('[data-cd-ok]'); ok.disabled = true; dg.querySelector('[data-cd-check]').onchange = e => { ok.disabled = !e.target.checked; }; }
+        const done = v => { dg.close(); dg.remove(); resolve(v); };
+        dg.querySelector('[data-cd-cancel]').onclick = () => done(false);
+        dg.querySelector('[data-cd-ok]').onclick = () => done(true);
+        if (altText) dg.querySelector('[data-cd-alt]').onclick = () => done('alt');
+        dg.addEventListener('cancel', e => { e.preventDefault(); done(false); });
+        document.body.append(dg); dg.showModal();
+    });
+}
+
+/* ---------------- 设置页面板 ---------------- */
+function statusLine() {
+    const s = status(), c = creds();
+    if (running) return { cls: 'busy', text: L('正在同步…', 'Syncing…') };
+    if (!c.user || !c.pass) return { cls: 'idle', text: L('尚未设置账号', 'Not set up') };
+    if (s.ok === false) return { cls: 'err', text: L('上次尝试 ', 'Last try ') + fmtTime(s.lastTryAt) + L(' 失败：', ' failed: ') + s.error };
+    if (!s.lastSyncAt) return { cls: 'idle', text: L('还没有同步过', 'Never synced') };
+    const o = { merged: L('已合并其他设备的更改', 'merged changes'), uploaded: L('已上传本机更改', 'uploaded changes'), same: L('已是最新', 'up to date') }[s.outcome] || '';
+    return { cls: 'ok', text: L('上次同步：', 'Last sync: ') + fmtTime(s.lastSyncAt) + (o ? ' · ' + o : '') };
+}
+function panelHTML() {
+    const c = creds(), st = statusLine(), configured = !!(c.user && c.pass), web = !window.campusDesk?.fetch;
+    return `<section class="panel cd-sync" id="cdSyncPanel">
+<div class="cd-head"><h2>${L('多设备同步 · 坚果云 / WebDAV', 'Device sync · Jianguoyun / WebDAV')}</h2></div>
+<p class="muted">${L('手机和电脑登录同一个坚果云账号，数据自动合并，删除也会同步。只同步文字数据，图片附件暂不同步。', 'Phone and computer use the same Jianguoyun account; data merges automatically, deletions too. Text data only — images are not synced yet.')}</p>
+<div class="cd-status cd-${st.cls}" data-cd-status role="status"><span class="cd-dot"></span><span class="cd-status-text" data-user-text>${esc(st.text)}</span></div>
+<details class="cd-account" ${configured ? '' : 'open'}><summary>${configured ? L('账号设置', 'Account') + ' · <span data-user-text>' + esc(c.user) + '</span>' : L('账号设置', 'Account')}</summary>
+<div class="cd-form">
+<label>${L('服务器地址', 'Server URL')}<input data-cd-field="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(c.url || DEFAULT_URL)}" placeholder="${DEFAULT_URL}"></label>
+<label>${L('账号（邮箱）', 'Account (email)')}<input data-cd-field="user" type="email" autocomplete="username" spellcheck="false" value="${esc(c.user)}" placeholder="name@example.com"></label>
+<label>${L('应用密码', 'App password')}<span class="cd-pass"><input data-cd-field="pass" type="password" autocomplete="current-password" value="${esc(c.pass)}" placeholder="${L('第三方应用密码', 'third-party app password')}"><button type="button" data-cd-reveal aria-label="${L('显示密码', 'Show password')}">${L('显示', 'Show')}</button></span></label>
+<label>${L('远程文件夹', 'Remote folder')}<input data-cd-field="folder" type="text" autocomplete="off" spellcheck="false" value="${esc(c.folder ?? DEFAULT_FOLDER)}" placeholder="${DEFAULT_FOLDER}"></label>
+</div>
+<p class="cd-help">${L('坚果云要用「第三方应用密码」，不是登录密码：坚果云网页版 → 账户信息 → 安全选项 → 第三方应用管理 → 添加应用密码。', 'Jianguoyun needs a third-party app password (not your login password): Jianguoyun web → Account info → Security → Third-party apps → Add app password.')}</p>
+<p class="muted cd-small">${L('账号和密码只保存在这台设备上，不会写进备份或导出文件。', 'Account and password stay on this device only and are never included in backups or exports.')}</p>
+</details>
+<label class="cd-switch"><input type="checkbox" data-cd-auto ${c.auto ? 'checked' : ''}> <span>${L('自动同步', 'Auto sync')}<small>${L('打开时、修改后约 30 秒、每 10 分钟', 'on start, ~30 s after changes, every 10 min')}</small></span></label>
+<div class="cd-actions"><button data-cd-test ${running ? 'disabled' : ''}>${L('测试连接', 'Test connection')}</button><button class="primary" data-cd-sync ${running ? 'disabled' : ''}>${running ? L('同步中…', 'Syncing…') : L('立即同步', 'Sync now')}</button><button data-cd-undo>${L('撤销上次同步', 'Undo last sync')}</button></div>
+${web ? `<p class="muted cd-small">${L('提示：网页版可能因浏览器限制连不上坚果云，建议在 App 里同步。', 'Note: the web version may be blocked by the browser; sync in the app.')}</p>` : ''}
+</section>
+<section class="panel cd-backup" id="cdBackupPanel">
+<h2>${L('自动备份（本机）', 'Automatic backup (this device)')}</h2>
+<p class="muted">${L('每天自动在本机保存一份完整备份，保留最近 7 天。卸载 App 或清除浏览器数据时会一起删除，所以请开启同步或定期下载到文件。', 'A full backup is saved on this device every day; the last 7 days are kept. Uninstalling or clearing browser data removes them, so turn on sync or download one to a file now and then.')}</p>
+<ul class="cd-bk-list" data-cd-bk-list><li class="muted">${L('读取中…', 'Loading…')}</li></ul>
+<div class="cd-actions"><button data-cd-backup-now>${L('立即备份一次', 'Back up now')}</button></div>
+<label class="cd-switch"><input type="checkbox" data-cd-weekly ${bkPrefs().weekly ? 'checked' : ''}> <span>${L('每周提醒我导出一份到文件', 'Remind me weekly to export a file')}</span></label>
+</section>`;
+}
+async function fillBackupList() {
+    const list = document.querySelector('[data-cd-bk-list]'); if (!list) return;
+    let index; try { index = await backupIndex(); } catch (err) { list.innerHTML = `<li class="muted">${L('本机存储不可用：', 'Storage unavailable: ')}${esc(err.message || '')}</li>`; return; }
+    if (!document.body.contains(list)) return;
+    list.innerHTML = index.length ? index.map(x => `<li class="cd-bk-row"><div class="cd-bk-info"><b>${esc(x.date)}${x.date === today() ? ' · ' + L('今天', 'today') : ''}</b><small>${L('任务', 'Tasks')} ${x.counts?.tasks ?? 0} · ${L('题目', 'Questions')} ${x.counts?.questions ?? 0} · ${L('单词', 'Words')} ${x.counts?.words ?? 0} · ${fmtSize(x.size || 0)}</small></div><div class="cd-bk-acts"><button data-cd-restore="${esc(x.date)}">${L('恢复', 'Restore')}</button><button data-cd-download="${esc(x.date)}">${L('下载', 'Download')}</button></div></li>`).join('')
+        : `<li class="muted">${L('还没有自动备份，稍后会自动生成。', 'No backups yet; one will be made shortly.')}</li>`;
+}
+function refreshPanel() {
+    const box = document.querySelector('[data-cd-status]'); if (!box) return;
+    const st = statusLine(); box.className = 'cd-status cd-' + st.cls; box.querySelector('.cd-status-text').textContent = st.text;
+    const btn = document.querySelector('[data-cd-sync]'); if (btn) { btn.disabled = !!running; btn.textContent = running ? L('同步中…', 'Syncing…') : L('立即同步', 'Sync now'); }
+    const t = document.querySelector('[data-cd-test]'); if (t) t.disabled = !!running;
+    fillBackupList();
+}
+function mountPanel() {
+    if (!(page === 'settings' && desktopModule === 'settings' && !extra)) return;
+    const content = document.querySelector('#content'); if (!content || content.querySelector('#cdSyncPanel')) return;
+    const holder = document.createElement('div'); holder.innerHTML = panelHTML();
+    const anchor = content.querySelector('#export')?.closest('section');
+    if (anchor) anchor.after(...holder.children); else content.append(...holder.children);
+    fillBackupList();
+}
+const priorRender = render;
+render = function (...args) { const r = priorRender.apply(this, args); try { mountPanel(); } catch (err) { console.warn(err); } return r; };
+
+document.addEventListener('input', e => {
+    const f = e.target.closest?.('[data-cd-field]'); if (!f) return;
+    setCreds({ [f.dataset.cdField]: f.dataset.cdField === 'pass' ? f.value : f.value.trim() });
+    if (status().code === 'auth' || status().code === 'config') setStatus({ ok: undefined, error: '', code: '' });
+    refreshPanel();
+}, true);
+document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches?.('[data-cd-auto]')) {
+        setCreds({ auto: t.checked });
+        if (t.checked) { if (!autoOn()) toast(L('请先填写账号和应用密码', 'Please enter account and app password first')); else syncNow('auto').catch(() => {}); }
+    } else if (t.matches?.('[data-cd-weekly]')) {
+        setBkPrefs({ weekly: t.checked, lastFileExportAt: bkPrefs().lastFileExportAt || Date.now() });
+        toast(t.checked ? L('已开启：超过一周没导出文件时会提醒你', 'On: you will be reminded after a week without a file export') : L('已关闭每周提醒', 'Weekly reminder off'));
+    }
+}, true);
+document.addEventListener('click', async e => {
+    const el = e.target.closest?.('[data-cd-test],[data-cd-sync],[data-cd-undo],[data-cd-reveal],[data-cd-backup-now],[data-cd-restore],[data-cd-download]');
+    if (!el || !el.closest('#cdSyncPanel,#cdBackupPanel')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (el.matches('[data-cd-reveal]')) { const input = el.parentElement.querySelector('input'); const show = input.type === 'password'; input.type = show ? 'text' : 'password'; el.textContent = show ? L('隐藏', 'Hide') : L('显示', 'Show'); el.setAttribute('aria-label', show ? L('隐藏密码', 'Hide password') : L('显示密码', 'Show password')); return; }
+    if (el.matches('[data-cd-test]')) {
+        el.disabled = true; const old = el.textContent; el.textContent = L('连接中…', 'Connecting…');
+        try { await testConnection(); setStatus({ ok: status().lastSyncAt ? true : undefined, error: '', code: '' }); toast(L('连接成功，远程文件夹已就绪', 'Connected; remote folder ready')); }
+        catch (err) { const msg = err instanceof SyncError ? err.message : String(err?.message || err); setStatus({ ok: false, error: msg, code: err?.code || 'error', lastTryAt: Date.now() }); toast(msg.split('\n')[0]); }
+        finally { el.disabled = false; el.textContent = old; refreshPanel(); }
+        return;
+    }
+    if (el.matches('[data-cd-sync]')) { syncNow('manual').catch(() => {}); return; }
+    if (el.matches('[data-cd-undo]')) { undoLastSync(); return; }
+    if (el.matches('[data-cd-backup-now]')) { el.disabled = true; try { await createBackup(true); toast(L('已备份到本机', 'Backed up on this device')); } catch (err) { toast(L('备份失败：', 'Backup failed: ') + err.message); } finally { el.disabled = false; fillBackupList(); } return; }
+    if (el.dataset.cdRestore) { restoreBackup(el.dataset.cdRestore); return; }
+    if (el.dataset.cdDownload) { downloadBackup(el.dataset.cdDownload); return; }
+}, true);
+
+const css = document.createElement('style');
+css.textContent = `
+.cd-sync .cd-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cd-status{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:#f4f6f1;font-size:14px;line-height:1.45;margin:8px 0 10px;white-space:pre-line;word-break:break-word}
+.cd-status .cd-dot{flex:0 0 10px;width:10px;height:10px;border-radius:50%;margin-top:5px;background:#a9b0a5}
+.cd-status.cd-ok{background:#eef6ef}.cd-status.cd-ok .cd-dot{background:#3c9a5f}
+.cd-status.cd-err{background:#fbefed;color:#8a2f25}.cd-status.cd-err .cd-dot{background:#d0533f}
+.cd-status.cd-busy .cd-dot{background:#4568be;animation:cdPulse 1s infinite alternate}
+@keyframes cdPulse{from{opacity:.35}to{opacity:1}}
+.cd-account{border:1px solid #e4e8df;border-radius:12px;padding:0 12px;margin:0 0 10px;background:#fffdf8}
+.cd-account summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;gap:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 12px}
+.cd-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}
+.cd-form input{width:100%;box-sizing:border-box;min-height:42px}
+.cd-pass{display:flex;gap:6px;align-items:stretch}.cd-pass input{flex:1;min-width:0}
+.cd-pass button{flex:0 0 auto;margin:0;min-height:42px;padding:0 12px}
+.cd-help{font-size:13px;line-height:1.5;background:#fff8e6;border-radius:8px;padding:8px 10px;margin:10px 0 6px}
+.cd-small{font-size:12px}
+.cd-switch{display:flex!important;align-items:center;gap:10px;min-height:44px;cursor:pointer;margin:4px 0}
+.cd-switch input{width:20px!important;height:20px;flex:0 0 20px;margin:0;display:inline-block!important}
+.cd-switch span{display:flex;flex-direction:column;line-height:1.35}.cd-switch small{color:#7a8076;font-size:12px}
+.cd-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.cd-actions button{margin:0;min-height:44px;padding:8px 14px}
+.cd-bk-list{list-style:none;padding:0;margin:8px 0;border:1px solid #e4e8df;border-radius:12px;overflow:hidden}
+.cd-bk-list>li{padding:10px 12px;border-top:1px solid #e4e8df;background:#fffdf8}.cd-bk-list>li:first-child{border-top:0}
+.cd-bk-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cd-bk-info{display:flex;flex-direction:column;min-width:0}.cd-bk-info small{color:#7a8076;font-size:12px}
+.cd-bk-acts{display:flex;gap:6px;flex-shrink:0}.cd-bk-acts button{margin:0;min-height:40px;padding:6px 12px;font-size:13px}
+dialog.cd-confirm{max-width:440px;width:calc(100vw - 32px);border:0;border-radius:16px;padding:20px;box-sizing:border-box}
+dialog.cd-confirm::backdrop{background:rgba(20,24,20,.35)}
+dialog.cd-confirm h2{margin:0 0 10px;font-size:18px}
+.cd-confirm-body{white-space:pre-line;line-height:1.6;font-size:14px;margin:0 0 12px}
+.cd-check{display:flex!important;gap:8px;align-items:center;min-height:40px;font-size:14px}.cd-check input{width:18px!important;height:18px;margin:0;display:inline-block!important}
+.cd-confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px}
+.cd-confirm-actions button{margin:0;min-height:44px;padding:8px 16px}
+.cd-confirm-actions button:disabled{opacity:.45}
+.cd-danger{background:#c8473a!important;color:#fff!important;border-color:#c8473a!important}
+@media(max-width:700px){
+ .cd-form{grid-template-columns:1fr}
+ .cd-actions button{flex:1 1 calc(50% - 8px)}
+ .cd-actions [data-cd-undo]{flex-basis:100%}
+ .cd-confirm-actions button{flex:1 1 auto}
+}
+@media(max-width:360px){.cd-bk-row{flex-wrap:wrap}.cd-bk-acts{width:100%}.cd-bk-acts button{flex:1}}`;
+document.head.append(css);
+
+if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
+    '多设备同步 · 坚果云 / WebDAV': 'Device sync · Jianguoyun / WebDAV', '自动备份（本机）': 'Automatic backup (this device)',
+    '测试连接': 'Test connection', '立即同步': 'Sync now', '撤销上次同步': 'Undo last sync', '自动同步': 'Auto sync',
+    '立即备份一次': 'Back up now', '每周提醒我导出一份到文件': 'Remind me weekly to export a file', '恢复': 'Restore', '下载': 'Download'
+});
+// 测试 / 调试入口
+window.campusDeskSync = { pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
 render();
 })();
 </script>
