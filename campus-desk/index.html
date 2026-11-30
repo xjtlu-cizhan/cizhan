@@ -5034,4 +5034,156 @@ if (typeof setWorkbenchLanguage === 'function') {
 }
 render();
 })();
-</script></body></html>
+</script><script>
+/* 功能升级：手机端界面修整（安卓实测反馈）。
+   1) 本周一览：点日期不再「跳屏」（上方任务列表高度变化导致），整格（星期 + 日期）高亮，触控区 ≥ 44px；
+      日期栏 ‹ › / 日期选择 / 今天 同样保持位置。
+   2) 科目管理：一行一个科目，操作按钮成组，新增科目为主按钮。只改排版，数据与按钮行为不变。
+   3) 手机端：齿轮按钮移到页面顶部（不再浮在内容上遮挡按钮）；底部导航留出安全区；
+      对话框不超出屏幕；未套样式的原生输入框统一高度与外观。 */
+(() => {
+const MOBILE = () => (window.innerWidth || 1440) <= 700;
+
+/* ---------- 1. 日期控件：点击后保持锚点在屏幕上的位置 ---------- */
+let anchor = null; // {sel, top, until}
+function anchorFor(el) {
+    if (!el) return null;
+    const sel = el.closest('.miniweek') ? '.miniweek' : el.closest('.datebar') ? '.datebar' : null;
+    if (!sel) return null;
+    const nodes = document.querySelectorAll('#content ' + sel);
+    if (nodes.length !== 1) return null;
+    return { sel, top: nodes[0].getBoundingClientRect().top, until: Date.now() + 1000 };
+}
+function restoreAnchor() {
+    if (!anchor) return;
+    if (Date.now() > anchor.until) { anchor = null; return; }
+    const nodes = document.querySelectorAll('#content ' + anchor.sel);
+    if (nodes.length !== 1) { anchor = null; return; } // 换了页面（如进入周/月视图）就不强行保持
+    const delta = nodes[0].getBoundingClientRect().top - anchor.top;
+    if (Math.abs(delta) > 1) window.scrollBy({ top: delta, left: 0, behavior: 'instant' });
+}
+// 捕获阶段先记下位置，原有的冒泡阶段处理器再去改日期并 render()。
+document.addEventListener('click', e => {
+    const el = e.target.closest?.('.miniweek [data-date], .datebar button');
+    if (el && !el.closest('.datebar [data-view]')) anchor = anchorFor(el);
+}, true);
+document.addEventListener('change', e => { if (e.target.closest?.('.datebar input')) anchor = anchorFor(e.target); }, true);
+
+function decorateMiniweek() {
+    const now = today();
+    for (const cell of document.querySelectorAll('#content .miniweek > div')) {
+        const btn = cell.querySelector('button[data-date]'); if (!btn) continue;
+        cell.dataset.date = btn.dataset.date; // 整格可点：原点击处理器用 closest('button,[data-date]')
+        cell.classList.add('mw-day');
+        cell.classList.toggle('mw-selected', btn.classList.contains('selected'));
+        cell.classList.toggle('mw-today', btn.dataset.date === now);
+        btn.setAttribute('aria-pressed', btn.classList.contains('selected') ? 'true' : 'false');
+    }
+}
+
+/* ---------- 2. 科目管理：重新排版（移动原有按钮节点，保留其事件与 data-*） ---------- */
+function layoutSubjects() {
+    const add = document.querySelector('#content #addSubject');
+    const section = add?.closest('section');
+    if (!section || section.classList.contains('subject-manager')) return;
+    const rows = [...section.querySelectorAll('p')].filter(p => p.querySelector('button[data-rename]'));
+    const list = document.createElement('ul'); list.className = 'subj-list';
+    rows.forEach((p, i) => {
+        const rename = p.querySelector('[data-rename]'), archive = p.querySelector('[data-archive]'), up = p.querySelector('[data-up]');
+        const s = (state.subjects || []).find(x => x.id === rename.dataset.rename);
+        const li = document.createElement('li'); li.className = 'subj-row' + (s?.archived ? ' archived' : '');
+        const name = document.createElement('span'); name.className = 'subj-name'; name.dataset.userText = '';
+        name.textContent = s ? s.name : p.firstChild?.textContent.replace('（归档）', '').trim() || '';
+        const info = document.createElement('div'); info.className = 'subj-info'; info.append(name);
+        if (s?.archived) { const b = document.createElement('span'); b.className = 'badge subj-badge'; b.textContent = '已归档'; info.append(b); }
+        const acts = document.createElement('div'); acts.className = 'subj-actions';
+        if (up) { up.classList.add('subj-up'); up.title = '上移'; up.setAttribute('aria-label', '上移 ' + name.textContent); if (i === 0) up.disabled = true; }
+        [up, rename, archive].forEach(b => b && acts.append(b));
+        li.append(info, acts); list.append(li); p.remove();
+    });
+    section.classList.add('subject-manager');
+    const h2 = section.querySelector('h2');
+    (h2 || section.firstChild)?.after?.(list);
+    add.classList.add('primary', 'subj-add');
+    list.after(add);
+}
+
+/* ---------- 3. 齿轮按钮：手机端放到页面顶部的操作区 ---------- */
+function placeGear() {
+    const gear = document.querySelector('#dataManagementGear'), header = document.querySelector('.workbench-header-actions');
+    if (!gear) return;
+    if (MOBILE() && header) {
+        if (gear.parentElement !== header) header.prepend(gear);
+        gear.classList.add('gear-in-header');
+    } else if (gear.classList.contains('gear-in-header')) {
+        gear.classList.remove('gear-in-header');
+        document.querySelector('aside')?.append(gear);
+        if (typeof placeSidebarControls === 'function') placeSidebarControls();
+    }
+}
+let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(placeGear, 120); });
+
+const priorRender = render;
+render = function () {
+    const r = priorRender.apply(this, arguments);
+    try { decorateMiniweek(); layoutSubjects(); placeGear(); } catch (err) { console.warn(err); }
+    restoreAnchor();
+    return r;
+};
+
+const css = document.createElement('style');
+css.textContent = `
+.miniweek{gap:4px}
+.miniweek .mw-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;min-width:0;padding:6px 0;border-radius:12px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.miniweek .mw-day small{font-size:12px;line-height:1.2;pointer-events:none}
+.miniweek .mw-day button{pointer-events:none;background:transparent!important;color:inherit;padding:0;min-height:0;font-size:16px;font-weight:600;line-height:1.3;width:auto}
+.miniweek .mw-day:hover{background:color-mix(in srgb,#4568be 8%,transparent)}
+.miniweek .mw-day.mw-today:not(.mw-selected){box-shadow:inset 0 0 0 1.5px color-mix(in srgb,#4568be 45%,transparent)}
+.miniweek .mw-day.mw-selected{background:#4568be;color:#fff}
+.miniweek .mw-day.mw-selected small{color:#fff;opacity:.9}
+.miniweek .mw-day:has(button:focus-visible){outline:3px solid #4568be;outline-offset:2px}
+
+.subject-manager .subj-list{list-style:none;margin:10px 0 14px;padding:0;border:1px solid #e4e8df;border-radius:12px;overflow:hidden}
+.subject-manager .subj-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;min-height:56px;border-top:1px solid #e4e8df;background:#fffdf8}
+.subject-manager .subj-row:first-child{border-top:0}
+.subject-manager .subj-row.archived .subj-name{opacity:.55}
+.subject-manager .subj-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.subject-manager .subj-name{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subject-manager .subj-badge{flex-shrink:0;font-size:12px}
+.subject-manager .subj-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.subject-manager .subj-actions button{margin:0;min-height:40px;padding:6px 12px;font-size:13px;border-radius:10px;white-space:nowrap}
+.subject-manager .subj-actions .subj-up{min-width:40px;padding:6px 0;font-size:0}
+.subject-manager .subj-actions .subj-up::before{content:'↑';font-size:16px}
+.subject-manager .subj-actions .subj-up:disabled{opacity:.3;cursor:default}
+.subject-manager .subj-add{display:flex;align-items:center;justify-content:center;gap:4px;min-height:46px;padding:10px 18px}
+.subject-manager .subj-add::before{content:'＋'}
+@media(max-width:700px){
+ .subject-manager .subj-add{width:100%}
+ .subject-manager .subj-row{padding:10px}
+ .subject-manager .subj-actions{gap:4px}
+ .subject-manager .subj-actions button{padding:6px 10px}
+}
+@media(max-width:340px){
+ .subject-manager .subj-row{flex-wrap:wrap}
+ .subject-manager .subj-actions{width:100%;justify-content:flex-end}
+}
+
+@media(max-width:700px){
+ main{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+ .workbench-header-actions{display:flex;align-items:center;gap:8px}
+ .data-management-gear.gear-in-header{position:static;inset:auto;flex:0 0 44px;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:1px solid #e4e8df;border-radius:12px;box-shadow:none;background:#fffdf5;font-size:22px;z-index:auto}
+ dialog{max-width:calc(100vw - 20px)!important;box-sizing:border-box}
+ .miniweek .mw-day{min-height:60px}
+ #content .datebar button{min-height:40px;min-width:40px}
+ :where(#content) :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select){min-height:44px;box-sizing:border-box;border:1px solid #dfe5ee;border-radius:8px;padding:8px 10px;background-color:#fff;font-size:15px;color:inherit}
+ .noise-box select{flex:1 1 140px}
+ .week-report [data-week-shift]{min-width:44px}
+}
+@media(max-width:400px){.tabs:has(> [data-study]) button{padding:7px 6px}}`;
+document.head.append(css);
+
+if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, { '已归档': 'Archived' });
+render();
+})();
+</script>
+</body></html>
