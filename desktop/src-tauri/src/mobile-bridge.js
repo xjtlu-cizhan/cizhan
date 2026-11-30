@@ -255,6 +255,50 @@
   } catch (e) {
     window.Notification = CampusNotification;
   }
+  // ---------------------------------------------------------------- 6. 网络请求
+  // window.campusDesk.fetch(url, {method, headers, body}) —— 用法和 fetch 一样，但请求由 Rust 发出，
+  // 不受跨域限制（坚果云 WebDAV、DeepSeek 等）。网页版里没有这个对象，功能代码请写成：
+  //   const f = window.campusDesk?.fetch || window.fetch;
+  function utf8ToB64(text) {
+    var bytes = new TextEncoder().encode(text), s = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function b64ToBytes(b64) {
+    var s = atob(b64 || ''), out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  async function bodyToB64(body) {
+    if (body == null) return null;
+    if (typeof body === 'string') return utf8ToB64(body);
+    if (body instanceof Blob) return blobToBase64(body);
+    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return blobToBase64(new Blob([body]));
+    return utf8ToB64(String(body));
+  }
+  async function appFetch(url, opts) {
+    opts = opts || {};
+    var headers = {};
+    if (opts.headers) {
+      if (typeof Headers !== 'undefined' && opts.headers instanceof Headers) opts.headers.forEach(function (v, k) { headers[k] = v; });
+      else Object.keys(opts.headers).forEach(function (k) { headers[k] = String(opts.headers[k]); });
+    }
+    var res = await invoke('net_fetch', {
+      request: { url: String(url), method: opts.method || 'GET', headers: headers, body_base64: await bodyToB64(opts.body), timeout_ms: opts.timeout || null }
+    });
+    var bytes = b64ToBytes(res.body_base64);
+    return {
+      ok: res.status >= 200 && res.status < 300,
+      status: res.status,
+      headers: { get: function (k) { return res.headers[String(k).toLowerCase()] ?? null; }, all: res.headers },
+      text: async function () { return new TextDecoder().decode(bytes); },
+      json: async function () { return JSON.parse(new TextDecoder().decode(bytes)); },
+      arrayBuffer: async function () { return bytes.buffer; },
+      blob: async function () { return new Blob([bytes]); }
+    };
+  }
+  window.campusDesk = { isApp: true, mobile: MOBILE, fetch: appFetch };
+
   // ---------------------------------------------------------------- 5. 手机状态栏
   // 安卓 App 是全屏（edge-to-edge）显示的，网页会画到顶部状态栏下面（时间、信号图标和页面内容重叠）。
   // 这里按系统给的安全区让出位置，并在状态栏后面垫一条底色，滚动时内容不会从时间下面透出来。

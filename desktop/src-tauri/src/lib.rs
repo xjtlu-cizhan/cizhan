@@ -113,13 +113,69 @@ async fn notify_send(app: AppHandle, title: String, body: String) -> Result<(), 
     builder.show().map_err(|e| e.to_string())
 }
 
+// ---------------------------------------------------------------- 网络请求（同步、AI 共用）
+// 网页直接 fetch 坚果云 WebDAV、DeepSeek 等第三方服务会被浏览器的跨域规则拦下；
+// App 里改由 Rust 发请求，不受跨域限制。只允许 http / https，响应体以 base64 返回，大小上限 50 MB。
+#[derive(serde::Deserialize)]
+struct NetRequest {
+    url: String,
+    method: Option<String>,
+    headers: Option<std::collections::HashMap<String, String>>,
+    body_base64: Option<String>,
+    timeout_ms: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+struct NetResponse {
+    status: u16,
+    headers: std::collections::HashMap<String, String>,
+    body_base64: String,
+}
+
+#[tauri::command]
+async fn net_fetch(request: NetRequest) -> Result<NetResponse, String> {
+    use base64::Engine;
+    const MAX_BODY: usize = 50 * 1024 * 1024;
+    let url = reqwest::Url::parse(&request.url).map_err(|e| format!("网址无效：{e}"))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("只支持 http / https 地址".into());
+    }
+    let method = reqwest::Method::from_bytes(request.method.as_deref().unwrap_or("GET").to_uppercase().as_bytes())
+        .map_err(|_| "请求方法无效".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(request.timeout_ms.unwrap_or(60_000).clamp(1_000, 300_000)))
+        .user_agent("CampusDesk/0.1")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut builder = client.request(method, url);
+    for (k, v) in request.headers.unwrap_or_default() {
+        builder = builder.header(k, v);
+    }
+    if let Some(b) = request.body_base64 {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(b).map_err(|e| format!("请求内容编码错误：{e}"))?;
+        builder = builder.body(bytes);
+    }
+    let res = builder.send().await.map_err(|e| format!("网络请求失败：{e}"))?;
+    let status = res.status().as_u16();
+    let headers = res
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_lowercase(), v.to_string())))
+        .collect();
+    let bytes = res.bytes().await.map_err(|e| format!("读取响应失败：{e}"))?;
+    if bytes.len() > MAX_BODY {
+        return Err("响应超过 50 MB".into());
+    }
+    Ok(NetResponse { status, headers, body_base64: base64::engine::general_purpose::STANDARD.encode(&bytes) })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![save_export, notify_permission, notify_request, notify_send])
+        .invoke_handler(tauri::generate_handler![save_export, notify_permission, notify_request, notify_send, net_fetch])
         .setup(|app| {
             // 手机版先打上标记，桥接脚本据此接管 <a download> 导出
             #[cfg(mobile)]
