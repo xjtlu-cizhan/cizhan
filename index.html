@@ -596,6 +596,10 @@ h2.section-title{margin-top:26px}
         </div>
       </div>
       <div class="set-row">
+        <div class="lbl"><b>存储空间</b><span id="set-storage">本地数据占用计算中…</span></div>
+        <button class="btn btn-ghost btn-small" id="set-backups">🗂 自动备份</button>
+      </div>
+      <div class="set-row">
         <div class="lbl"><b>深色模式</b><span>跟随系统或手动切换</span></div>
         <label class="switch"><input type="checkbox" id="set-theme"><i></i></label>
       </div>
@@ -682,62 +686,270 @@ const SAMPLE = JSON.parse(document.getElementById('sample-data').textContent);
 const SENT = JSON.parse(document.getElementById('sent-data').textContent);
 const IELTS_WORDS = JSON.parse(document.getElementById('ielts-data').textContent);
 const LS_KEY = 'cz_data_v1';
-const CACHE_KEY = 'cz_dictcache_v2';
+const CACHE_KEY = 'cz_dictcache_v2';   /* 旧版联网查词缓存（localStorage），现迁到 IndexedDB */
+/* 存储格式 v2：内置词库/离线词典能查到的字段（释义、音标、例句）不再写进 localStorage，
+   只保存单词本身 + 学习进度 + 用户改过的字段；加载时再从内嵌词典补回（见 hydrateWord / compactWord）。
+   v1 时代首次打开就要写 ~1.77M 字符，容易撑爆 ~5MB 的 localStorage 配额导致「保存失败」。 */
+const STORE_VERSION = 2;
+const SEED_IELTS_NAME = '雅思核心词汇';
+const SEED_SAMPLE_NAME = '示例 · AWL 学术词汇';
+const SAMPLE_BY_WORD = new Map(SAMPLE.map(e => [e.word, e]));
+
+/* ---- IndexedDB 小型键值库：联网查词缓存、迁移/恢复前的自动备份 ---- */
+const IDB = (() => {
+  let dbp = null;
+  function open(){
+    if (dbp) return dbp;
+    dbp = new Promise((res, rej) => {
+      try {
+        if (!window.indexedDB) { rej(new Error('IndexedDB 不可用')); return; }
+        const rq = indexedDB.open('cizhan', 1);
+        rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('kv')) rq.result.createObjectStore('kv'); };
+        rq.onsuccess = () => res(rq.result);
+        rq.onerror = () => rej(rq.error || new Error('IndexedDB 打开失败'));
+        rq.onblocked = () => rej(new Error('IndexedDB blocked'));
+      } catch(e){ rej(e); }
+    });
+    dbp.catch(() => { dbp = null; });
+    return dbp;
+  }
+  function run(mode, fn){
+    return open().then(db => new Promise((res, rej) => {
+      const t = db.transaction('kv', mode);
+      const rq = fn(t.objectStore('kv'));
+      t.oncomplete = () => res(rq ? rq.result : undefined);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('aborted'));
+    }));
+  }
+  return {
+    get: k => run('readonly', st => st.get(k)),
+    set: (k, v) => run('readwrite', st => st.put(v, k)),
+    del: k => run('readwrite', st => st.delete(k)),
+    keys: () => run('readonly', st => st.getAllKeys()),
+  };
+})();
+const BACKUP_PREFIX = 'backup:';
+async function backupToIDB(label, raw){
+  const key = BACKUP_PREFIX + LS_KEY + '_backup_' + today() + '_' + label + '_' + Date.now();
+  await IDB.set(key, raw);
+  /* 只保留最近 8 份，避免无限增长 */
+  try {
+    const ks = (await IDB.keys()).filter(k => String(k).startsWith(BACKUP_PREFIX)).sort((a, b) => Number(String(a).split('_').pop()) - Number(String(b).split('_').pop()));
+    for (const k of ks.slice(0, Math.max(0, ks.length - 8))) await IDB.del(k);
+  } catch(e){}
+  return key;
+}
+
+/* ---- 单词的精简存储 ---- */
+const WORD_DEFAULTS = { usphone: '', ukphone: '', status: 'new', stage: 0, nextReview: '', learnedAt: null, lastReview: null, lastResult: null, right: 0, wrong: 0 };
+const _derivedMemo = new Map();
+function splitMeanings(t){ return (t || '').split(/\\n|\r?\n/).map(x => x.trim()).filter(Boolean); }
+/* 某个单词「从内置数据就能得到」的字段值；src 取决于单词本来源：
+   ielts = 内置雅思词库（与 seedIeltsBook 规则一致），sample = 内置示例词本，dict = 其他（离线词典+词形还原+例句库） */
+function derivedWord(src, text){
+  const mk = src + '\u0001' + text;
+  let d = _derivedMemo.get(mk);
+  if (d) return d;
+  if (src === 'sample') {
+    const e = SAMPLE_BY_WORD.get(text);
+    d = e ? { phonetic: e.usphone || e.ukphone || e.phonetic || '', usphone: e.usphone || '', ukphone: e.ukphone || '',
+              meanings: e.meanings || [], sentences: e.sentences || [] }
+          : { phonetic: '', meanings: [], sentences: [] };
+  } else if (src === 'ielts') {
+    const e = DICT[text], sn = SENT[text];
+    d = { phonetic: e ? (e.p || '') : '', meanings: e ? splitMeanings(e.t) : [], sentences: sn ? [{en: sn.en, zh: sn.zh}] : [] };
+  } else {
+    const loc = lookupLocal(text);
+    const key = String(text || '').toLowerCase().trim();
+    const sn = SENT[key] || (LEMMA[key] ? SENT[LEMMA[key]] : null);
+    d = { phonetic: loc ? loc.phonetic : '', meanings: loc ? loc.meanings : [], sentences: sn ? [{en: sn.en, zh: sn.zh}] : [] };
+  }
+  d = Object.assign({ usphone: '', ukphone: '', enriched: true }, d);
+  _derivedMemo.set(mk, d);
+  return d;
+}
+function missingOf(w){
+  const m = [];
+  if (!(w.meanings && w.meanings.length)) m.push('释义');
+  if (!(w.sentences && w.sentences.length)) m.push('例句');
+  return m;
+}
+const sameVal = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/* 存储形态 → 内存里的完整单词对象（存储里有的字段优先，没有的从内置词典补回） */
+function hydrateWord(raw, src){
+  const stored = typeof raw === 'string' ? { text: raw } : (raw && typeof raw === 'object' ? raw : { text: String(raw ?? '') });
+  const text = String(stored.text ?? '');
+  const d = derivedWord(src, text);
+  const w = Object.assign({ id: uid(), text }, WORD_DEFAULTS, {
+    phonetic: d.phonetic, usphone: d.usphone, ukphone: d.ukphone,
+    meanings: d.meanings.slice(), sentences: d.sentences.map(x => Object.assign({}, x)), enriched: d.enriched,
+  });
+  for (const k in stored) if (stored[k] !== undefined) w[k] = stored[k];
+  if (!w.id) w.id = uid();
+  w.text = text;
+  if (!Array.isArray(w.missing)) w.missing = missingOf(w);
+  return w;
+}
+/* 内存单词 → 存储形态：去掉 id 和与内置数据/默认值完全相同的字段；只剩单词本身时直接存字符串 */
+function compactWord(w, src){
+  const d = derivedWord(src, w.text);
+  const o = {};
+  for (const k in w) {
+    if (k === 'id') continue;
+    const v = w[k];
+    if (v === undefined || typeof v === 'function') continue;
+    if (k !== 'text') {
+      let base, has = true;
+      if (k in d) base = d[k];
+      else if (k in WORD_DEFAULTS) base = WORD_DEFAULTS[k];
+      else if (k === 'missing') base = missingOf(w);
+      else has = false;
+      if (has && sameVal(v, base)) continue;
+    }
+    o[k] = v;
+  }
+  const ks = Object.keys(o);
+  return (ks.length === 1 && ks[0] === 'text' && typeof o.text === 'string') ? o.text : o;
+}
+function inferBookSrc(b){
+  if (b.src) return b.src;
+  if (b.name === SEED_IELTS_NAME) return 'ielts';
+  if (b.name === SEED_SAMPLE_NAME) return 'sample';
+  return 'dict';
+}
 
 function defaultState(){
   return {
-    v: 1, books: [], currentBookId: null,
+    v: STORE_VERSION, books: [], currentBookId: null,
     settings: { dailyNew: 20, accent: 1, shuffleNew: false, autoplay: true, spellCheck: true, mymemoryEmail: '', theme: 'light', intervals: [1,2,4,7,15,30] },
     stats: { streak: 0, bestStreak: 0, lastStudyDate: '', daysStudied: 0, log: {}, totals: { reviews: 0 } },
   };
 }
-function loadState(){
-  let st = null;
-  try { st = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch(e){}
+/* 任何来源（localStorage v1/v2、旧版或新版导出的备份文件）→ 内存里的完整 state */
+function normalizeState(st){
   if (!st || typeof st !== 'object' || !Array.isArray(st.books)) st = defaultState();
   st.settings = Object.assign(defaultState().settings, st.settings || {});
   st.stats = Object.assign(defaultState().stats, st.stats || {});
   st.stats.log = st.stats.log || {};
+  st.stats.totals = Object.assign({ reviews: 0 }, st.stats.totals || {});
+  st.books = st.books.filter(b => b && typeof b === 'object').map(b => {
+    const src = inferBookSrc(b);
+    return Object.assign({}, b, { src, words: (Array.isArray(b.words) ? b.words : []).map(w => hydrateWord(w, src)) });
+  });
+  st.v = STORE_VERSION;
   return st;
 }
+function serializeState(st){
+  return JSON.stringify(Object.assign({}, st, {
+    v: STORE_VERSION,
+    books: st.books.map(b => Object.assign({}, b, { words: b.words.map(w => compactWord(w, b.src || 'dict')) })),
+  }));
+}
+let pendingMigrationRaw = null;   /* 需要先备份到 IndexedDB 的旧数据（v1 或损坏的数据） */
+function loadState(){
+  let raw = null, st = null;
+  try { raw = localStorage.getItem(LS_KEY); } catch(e){}
+  if (raw) {
+    try { st = JSON.parse(raw); } catch(e){ st = null; }
+    if (!st || !Array.isArray(st.books) || !(st.v >= STORE_VERSION)) pendingMigrationRaw = raw;
+  }
+  return normalizeState(st);
+}
 let state = loadState();
+
+/* ---- 保存：先确保迁移前备份已写入，再写精简数据；失败时明确提示并引导导出 ---- */
+let _saveHold = null, _savePending = false, _saveWarnAt = 0;
+function isQuotaError(e){ return !!e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
+function save(){
+  if (_saveHold) { _savePending = true; return true; }
+  let json;
+  try { json = serializeState(state); }
+  catch(e){ console.error(e); toast('保存失败：数据异常', 'err'); return false; }
+  try { localStorage.setItem(LS_KEY, json); return true; }
+  catch(e){ reportSaveFailure(e, json.length); return false; }
+}
+function localStorageUsage(){
+  let total = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); total += k.length + (localStorage.getItem(k) || '').length; } } catch(e){}
+  return total;
+}
+const fmtKB = n => (n / 1024 >= 1000 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+function exportBackup(){ download('词斩备份-' + today() + '.json', JSON.stringify(state), 'application/json'); }
+function reportSaveFailure(e, size){
+  console.error('save failed', e);
+  if (Date.now() - _saveWarnAt < 60000 || document.getElementById('save-alert')) { toast('⚠️ 进度保存失败，请导出备份', 'err'); return; }
+  _saveWarnAt = Date.now();
+  const quota = isQuotaError(e);
+  const el = document.createElement('div');
+  el.id = 'save-alert';
+  el.className = 'modal-mask';
+  el.style.zIndex = '200';
+  el.innerHTML = '<div class="modal"><h3>⚠️ 学习进度没有保存成功</h3><p class="muted" style="margin-bottom:8px">' +
+    (quota
+      ? '浏览器本地存储空间已满：本应用数据约 ' + fmtKB(size) + '，同一网址下所有网页共占用约 ' + fmtKB(localStorageUsage()) + '（上限通常约 5 MB）。'
+      : '浏览器拒绝写入本地存储（可能是无痕/隐私模式，或存储被禁用）。') +
+    '刚才的进度目前只在内存里，<b>关闭或刷新页面就会丢失</b>。</p>' +
+    '<p class="muted">请马上点「导出备份」把全部数据保存成文件；之后可删除不用的单词本，或清理同一网址下其他网页的数据，再刷新并「恢复备份」。</p>' +
+    '<div class="modal-foot"><button class="btn btn-ghost" data-sa="close">稍后</button><button class="btn btn-primary" data-sa="export">⬇ 导出备份</button></div></div>';
+  el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-sa]');
+    if (!b) return;
+    if (b.dataset.sa === 'export') exportBackup();
+    el.remove();
+  });
+  document.body.appendChild(el);
+}
+/* 首次用新版本打开旧数据：先把原始数据整份备份到 IndexedDB，再写入精简格式 */
+function runStorageMigration(){
+  if (pendingMigrationRaw === null) return Promise.resolve(null);
+  const raw = pendingMigrationRaw;
+  pendingMigrationRaw = null;
+  _saveHold = backupToIDB('pre-v2', raw)
+    .catch(e => { console.warn('迁移前备份失败（数据仍会无损转换）', e); return null; })
+    .then(key => {
+      _saveHold = null;
+      const before = raw.length;
+      save(); _savePending = false;
+      let after = 0; try { after = (localStorage.getItem(LS_KEY) || '').length; } catch(e){}
+      console.log('词斩存储迁移：' + before + ' → ' + after + ' 字符' + (key ? '，原数据已备份到 IndexedDB：' + key : ''));
+      return key;
+    });
+  return _saveHold;
+}
+
+/* ---- 联网查词缓存：放 IndexedDB，并限制条数 ---- */
+const DICT_CACHE_MAX = 3000;
 let dictCache = {};
-try { dictCache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); } catch(e){ dictCache = {}; }
-function save(){ try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){ toast('保存失败：存储空间不足', 'err'); } }
-function saveCache(){ try { localStorage.setItem(CACHE_KEY, JSON.stringify(dictCache)); } catch(e){} }
+let _legacyCache = false;
+try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (c && typeof c === 'object') { dictCache = c; _legacyCache = true; } } catch(e){}
+const dictCacheReady = IDB.get('dictCache').then(v => {
+  if (v && typeof v === 'object') dictCache = Object.assign({}, v, dictCache);
+}).catch(() => {}).then(() => { if (_legacyCache) saveCache(true); });
+let _cacheTimer = null;
+function saveCache(now){
+  clearTimeout(_cacheTimer);
+  _cacheTimer = setTimeout(() => {
+    dictCacheReady.then(() => {
+      const ks = Object.keys(dictCache);
+      if (ks.length > DICT_CACHE_MAX) for (const k of ks.slice(0, ks.length - DICT_CACHE_MAX)) delete dictCache[k];
+      return IDB.set('dictCache', dictCache);
+    }).then(() => {
+      if (_legacyCache) { try { localStorage.removeItem(CACHE_KEY); } catch(e){} _legacyCache = false; }
+    }).catch(() => { /* IndexedDB 不可用：缓存只留在内存，不再占用 localStorage */ });
+  }, now === true ? 0 : 800);
+}
 
 function seedIeltsBook(){
-  if (state.books.some(b => b.name === '雅思核心词汇')) return;
-  const words = IELTS_WORDS.map(text => {
-    const e = DICT[text];
-    const s = SENT[text];
-    return {
-      id: uid(), text,
-      phonetic: e ? (e.p || '') : '',
-      usphone: '', ukphone: '',
-      meanings: e ? (e.t || '').split(/\\n|\r?\n/).map(x => x.trim()).filter(Boolean) : [],
-      sentences: s ? [{en: s.en, zh: s.zh}] : [],
-      status: 'new', stage: 0, nextReview: '', learnedAt: null,
-      lastReview: null, lastResult: null, right: 0, wrong: 0,
-      enriched: true,
-      missing: s ? [] : ['例句'],
-    };
-  });
-  state.books.push({ id: uid(), name: '雅思核心词汇', createdAt: Date.now(), words });
+  if (state.books.some(b => b.name === SEED_IELTS_NAME)) return;
+  const words = IELTS_WORDS.map(text => hydrateWord(text, 'ielts'));
+  state.books.push({ id: uid(), name: SEED_IELTS_NAME, src: 'ielts', createdAt: Date.now(), words });
   save();
 }
 function seedSampleIfEmpty(){
   if (state.books.length) return;
-  const words = SAMPLE.map(e => ({
-    id: uid(), text: e.word,
-    phonetic: e.usphone || e.ukphone || e.phonetic || '',
-    usphone: e.usphone || '', ukphone: e.ukphone || '',
-    meanings: e.meanings || [], sentences: e.sentences || [],
-    status: 'new', stage: 0, nextReview: '', learnedAt: null,
-    lastReview: null, lastResult: null, right: 0, wrong: 0,
-    enriched: true, missing: [],
-  }));
-  const book = { id: uid(), name: '示例 · AWL 学术词汇', createdAt: Date.now(), words };
+  const words = SAMPLE.map(e => hydrateWord(e.word, 'sample'));
+  const book = { id: uid(), name: SEED_SAMPLE_NAME, src: 'sample', createdAt: Date.now(), words };
   state.books.push(book);
   state.currentBookId = book.id;
   save();
@@ -1618,6 +1830,36 @@ function renderSettings(){
   $('#set-spell').checked = !!state.settings.spellCheck;
   $('#set-email').value = state.settings.mymemoryEmail || '';
   $('#set-theme').checked = document.documentElement.dataset.theme === 'dark';
+  let mine = 0; try { mine = (localStorage.getItem(LS_KEY) || '').length; } catch(e){}
+  $('#set-storage').textContent = '本应用数据 ' + fmtKB(mine) + ' · 同网址共用 ' + fmtKB(localStorageUsage()) + ' / 约 5 MB（释义、例句来自内置词库，不占空间）';
+}
+async function openBackupsModal(){
+  let keys = [];
+  try { keys = (await IDB.keys()).filter(k => String(k).startsWith(BACKUP_PREFIX)); } catch(e){}
+  keys.sort((a, b) => Number(String(b).split('_').pop()) - Number(String(a).split('_').pop()));
+  const label = { 'pre-v2': '存储升级前', 'before-restore': '恢复备份前', 'before-reset': '清空数据前' };
+  const rows = keys.map((k, i) => {
+    const parts = String(k).split('_');
+    const ts = Number(parts.pop()); const kind = parts.pop();
+    const d = new Date(ts);
+    const when = isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    return '<div class="set-row" style="padding:10px 0"><div class="lbl"><b>' + esc(label[kind] || kind) + '</b><span>' + esc(when) + '</span></div>' +
+      '<button class="btn btn-ghost btn-small" data-bk="' + i + '">⬇ 下载</button></div>';
+  }).join('');
+  openModal('<h3>🗂 自动备份<button class="close-x" data-act="x">✕</button></h3>' +
+    '<p class="muted">存储升级、恢复备份、清空数据之前，会自动在本机（IndexedDB）保留一份完整数据，最多 8 份。下载后可用「恢复备份」导入。</p>' +
+    (rows || '<div class="empty-hint">暂无自动备份</div>') +
+    '<div class="modal-foot"><button class="btn btn-primary" data-act="x">关闭</button></div>');
+  $('#modal-root').onclick = async e => {
+    if (e.target.closest('[data-act=x]')) { closeModal(); return; }
+    const b = e.target.closest('[data-bk]');
+    if (!b) return;
+    const k = keys[Number(b.dataset.bk)];
+    try {
+      const raw = await IDB.get(k);
+      download('词斩自动备份-' + String(k).split('_').slice(-3).join('-') + '.json', raw, 'application/json');
+    } catch(err) { toast('读取备份失败', 'err'); }
+  };
 }
 function bindSettings(){
   $('#set-daily').addEventListener('change', e => {
@@ -1643,7 +1885,8 @@ function bindSettings(){
     $('#theme-toggle').textContent = dark ? '☀️' : '🌙';
     save();
   });
-  $('#set-export').onclick = () => download('词斩备份-' + today() + '.json', JSON.stringify(state, null, 2), 'application/json');
+  $('#set-export').onclick = exportBackup;
+  $('#set-backups').onclick = openBackupsModal;
   $('#set-import').onclick = () => $('#backup-file-input').click();
   $('#backup-file-input').addEventListener('change', e => {
     const f = e.target.files[0];
@@ -1656,9 +1899,11 @@ function bindSettings(){
         if (!d || !Array.isArray(d.books)) throw new Error('bad');
         const ok = await confirmModal('恢复备份', '将覆盖当前全部数据（' + d.books.length + ' 个单词本），确定继续？');
         if (!ok) return;
-        state = Object.assign(defaultState(), d);
-        state.stats = Object.assign(defaultState().stats, d.stats || {});
-        save(); renderDashboard(); toast('备份已恢复', 'ok');
+        try { await backupToIDB('before-restore', serializeState(state)); } catch(_){}
+        state = normalizeState(d);
+        if (!state.books.some(b => b.id === state.currentBookId)) state.currentBookId = (state.books[0] || {}).id || null;
+        const okSave = save(); renderDashboard(); renderSettings();
+        if (okSave) toast('备份已恢复', 'ok');
       } catch(err) { toast('备份文件格式不正确', 'err'); }
     };
     rd.readAsText(f);
@@ -1666,6 +1911,7 @@ function bindSettings(){
   $('#set-reset').onclick = async () => {
     const ok = await confirmModal('清空全部数据', '所有单词本、学习记录将永久删除，确定？', '清空');
     if (!ok) return;
+    try { await backupToIDB('before-reset', serializeState(state)); } catch(_){}
     state = defaultState();
     save(); renderDashboard(); toast('已清空');
   };
@@ -2257,6 +2503,7 @@ function debounce(fn, ms){
 
 /* ================= init ================= */
 function init(){
+  runStorageMigration();
   seedSampleIfEmpty();
   seedIeltsBook();
   const dark = state.settings.theme === 'dark';
@@ -2265,7 +2512,9 @@ function init(){
   bindGlobal();
   bindSettings();
   renderDashboard();
-  if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+  /* 离线缓存只在真正的网站上启用；App（Tauri：tauri.localhost / tauri:// 自定义协议）里不注册 */
+  const inApp = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ || window.cizhanApp) || /(^|\.)tauri\.localhost$/.test(location.hostname);
+  if (location.protocol === 'https:' && !inApp && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     });
@@ -2286,6 +2535,8 @@ window.__CZ = {
   playWord,
   runImport, importEntries: runImport,
   setToday(t){ TODAY_OVERRIDE = t || null; },
+  serializeState, normalizeState, hydrateWord, compactWord, IDB, dictCacheReady,
+  getDictCache: () => dictCache, runStorageMigration, exportBackup,
   seedSampleIfEmpty,
   openImportModal,
 };
