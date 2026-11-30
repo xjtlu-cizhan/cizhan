@@ -9,6 +9,7 @@
 //   2. 手机版：给 <input type="file"> 的 accept 补上 MIME 类型，让 Android 文件选择器能选中 .json/.ics 备份。
 //      （选择器本身由 WebView 原生提供，可以直接用；这里只是补过滤条件。）
 //   3. 所有平台：把网页的 Notification API 换成系统原生通知（番茄钟、截止提醒）。
+//   4. 手机版：让出顶部状态栏的位置。
 (function () {
   'use strict';
   var T = window.__TAURI_INTERNALS__;
@@ -253,5 +254,24 @@
     });
   } catch (e) {
     window.Notification = CampusNotification;
+  }
+  // ---------------------------------------------------------------- 5. 手机状态栏
+  // 安卓 App 是全屏（edge-to-edge）显示的，网页会画到顶部状态栏下面（时间、信号图标和页面内容重叠）。
+  // 这里按系统给的安全区让出位置，并在状态栏后面垫一条底色，滚动时内容不会从时间下面透出来。
+  if (MOBILE) {
+    var addSafeArea = function () {
+      if (document.getElementById('campus-safe-area')) return;
+      var css = document.createElement('style');
+      css.id = 'campus-safe-area';
+      css.textContent =
+        'html{padding-top:env(safe-area-inset-top,0px)}' +
+        'html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);' +
+        'background:rgba(246,249,247,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);' +
+        'z-index:2147483000;pointer-events:none}' +
+        'dialog[open]{margin-top:max(12px,env(safe-area-inset-top,0px))}';
+      (document.head || document.documentElement).appendChild(css);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addSafeArea);
+    else addSafeArea();
   }
 })();
