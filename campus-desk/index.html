@@ -5214,9 +5214,13 @@ const isHigh = () => state.settings?.stage === 'high';
 const gk = (src = state.settings?.gaokao) => ({ system: '312', first: '物理', second: ['化学', '生物'], third: ['物理', '化学', '生物'], track: '理', custom: ['语文', '数学', '英语'], hideUni: false, province: '', ...(src || {}) });
 const PROVINCES = ['北京', '天津', '上海', '重庆', '河北', '山西', '辽宁', '吉林', '黑龙江', '江苏', '浙江', '安徽', '福建', '江西', '山东', '河南', '湖北', '湖南', '广东', '海南', '四川', '贵州', '云南', '陕西', '甘肃', '青海', '内蒙古', '广西', '西藏', '宁夏', '新疆'];
 const P33 = ['上海', '浙江', '北京', '天津', '山东', '海南'];
-const POLD = ['西藏', '新疆']; /* 2026 年仍按老高考（文/理）处理，参考，可改 */
+/* 新疆：新疆教育考试院 2025-03-13 公告，2024 秋季高一起改革，2027 年起 3+1+2；2026 及以前按文/理。
+   西藏：未核实，默认文/理并提示用户按公告修改。 */
+const gaokaoYearGuess = () => { const d = today(); return +d.slice(0, 4) + (d.slice(5) > '06-10' ? 1 : 0); };
+const UNVERIFIED = { '西藏': ['考试模式与日期未核实，请按本省考试院公告修改。', 'Exam system and dates not verified; please follow your provincial announcement.'], '海南': ['结束日期未核实，请按本省考试院公告修改。', 'End date not verified; please follow your provincial announcement.'] };
+const unverifiedNote = p => UNVERIFIED[p] ? L(...UNVERIFIED[p]) : '';
 const THIRD_POOL = p => ['物理', '化学', '生物', '政治', '历史', '地理', ...(p === '浙江' ? ['技术'] : [])];
-const provinceMode = p => !p ? null : P33.includes(p) ? '33' : POLD.includes(p) ? 'wenli' : '312';
+const provinceMode = (p, year = gaokaoYearGuess()) => !p ? null : P33.includes(p) ? '33' : p === '西藏' ? 'wenli' : p === '新疆' ? (year >= 2027 ? '312' : 'wenli') : '312';
 function comboSubjects(g = gk()) {
     if (g.system === '33') return ['语文', '数学', '英语', ...(g.third || []).filter(s => THIRD_POOL(g.province).includes(s)).slice(0, 3)];
     if (g.system === 'wenli') return ['语文', '数学', '英语', ...(g.track === '文' ? ['政治', '历史', '地理'] : ['物理', '化学', '生物'])];
@@ -5231,7 +5235,7 @@ function comboLabel(g = gk()) {
 }
 function defaultFull(subject, g = gk()) {
     if (['语文', '数学', '英语'].includes(subject)) return 150;
-    if (g.system === '33') return 100;
+    if (g.system === '33') return g.province === '上海' ? 70 : 100; /* 上海等级考 70 分（等级赋分），总分 660 */
     if (g.system === 'wenli' && g.track !== '文') return { '物理': 110, '化学': 100, '生物': 90 }[subject] || 100;
     return 100;
 }
@@ -5246,12 +5250,16 @@ const SPAN_END = { '312': '06-09', '33': '06-10', 'wenli': '06-08' };
 /* 参考时间表：仅 3+1+2，仿 2026 广东 / 吉林公布的安排；各省以本省考试院公布为准。3+3 与老高考不预填。 */
 const TT_312 = [['06-07', '语文', '9:00', '11:30'], ['06-07', '数学', '15:00', '17:00'], ['06-08', '物理/历史', '9:00', '10:15'], ['06-08', '外语', '15:00', '17:00'],
     ['06-09', '化学', '8:30', '9:45'], ['06-09', '地理', '11:00', '12:15'], ['06-09', '思想政治', '14:30', '15:45'], ['06-09', '生物学', '17:00', '18:15']].map(([date, subject, start, end]) => ({ date, subject, start, end }));
-const defaultTimetable = g => examMode(g) === '312' ? TT_312.map(r => ({ ...r })) : [];
+/* 上海：选考为五月的等级性考试（2026：5/5、5/6，参考 · 以当年公告为准）；秋季统考 6/7–9 不预填具体时间。 */
+const TT_SH = [['05-05', '化学', '9:00', '10:00'], ['05-05', '思想政治', '13:00', '14:00'], ['05-05', '物理', '15:30', '16:30'],
+    ['05-06', '历史', '9:00', '10:00'], ['05-06', '地理', '13:00', '14:00'], ['05-06', '生物学', '15:30', '16:30']].map(([date, subject, start, end]) => ({ date, subject, start, end }));
+const isSH33 = g => g.province === '上海' && examMode(g) === '33';
+const defaultTimetable = g => isSH33(g) ? TT_SH.map(r => ({ ...r })) : examMode(g) === '312' ? TT_312.map(r => ({ ...r })) : [];
 /* 自定义时间表只对保存时的「省份 | 考试模式」生效；换省份或模式后回到参考值（原表保留，不删除）。 */
 const ttKey = g => (g.province || '') + '|' + examMode(g);
 const customTT = g => g.timetableFor === ttKey(g);
 const timetable = (g = gk()) => customTT(g) && Array.isArray(g.timetable) ? g.timetable : defaultTimetable(g);
-const spanEndOf = g => customTT(g) && /^\d{2}-\d{2}$/.test(g.spanEnd || '') ? g.spanEnd : SPAN_END[examMode(g)];
+const spanEndOf = g => customTT(g) && /^\d{2}-\d{2}$/.test(g.spanEnd || '') ? g.spanEnd : isSH33(g) ? '06-09' : SPAN_END[examMode(g)];
 const toMin = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 const fmtTime = t => String(t || '').replace(/^0(\d:)/, '$1');
 const OFFICIAL = { '英语': ['外语'], '政治': ['思想政治'], '生物': ['生物学'] };
@@ -5263,21 +5271,27 @@ function rowSubject(rowSubj, subjects) {
 function nowSH() { const d = new Date(Date.now() + 8 * 3600000); return { day: today(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
 function gaokaoWindow(year, g, manualFirst) {
     const off = manualFirst ? daysBetween(year + '-06-07', manualFirst) : 0, at = mmdd => shift(year + '-' + mmdd, off);
-    const end = at(spanEndOf(g));
-    const subjects = comboSubjects(g);
-    const rows = timetable(g).map(r => ({ ...r, day: at(r.date), label: rowSubject(r.subject, subjects) })).filter(r => r.label && toMin(r.start) != null)
+    const subjects = comboSubjects(g), skipEnglish = g.province === '上海' && g.springEnglish;
+    const rows = timetable(g).map(r => ({ ...r, day: at(r.date), label: rowSubject(r.subject, subjects) }))
+        .filter(r => r.label && toMin(r.start) != null && !(skipEnglish && ['外语', '英语'].includes(r.label)))
         .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : toMin(a.start) - toMin(b.start));
-    const last = rows.at(-1) || null;
-    const finish = last ? { day: last.day, min: toMin(last.end) ?? toMin(last.start) + 60 } : { day: end, min: 24 * 60 };
-    return { year, first: at('06-07'), end, rows, last, finish, mode: examMode(g) };
+    const fin = (list, endDay) => list.length ? { day: list.at(-1).day, min: toMin(list.at(-1).end) ?? toMin(list.at(-1).start) + 60 } : { day: endDay, min: 24 * 60 };
+    const mainFirst = at('06-07'), mainEnd = at(spanEndOf(g)), mainRows = rows.filter(r => r.day >= mainFirst), early = rows.filter(r => r.day < mainFirst);
+    const windows = [];
+    if (early.length) windows.push({ kind: 'early', first: early[0].day, end: early.at(-1).day, rows: early, last: early.at(-1), finish: fin(early) });
+    windows.push({ kind: 'main', first: mainFirst, end: mainEnd, rows: mainRows, last: mainRows.at(-1) || null, finish: fin(mainRows, mainEnd) });
+    return { year, windows, main: windows.at(-1), mode: examMode(g), sh: isSH33(g) };
 }
+/* 返回学生「下一场」考试窗口（上海：等级考 → 秋季高考），字段兼容旧写法 first/end/rows/last/finish。 */
 function currentGaokao(c = { auto: true }, g = gk()) {
-    if (c && !c.auto && validDay(c.date)) return gaokaoWindow(+c.date.slice(0, 4), g, c.date);
-    const now = nowSH(); let w = gaokaoWindow(+now.day.slice(0, 4), g);
-    if (now.day > w.finish.day || (now.day === w.finish.day && now.min >= w.finish.min)) w = gaokaoWindow(w.year + 1, g);
-    return w;
+    const now = nowSH(), passed = w => now.day > w.finish.day || (now.day === w.finish.day && now.min >= w.finish.min);
+    const pick = (plan, i) => ({ ...plan, ...plan.windows[i], next: plan.windows[i + 1] || null });
+    if (c && !c.auto && validDay(c.date)) { const plan = gaokaoWindow(+c.date.slice(0, 4), g, c.date); const i = plan.windows.findIndex(w => !passed(w)); return pick(plan, i < 0 ? plan.windows.length - 1 : i); }
+    let plan = gaokaoWindow(+now.day.slice(0, 4), g), i = plan.windows.findIndex(w => !passed(w));
+    if (i < 0) { plan = gaokaoWindow(plan.year + 1, g); i = 0; }
+    return pick(plan, i);
 }
-const nextGaokaoDate = () => currentGaokao().first;
+const nextGaokaoDate = () => currentGaokao().main.first;
 function mdLabel(day) { const m = +day.slice(5, 7), d = +day.slice(8); return EN() ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + d : m + '月' + d + '日'; }
 function spanLabel(a, b) {
     if (a === b) return mdLabel(a);
@@ -5389,8 +5403,8 @@ function openComboDialog() {
             boxes.forEach(x => { x.disabled = !x.checked && n >= max; });
         }
         for (const w of dg.querySelectorAll('[data-gk-third-wrap]')) { const show = THIRD_POOL(v.province).includes(w.dataset.gkThirdWrap); w.hidden = !show; if (!show) w.querySelector('input').checked = false; }
-        const pm = provinceMode(v.province);
-        dg.querySelector('[data-gk-mode-note]').textContent = pm ? L('（' + v.province + '默认：' + modeName(pm) + '）', '(' + v.province + ' default: ' + modeName(pm) + ')') : '';
+        const pm = provinceMode(v.province), un = unverifiedNote(v.province);
+        dg.querySelector('[data-gk-mode-note]').textContent = (pm ? L('（' + v.province + '默认：' + modeName(pm) + '）', '(' + v.province + ' default: ' + modeName(pm) + ')') : '') + (un ? ' ' + un : '');
         dg.querySelector('[data-gk-preview]').textContent = L('将使用：', 'Subjects: ') + (comboSubjects(v).map(sl).join(EN() ? ', ' : ' · ') || '—');
     };
     form.addEventListener('change', e => {
@@ -5421,13 +5435,17 @@ function promptCard() {
 function gaokaoCard(c, primary) {
     const w = c.window, now = nowSH(), g = gk(), days = daysBetween(now.day, w.first);
     const total = Math.max(1, daysBetween(c.start, w.first)), pct = Math.max(0, Math.min(100, Math.round(daysBetween(c.start, now.day) / total * 100)));
-    const span = spanLabel(w.first, w.end), ref = `<span class="gk-ref" title="${L('以本省考试院公布为准', 'Check your provincial exam authority')}">${L('参考', 'reference')}</span>`;
-    const lastLine = w.last ? `<p class="gk-cd-last">${L('你的最后一科：', 'Your last paper: ')}<b>${mdLabel(w.last.day)} ${esc(rowText(w.last))}</b> ${ref}</p>`
-        : `<p class="gk-cd-last muted">${w.mode === '312' ? L('选好科目后显示你的最后一科。', 'Pick your subjects to see your last paper.') : L('选考时间各省不同，可在「考试时间表」中填写本省安排。', 'Elective times vary by province; add yours in the exam timetable.')} ${ref}</p>`;
+    const early = w.kind === 'early', span = spanLabel(w.first, w.end);
+    const ref = `<span class="gk-ref" title="${L('以本省考试院公布为准', 'Check your provincial exam authority')}">${early ? L('参考 · 以当年公告为准', 'reference · check this year’s notice') : L('参考', 'reference')}</span>`;
+    const exam = early ? L('等级考', 'level exams (等级考)') : w.sh ? L('秋季高考', 'autumn Gaokao') : L('高考', 'Gaokao');
+    const note = unverifiedNote(g.province), nextLine = w.next ? `<p class="gk-cd-sub">${L('之后：', 'Then: ')}${w.sh ? L('秋季高考', 'autumn Gaokao') : L('高考', 'Gaokao')} ${spanLabel(w.next.first, w.next.end)}</p>` : '';
+    const extra = nextLine + (note ? `<p class="gk-cd-note">${esc(note)}</p>` : '');
+    const lastLine = w.last ? `<p class="gk-cd-last">${early ? L('等级考最后一科：', 'Last level exam: ') : L('你的最后一科：', 'Your last paper: ')}<b>${mdLabel(w.last.day)} ${esc(rowText(w.last))}</b> ${ref}</p>`
+        : `<p class="gk-cd-last muted">${w.sh && !early ? L('秋季高考各科具体时间请按上海市教育考试院公告，在「考试时间表」中填写。', 'Add the autumn exam times from the Shanghai exam authority notice in the exam timetable.') : w.mode === '312' ? L('选好科目后显示你的最后一科。', 'Pick your subjects to see your last paper.') : L('选考时间各省不同，可在「考试时间表」中填写本省安排。', 'Elective times vary by province; add yours in the exam timetable.')} ${ref}</p>`;
     let body;
     if (days > 0) {
         body = `<div class="gk-cd-num"><strong>${days}</strong><span>${L('天', days === 1 ? 'day' : 'days')}</span></div>
-          <p class="gk-cd-sub">${L('考试 ', 'Exams ')}${span}${days > 13 ? ' · ' + L('约 ' + Math.round(days / 7) + ' 周', '≈ ' + Math.round(days / 7) + ' weeks') : ''}</p>${lastLine}
+          <p class="gk-cd-sub">${L('考试 ', 'Exams ')}${span}${days > 13 ? ' · ' + L('约 ' + Math.round(days / 7) + ' 周', '≈ ' + Math.round(days / 7) + ' weeks') : ''}</p>${lastLine}${extra}
           <div class="gk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${L('备考进度', 'Preparation progress')}"><i style="width:${pct}%"></i></div>
           <p class="gk-cd-foot">${L('自 ' + c.start + ' 起已走过 ' + pct + '%', pct + '% of the way since ' + c.start)}</p>`;
     } else {
@@ -5435,9 +5453,9 @@ function gaokaoCard(c, primary) {
         const todayText = !todays.length ? L('今天没有你的科目', 'none of your papers today') : !left.length ? L('今天的科目已考完', 'today’s papers are done') : left.map(rowText).join(EN() ? ', ' : ' · ');
         body = `<div class="gk-cd-num"><strong class="gk-live">${L('考试进行中', 'Exams underway')}</strong></div>
           <p class="gk-cd-today"><b>${L('今天：', 'Today: ')}</b>${esc(todayText)}</p>
-          <p class="gk-cd-sub">${L('考试 ', 'Exams ')}${span} · ${L('一科一科来，考完的就放下。', 'One paper at a time; let finished ones go.')}</p>${lastLine}`;
+          <p class="gk-cd-sub">${L('考试 ', 'Exams ')}${span} · ${L('一科一科来，考完的就放下。', 'One paper at a time; let finished ones go.')}</p>${lastLine}${extra}`;
     }
-    const name = days > 0 ? L('距离 ' + w.year + ' 高考', 'Until Gaokao ' + w.year) : L(w.year + ' 高考', 'Gaokao ' + w.year);
+    const name = EN() ? (days > 0 ? 'Until ' : '') + exam.replace(/^./, ch => ch.toUpperCase()) + ' ' + w.year : (days > 0 ? '距离 ' : '') + w.year + ' ' + exam;
     return `<article class="gk-cd gk-cd-gaokao${primary ? ' primary' : ''}" data-gk-cd="gaokao">
       <div class="gk-cd-top"><span class="gk-cd-name">${name}${g.province ? ` <small>· ${esc(g.province)}</small>` : ''}</span><button class="gk-icon" data-gk-edit-cd="gaokao" aria-label="${L('高考设置', 'Gaokao settings')}" title="${L('编辑', 'Edit')}">✎</button></div>${body}</article>`;
 }
@@ -5466,14 +5484,16 @@ function countdownPanel() {
       <p class="gk-line">${lineOfDay()}</p></section>`;
 }
 function openGaokaoDialog() {
-    const g = gk(), c = countdowns().find(x => x.id === 'gaokao') || { auto: true };
+    const g = gk(), raw = (state.countdowns || []).find(x => x.id === 'gaokao'), c = { auto: true, ...(raw || {}) };
+    if (!c.start) c.start = countdowns().find(x => x.id === 'gaokao')?.start;
     const w = currentGaokao(c, g);
     const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
     dg.innerHTML = `<form><h2>${L('高考设置', 'Gaokao settings')}</h2>
       ${provinceSelect(g.province)}
       <p class="muted" data-gk-mode-line></p>
-      <div class="formgrid"><label>${L('首场考试日期', 'First exam day')}<input type="date" name="date" required value="${esc(w.first)}"></label>
+      <div class="formgrid"><label>${L('首场考试日期', 'First exam day')}<input type="date" name="date" required value="${esc(w.main.first)}"></label>
       <label>${L('开始备考日期', 'Started preparing')}<input type="date" name="start" required value="${esc(c.start || today())}"></label></div>
+      <label class="gk-check" data-gk-spring ${g.province === '上海' ? '' : 'hidden'}><input type="checkbox" name="springEnglish" ${g.springEnglish ? 'checked' : ''}> <span>${L('外语已用春考成绩（秋季高考不考外语）', 'English: keeping my January spring-exam score (skip it in June)')}</span></label>
       <p class="muted">${L('日期、跨度和时间表都是参考（按 2026 年各地公布的安排推算），以本省考试院公布为准，可随时修改。', 'Dates, span and timetable are references (based on 2026 announcements); always check your provincial exam authority. Everything is editable.')}</p>
       <div class="button-row"><button type="button" data-gk-open-tt>${L('考试时间表', 'Exam timetable')}</button><button type="button" data-gk-open-combo>${L('更改选科', 'Change subjects')}</button></div>
       <p class="gk-err" role="status"></p>
@@ -5481,11 +5501,15 @@ function openGaokaoDialog() {
     document.body.append(dg);
     const form = dg.querySelector('form'), close = () => { dg.close(); dg.remove(); };
     const nextConf = () => {
-        const province = form.province.value, pm = provinceMode(province), next = { ...g, province };
+        const province = form.province.value, pm = provinceMode(province, w.year), next = { ...g, province, springEnglish: province === '上海' && form.springEnglish.checked };
         if (pm && !g.systemOverride && next.system !== 'custom' && next.system !== pm) next.system = pm;
         return next;
     };
-    const update = () => { const n = nextConf(); dg.querySelector('[data-gk-mode-line]').textContent = L('考试模式：', 'Exam system: ') + modeName(examMode(n)) + ' · ' + L('考试 ', 'exams ') + spanLabel(gaokaoWindow(w.year, n).first, gaokaoWindow(w.year, n).end) + (n.system !== g.system ? L('（将按省份切换选科）', ' (subjects will follow the province)') : ''); };
+    const update = () => {
+        const n = nextConf(), plan = gaokaoWindow(w.year, n);
+        dg.querySelector('[data-gk-spring]').hidden = n.province !== '上海';
+        dg.querySelector('[data-gk-mode-line]').textContent = L('考试模式：', 'Exam system: ') + modeName(examMode(n)) + ' · ' + plan.windows.map(x => (x.kind === 'early' ? L('等级考 ', 'level exams ') : plan.sh ? L('秋季高考 ', 'autumn Gaokao ') : L('考试 ', 'exams ')) + spanLabel(x.first, x.end)).join(' · ') + (n.system !== g.system ? L('（将按省份切换选科）', ' (subjects will follow the province)') : '') + (unverifiedNote(n.province) ? ' · ' + unverifiedNote(n.province) : '');
+    };
     form.province.addEventListener('change', update); update();
     dg.querySelector('[data-gk-close]').onclick = close;
     dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
@@ -5498,20 +5522,21 @@ function openGaokaoDialog() {
         const date = form.date.value, start = form.start.value, err = dg.querySelector('.gk-err');
         if (!validDay(date) || !validDay(start)) { err.textContent = L('请填写日期。', 'Please fill in the dates.'); return; }
         if (start >= date) { err.textContent = L('开始日期需要早于考试日期。', 'Start date must be before the exam date.'); return; }
-        const n = nextConf(), auto = date === gaokaoWindow(+date.slice(0, 4), n).first;
+        const n = nextConf(), auto = date === gaokaoWindow(+date.slice(0, 4), n).main.first;
         if (!saveCd(x => { x.start = start; x.auto = auto; if (auto) delete x.date; else x.date = date; })) return;
-        if (n.province !== g.province || n.system !== g.system) applyStage('high', n); else render();
+        if (n.province !== g.province || n.system !== g.system) applyStage('high', n);
+        else { if (!!n.springEnglish !== !!g.springEnglish) commitStudy(d => { d.settings.gaokao = { ...gk(d.settings.gaokao), springEnglish: n.springEnglish }; }); render(); }
         close();
     };
     dg.showModal();
 }
 function openTimetableDialog() {
     const g = gk(), mode = examMode(g), rows = timetable(g), spanEnd = spanEndOf(g);
-    const days = ['06-07', '06-08', '06-09', '06-10'];
-    const row = (r = { date: '06-09', subject: '', start: '', end: '' }) => `<div class="gk-tt-row"><select class="gk-tt-day" aria-label="${L('日期', 'Day')}">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${mdLabel('2000-' + d)}</option>`).join('')}</select><input class="gk-tt-sub" maxlength="16" value="${esc(r.subject)}" placeholder="${L('科目', 'Subject')}" aria-label="${L('科目', 'Subject')}"><input class="gk-tt-start" type="time" value="${esc(String(r.start).padStart(5, '0'))}" aria-label="${L('开始', 'Start')}"><input class="gk-tt-end" type="time" value="${esc(r.end ? String(r.end).padStart(5, '0') : '')}" aria-label="${L('结束', 'End')}"><button type="button" class="gk-icon" data-gk-row-del aria-label="${L('移除', 'Remove')}">×</button></div>`;
+    const yr = currentGaokao().year;
+    const row = (r = { date: '06-09', subject: '', start: '', end: '' }) => `<div class="gk-tt-row"><input class="gk-tt-day" type="date" value="${yr}-${esc(r.date)}" aria-label="${L('日期', 'Day')}"><input class="gk-tt-sub" maxlength="16" value="${esc(r.subject)}" placeholder="${L('科目', 'Subject')}" aria-label="${L('科目', 'Subject')}"><input class="gk-tt-start" type="time" value="${esc(String(r.start).padStart(5, '0'))}" aria-label="${L('开始', 'Start')}"><input class="gk-tt-end" type="time" value="${esc(r.end ? String(r.end).padStart(5, '0') : '')}" aria-label="${L('结束', 'End')}"><button type="button" class="gk-icon" data-gk-row-del aria-label="${L('移除', 'Remove')}">×</button></div>`;
     const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
     dg.innerHTML = `<form><h2>${L('考试时间表', 'Exam timetable')} <span class="gk-ref">${L('参考', 'reference')}</span></h2>
-      <p class="muted">${mode === '312' ? L('默认按 2026 年广东、吉林公布的 3+1+2 安排预填，各省可能不同，以本省考试院公布为准。', 'Prefilled from the 2026 Guangdong / Jilin 3+1+2 schedule. Provinces can differ; check your provincial exam authority.') : L('3+3 与老高考各省安排不同，这里不预填，请按本省考试院公布的时间填写。', '3+3 and old-Gaokao schedules vary by province, so nothing is prefilled. Enter your province’s published times.')}</p>
+      <p class="muted">${isSH33(g) ? L('上海：默认预填 2026 年五月等级性考试安排（参考 · 以当年公告为准）；秋季高考 6月7日–9日的具体时间请按公告填写。', 'Shanghai: prefilled with the 2026 May level-exam schedule (reference; check this year’s notice). Add the June 7–9 autumn exam times from the notice.') : mode === '312' ? L('默认按 2026 年广东、吉林公布的 3+1+2 安排预填，各省可能不同，以本省考试院公布为准。', 'Prefilled from the 2026 Guangdong / Jilin 3+1+2 schedule. Provinces can differ; check your provincial exam authority.') : L('3+3 与老高考各省安排不同，这里不预填，请按本省考试院公布的时间填写。', '3+3 and old-Gaokao schedules vary by province, so nothing is prefilled. Enter your province’s published times.')}</p>
       <label>${L('最后一天', 'Last exam day')}<select name="spanEnd">${['06-08', '06-09', '06-10'].map(d => `<option value="${d}" ${d === spanEnd ? 'selected' : ''}>${mdLabel('2000-' + d)}</option>`).join('')}</select></label>
       <div class="gk-tt-head"><span>${L('日期', 'Day')}</span><span>${L('科目', 'Subject')}</span><span>${L('开始', 'Start')}</span><span>${L('结束', 'End')}</span><span></span></div>
       <div class="gk-tt-rows">${rows.map(row).join('')}</div>
@@ -5535,7 +5560,9 @@ function openTimetableDialog() {
             if (!subject && !start) continue;
             if (!subject || toMin(start) == null) { err.textContent = L('每一场需要科目和开始时间。', 'Each paper needs a subject and start time.'); return; }
             if (end && toMin(end) <= toMin(start)) { err.textContent = subject + L('：结束时间要晚于开始时间。', ': end must be after start.'); return; }
-            list.push({ date: r.querySelector('.gk-tt-day').value, subject, start: fmtTime(start), end: end ? fmtTime(end) : '' });
+            const dv = r.querySelector('.gk-tt-day').value;
+            if (!validDay(dv)) { err.textContent = subject + L('：请填写日期。', ': please set a date.'); return; }
+            list.push({ date: dv.slice(5), subject, start: fmtTime(start), end: end ? fmtTime(end) : '' });
         }
         const se = form.spanEnd.value;
         if (list.some(r => r.date > se)) { err.textContent = L('有考试排在最后一天之后。', 'A paper is after the last exam day.'); return; }
@@ -5752,7 +5779,7 @@ function stagePanel() {
       <p class="muted">${L('决定科目预设和首页内容。切换不会删除任何记录。', 'Sets subject presets and the home page. Switching never deletes data.')}</p>
       <div class="gk-seg" role="group" aria-label="${L('学习阶段', 'Study stage')}"><button data-gk-stage="uni" aria-pressed="${!high}" class="${high ? '' : 'active'}">${L('大学', 'University')}</button><button data-gk-stage="high" aria-pressed="${high}" class="${high ? 'active' : ''}">${L('高中 · 高考', 'High school · Gaokao')}</button></div>
       ${high ? `<p class="gk-combo"><b>${comboLabel(g)}</b> · ${comboSubjects(g).map(s => esc(sl(s))).join(EN() ? ', ' : ' · ')}</p>
-        <p class="gk-combo muted">${L('省份：', 'Province: ')}${g.province ? esc(g.province) : L('未选择', 'not set')} · ${L('高考 ', 'Gaokao ')}${(w => spanLabel(w.first, w.end))(currentGaokao(countdowns().find(x => x.id === 'gaokao')))} <span class="gk-ref">${L('参考', 'reference')}</span></p>
+        <p class="gk-combo muted">${L('省份：', 'Province: ')}${g.province ? esc(g.province) : L('未选择', 'not set')} · ${L('高考 ', 'Gaokao ')}${(w => spanLabel(w.main.first, w.main.end))(countdowns().find(x => x.id === 'gaokao')?.window || currentGaokao())} <span class="gk-ref">${L('参考', 'reference')}</span></p>
         <div class="button-row"><button data-gk-combo>${L('更改选科', 'Change subjects')}</button><button data-gk-edit-cd="gaokao">${L('省份与考试日期', 'Province & exam dates')}</button></div>`
         : `<label class="gk-check"><input type="checkbox" data-gk-exam-uni ${state.settings?.examTabUni ? 'checked' : ''}> <span>${L('在「学习」中显示「考试成绩」', 'Show “Exam scores” in Study')}</span></label>`}
     </section>`;
@@ -5872,6 +5899,7 @@ css.textContent = `
 .gk-cd-name small{font-weight:500;color:#5d7470}
 .gk-cd-last{margin:6px 0 0;font-size:14px;color:#36615c}.gk-cd-last b{font-variant-numeric:tabular-nums}
 .gk-cd-today{margin:4px 0;font-size:15px;color:#1f5f5b}
+.gk-cd-note{margin:6px 0 0;font-size:12px;color:#8a5a2b;background:#fdf1e4;border-radius:8px;padding:4px 8px}
 .gk-live{font-size:30px!important;letter-spacing:0!important}
 .gk-ref{display:inline-block;font-size:11px;line-height:1.5;padding:0 6px;border-radius:6px;background:#f1ece0;color:#7a6a45;font-weight:500;vertical-align:middle}
 .gk-province{display:block;margin:6px 0 4px}.gk-province select{width:100%;min-height:42px;border:1px solid #dfe5ee;border-radius:8px;padding:6px 10px;background:#fff;font:inherit}
