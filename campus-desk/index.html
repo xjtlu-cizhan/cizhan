@@ -5186,4 +5186,816 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, { 
 render();
 })();
 </script>
+<script>
+/* 功能升级：高中 / 高考模式。
+   1) 学习阶段：设置 + 首页一次性提示卡（大学为默认，原有界面不变）；state.settings.stage = 'uni' | 'high'。
+   2) 高中科目预设：新高考 3+1+2、文/理（3+3）、自定义。只新增科目（标记 gaokao:true），不删除、不改名用户科目；
+      可选把大学默认科目归档（标记 gaokaoHidden，切回大学自动恢复）。刷题 / 错题本 / 截图导入错题 的科目
+      列表通过就地更新 PRACTICE_SUBJECTS 实现；大学模式下保持 ['高数','线代','编程语言']。
+   3) 首页高考倒计时（可改日期、可加自定义考试；state.countdowns）。
+   3b) 省份：31 个省区市；考试模式默认随省份（3+3：沪浙京津鲁琼；新疆、西藏按老高考；其余 3+1+2），可改。
+       显示考试跨度（6月7日–9日）、你的最后一科（3+1+2 参考时间表，仿 2026 广东/吉林），时间表可逐科编辑，均标注「参考」。
+       倒计时数到首日；开考后显示「考试进行中 · 今天：…」；最后一科结束后自动转到下一年。
+   4) 学习 › 成绩：模考成绩记录、总分与分科趋势、与上次对比、最弱科提示、目标分（state.examScores / state.examTargets）。
+      大学模式可在设置中打开「考试成绩」。 */
+(() => {
+const EN = () => typeof workbenchLocale === 'object' && workbenchLocale.language === 'en';
+const L = (zh, en) => EN() ? en : zh;
+const MOBILE = () => (window.innerWidth || 1440) <= 700;
+const UNI_IDS = PRACTICE_SUBJECTS.slice();
+const UNI_DEFAULT = ['高数', '线代', '编程语言', '水课'];
+const SECOND_POOL = ['化学', '生物', '政治', '地理'];
+const POOL = ['语文', '数学', '英语', '物理', '化学', '生物', '政治', '历史', '地理', '技术'];
+const SUBJ_EN = { '外语': 'Foreign language', '思想政治': 'Politics', '生物学': 'Biology', '语文': 'Chinese', '数学': 'Math', '英语': 'English', '物理': 'Physics', '化学': 'Chemistry', '生物': 'Biology', '政治': 'Politics', '历史': 'History', '地理': 'Geography', '技术': 'Technology' };
+const sl = s => EN() ? (SUBJ_EN[s] || s) : s;
+const PRACTICE_KEY = 'wbshare-gaokao-practice-subject';
+
+const isHigh = () => state.settings?.stage === 'high';
+const gk = (src = state.settings?.gaokao) => ({ system: '312', first: '物理', second: ['化学', '生物'], third: ['物理', '化学', '生物'], track: '理', custom: ['语文', '数学', '英语'], hideUni: false, province: '', ...(src || {}) });
+const PROVINCES = ['北京', '天津', '上海', '重庆', '河北', '山西', '辽宁', '吉林', '黑龙江', '江苏', '浙江', '安徽', '福建', '江西', '山东', '河南', '湖北', '湖南', '广东', '海南', '四川', '贵州', '云南', '陕西', '甘肃', '青海', '内蒙古', '广西', '西藏', '宁夏', '新疆'];
+const P33 = ['上海', '浙江', '北京', '天津', '山东', '海南'];
+/* 新疆：新疆教育考试院 2025-03-13 公告，2024 秋季高一起改革，2027 年起 3+1+2；2026 及以前按文/理。
+   西藏：未核实，默认文/理并提示用户按公告修改。 */
+const gaokaoYearGuess = () => { const d = today(); return +d.slice(0, 4) + (d.slice(5) > '06-10' ? 1 : 0); };
+const UNVERIFIED = { '西藏': ['考试模式与日期未核实，请按本省考试院公告修改。', 'Exam system and dates not verified; please follow your provincial announcement.'], '海南': ['结束日期未核实，请按本省考试院公告修改。', 'End date not verified; please follow your provincial announcement.'] };
+const unverifiedNote = p => UNVERIFIED[p] ? L(...UNVERIFIED[p]) : '';
+const THIRD_POOL = p => ['物理', '化学', '生物', '政治', '历史', '地理', ...(p === '浙江' ? ['技术'] : [])];
+const provinceMode = (p, year = gaokaoYearGuess()) => !p ? null : P33.includes(p) ? '33' : p === '西藏' ? 'wenli' : p === '新疆' ? (year >= 2027 ? '312' : 'wenli') : '312';
+function comboSubjects(g = gk()) {
+    if (g.system === '33') return ['语文', '数学', '英语', ...(g.third || []).filter(s => THIRD_POOL(g.province).includes(s)).slice(0, 3)];
+    if (g.system === 'wenli') return ['语文', '数学', '英语', ...(g.track === '文' ? ['政治', '历史', '地理'] : ['物理', '化学', '生物'])];
+    if (g.system === 'custom') return [...new Set((g.custom || []).map(s => String(s).trim()).filter(Boolean))].slice(0, 12);
+    return ['语文', '数学', '英语', g.first === '历史' ? '历史' : '物理', ...(g.second || []).filter(s => SECOND_POOL.includes(s)).slice(0, 2)];
+}
+function comboLabel(g = gk()) {
+    if (g.system === 'wenli') return g.track === '文' ? L('文科（老高考）', 'Arts track (old Gaokao)') : L('理科（老高考）', 'Science track (old Gaokao)');
+    if (g.system === '33') return L('新高考 3+3', 'New Gaokao 3+3');
+    if (g.system === 'custom') return L('自定义', 'Custom');
+    return L('新高考 3+1+2', 'New Gaokao 3+1+2');
+}
+function defaultFull(subject, g = gk()) {
+    if (['语文', '数学', '英语'].includes(subject)) return 150;
+    if (g.system === '33') return g.province === '上海' ? 70 : 100; /* 上海等级考 70 分（等级赋分），总分 660 */
+    if (g.system === 'wenli' && g.track !== '文') return { '物理': 110, '化学': 100, '生物': 90 }[subject] || 100;
+    return 100;
+}
+
+/* ---------- 日期 ---------- */
+const ymd = s => { const [y, m, d] = String(s).split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const daysBetween = (a, b) => Math.round((ymd(b) - ymd(a)) / 86400000);
+const validDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(ymd(s));
+/* 考试模式：选科体系优先；自定义时按省份默认。 */
+const examMode = (g = gk()) => ['312', '33', 'wenli'].includes(g.system) ? g.system : (provinceMode(g.province) || '312');
+const SPAN_END = { '312': '06-09', '33': '06-10', 'wenli': '06-08' };
+/* 参考时间表：仅 3+1+2，仿 2026 广东 / 吉林公布的安排；各省以本省考试院公布为准。3+3 与老高考不预填。 */
+const TT_312 = [['06-07', '语文', '9:00', '11:30'], ['06-07', '数学', '15:00', '17:00'], ['06-08', '物理/历史', '9:00', '10:15'], ['06-08', '外语', '15:00', '17:00'],
+    ['06-09', '化学', '8:30', '9:45'], ['06-09', '地理', '11:00', '12:15'], ['06-09', '思想政治', '14:30', '15:45'], ['06-09', '生物学', '17:00', '18:15']].map(([date, subject, start, end]) => ({ date, subject, start, end }));
+/* 上海：选考为五月的等级性考试（2026：5/5、5/6，参考 · 以当年公告为准）；秋季统考 6/7–9 不预填具体时间。 */
+const TT_SH = [['05-05', '化学', '9:00', '10:00'], ['05-05', '思想政治', '13:00', '14:00'], ['05-05', '物理', '15:30', '16:30'],
+    ['05-06', '历史', '9:00', '10:00'], ['05-06', '地理', '13:00', '14:00'], ['05-06', '生物学', '15:30', '16:30']].map(([date, subject, start, end]) => ({ date, subject, start, end }));
+const isSH33 = g => g.province === '上海' && examMode(g) === '33';
+const defaultTimetable = g => isSH33(g) ? TT_SH.map(r => ({ ...r })) : examMode(g) === '312' ? TT_312.map(r => ({ ...r })) : [];
+/* 自定义时间表只对保存时的「省份 | 考试模式」生效；换省份或模式后回到参考值（原表保留，不删除）。 */
+const ttKey = g => (g.province || '') + '|' + examMode(g);
+const customTT = g => g.timetableFor === ttKey(g);
+const timetable = (g = gk()) => customTT(g) && Array.isArray(g.timetable) ? g.timetable : defaultTimetable(g);
+const spanEndOf = g => customTT(g) && /^\d{2}-\d{2}$/.test(g.spanEnd || '') ? g.spanEnd : isSH33(g) ? '06-09' : SPAN_END[examMode(g)];
+const toMin = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+const fmtTime = t => String(t || '').replace(/^0(\d:)/, '$1');
+const OFFICIAL = { '英语': ['外语'], '政治': ['思想政治'], '生物': ['生物学'] };
+function rowSubject(rowSubj, subjects) {
+    for (const part of String(rowSubj).split(/[\/／]/).map(x => x.trim()))
+        for (const s of subjects) if (part === s || (OFFICIAL[s] || []).includes(part)) return part;
+    return null;
+}
+function nowSH() { const d = new Date(Date.now() + 8 * 3600000); return { day: today(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
+function gaokaoWindow(year, g, manualFirst) {
+    const off = manualFirst ? daysBetween(year + '-06-07', manualFirst) : 0, at = mmdd => shift(year + '-' + mmdd, off);
+    const subjects = comboSubjects(g), skipEnglish = g.province === '上海' && g.springEnglish;
+    const rows = timetable(g).map(r => ({ ...r, day: at(r.date), label: rowSubject(r.subject, subjects) }))
+        .filter(r => r.label && toMin(r.start) != null && !(skipEnglish && ['外语', '英语'].includes(r.label)))
+        .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : toMin(a.start) - toMin(b.start));
+    const fin = (list, endDay) => list.length ? { day: list.at(-1).day, min: toMin(list.at(-1).end) ?? toMin(list.at(-1).start) + 60 } : { day: endDay, min: 24 * 60 };
+    const mainFirst = at('06-07'), mainEnd = at(spanEndOf(g)), mainRows = rows.filter(r => r.day >= mainFirst), early = rows.filter(r => r.day < mainFirst);
+    const windows = [];
+    if (early.length) windows.push({ kind: 'early', first: early[0].day, end: early.at(-1).day, rows: early, last: early.at(-1), finish: fin(early) });
+    windows.push({ kind: 'main', first: mainFirst, end: mainEnd, rows: mainRows, last: mainRows.at(-1) || null, finish: fin(mainRows, mainEnd) });
+    return { year, windows, main: windows.at(-1), mode: examMode(g), sh: isSH33(g) };
+}
+/* 返回学生「下一场」考试窗口（上海：等级考 → 秋季高考），字段兼容旧写法 first/end/rows/last/finish。 */
+function currentGaokao(c = { auto: true }, g = gk()) {
+    const now = nowSH(), passed = w => now.day > w.finish.day || (now.day === w.finish.day && now.min >= w.finish.min);
+    const pick = (plan, i) => ({ ...plan, ...plan.windows[i], next: plan.windows[i + 1] || null });
+    if (c && !c.auto && validDay(c.date)) { const plan = gaokaoWindow(+c.date.slice(0, 4), g, c.date); const i = plan.windows.findIndex(w => !passed(w)); return pick(plan, i < 0 ? plan.windows.length - 1 : i); }
+    let plan = gaokaoWindow(+now.day.slice(0, 4), g), i = plan.windows.findIndex(w => !passed(w));
+    if (i < 0) { plan = gaokaoWindow(plan.year + 1, g); i = 0; }
+    return pick(plan, i);
+}
+const nextGaokaoDate = () => currentGaokao().main.first;
+function mdLabel(day) { const m = +day.slice(5, 7), d = +day.slice(8); return EN() ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + d : m + '月' + d + '日'; }
+function spanLabel(a, b) {
+    if (a === b) return mdLabel(a);
+    if (a.slice(5, 7) === b.slice(5, 7)) return EN() ? mdLabel(a) + '–' + +b.slice(8) : mdLabel(a) + '–' + +b.slice(8) + '日';
+    return mdLabel(a) + '–' + mdLabel(b);
+}
+const rowText = r => sl(r.label) + ' ' + fmtTime(r.start);
+function countdowns() {
+    const list = Array.isArray(state.countdowns) ? state.countdowns : [];
+    const out = list.map(c => ({ ...c }));
+    if (!out.some(c => c.id === 'gaokao')) out.unshift({ id: 'gaokao', name: '高考', auto: true });
+    for (const c of out) if (c.id === 'gaokao') { if (c.auto || !validDay(c.date)) c.auto = true; c.window = currentGaokao(c); c.date = c.window.first; }
+    for (const c of out) if (!validDay(c.start)) c.start = (+c.date.slice(0, 4) - 1) + '-09-01';
+    return out.filter(c => validDay(c.date) && !c.hidden);
+}
+const LINES = [
+    ['今天弄懂一道题，就比昨天多一分把握。', 'One problem understood today is one more thing you can count on.'],
+    ['稳定比爆发更重要，按计划推进就好。', 'Steady beats spectacular. Just keep to the plan.'],
+    ['把错题本翻一遍，往往比再刷十道新题更值。', 'One pass through your mistake notebook often beats ten new problems.'],
+    ['睡够了再学，睡眠也是复习的一部分。', 'Sleep is part of revision too.'],
+    ['别和别人比进度，和上周的自己比。', 'Compare with last week’s you, not with others.'],
+    ['一次模考只是一次体检，不是判决。', 'A mock exam is a check-up, not a verdict.'],
+    ['先把会的题做对，分数就在那里。', 'Get the ones you know right first; the marks are there.'],
+    ['累了就停十分钟，然后回到眼前这一页。', 'Tired? Take ten minutes, then come back to this page.']
+];
+const lineOfDay = () => { const l = LINES[Math.abs(daysBetween('2026-01-01', today())) % LINES.length]; return L(l[0], l[1]); };
+
+/* ---------- 科目同步（就地更新 PRACTICE_SUBJECTS） ---------- */
+function uniHidden(id) { const name = practiceSubjectName(id); return (state.subjects || []).some(s => (s.name === id || s.name === name) && s.archived && s.gaokaoHidden); }
+function wantedPractice() {
+    if (!isHigh()) return UNI_IDS;
+    const combo = comboSubjects();
+    return [...combo, ...UNI_IDS.filter(id => !combo.includes(id) && !uniHidden(id) && (state.questions || []).some(q => canonicalSubject(q.subject) === id))];
+}
+function syncPractice() {
+    const want = wantedPractice();
+    if (want.join('|') !== PRACTICE_SUBJECTS.join('|')) PRACTICE_SUBJECTS.splice(0, PRACTICE_SUBJECTS.length, ...want);
+    if (typeof notebookFilter === 'object' && notebookFilter.subject !== '全部' && !PRACTICE_SUBJECTS.includes(notebookFilter.subject)) notebookFilter.subject = '全部';
+}
+function applyStage(stage, g) {
+    const ok = commitStudy(d => {
+        d.settings ??= {}; d.subjects ??= [];
+        d.settings.stage = stage;
+        if (g) d.settings.gaokao = g;
+        d.settings.stageChosenAt ??= today();
+        const conf = gk(d.settings.gaokao), combo = comboSubjects(conf);
+        for (const s of d.subjects) {
+            if (s.gaokao) s.archived = stage !== 'high' || !combo.includes(s.name);
+            else if (UNI_DEFAULT.includes(s.name) || s.gaokaoHidden) {
+                const hide = stage === 'high' && conf.hideUni && !combo.includes(s.name);
+                if (hide && !s.archived) { s.archived = true; s.gaokaoHidden = true; }
+                else if (!hide && s.gaokaoHidden) { s.archived = false; delete s.gaokaoHidden; }
+            }
+        }
+        if (stage === 'high') for (const name of combo) if (!d.subjects.some(s => s.name === name)) d.subjects.push({ id: uid(), name, archived: false, gaokao: true });
+    });
+    if (ok) { syncPractice(); render(); }
+    return ok;
+}
+
+/* ---------- 省份 ---------- */
+const modeName = m => ({ '312': L('新高考 3+1+2', 'New Gaokao 3+1+2'), '33': L('新高考 3+3', 'New Gaokao 3+3'), 'wenli': L('老高考（文/理）', 'Old Gaokao (arts/sciences)') })[m] || '';
+function provinceSelect(value) {
+    return `<label class="gk-province">${L('省份 / 地区', 'Province / region')}<select name="province"><option value="">${L('未选择', 'Not set')}</option>${PROVINCES.map(p => `<option value="${esc(p)}" ${p === value ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`;
+}
+
+/* ---------- 选科对话框 ---------- */
+function uniSubjectsUsed() { return UNI_DEFAULT.some(n => (state.sessions || []).some(s => s.subject === n) || (state.records || []).some(r => r.subject === n)); }
+function openComboDialog() {
+    const g = gk(), firstTime = !state.settings?.gaokao;
+    const hideDefault = firstTime ? !uniSubjectsUsed() : !!g.hideUni;
+    const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
+    const chip = (type, name, value, checked, label = value) => `<label class="gk-chip"><input type="${type}" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+    dg.innerHTML = `<form>
+      <h2>${L('高中 · 选择你的科目', 'High school · choose your subjects')}</h2>
+      ${provinceSelect(g.province)}
+      <fieldset class="gk-field"><legend>${L('考试模式', 'Exam system')} <small class="muted" data-gk-mode-note></small></legend><div class="gk-chips">
+        ${chip('radio', 'system', '312', g.system === '312', L('新高考 3+1+2', 'New Gaokao 3+1+2'))}
+        ${chip('radio', 'system', '33', g.system === '33', L('新高考 3+3', 'New Gaokao 3+3'))}
+        ${chip('radio', 'system', 'wenli', g.system === 'wenli', L('文/理（老高考）', 'Arts / Sciences (old)'))}
+        ${chip('radio', 'system', 'custom', g.system === 'custom', L('自定义', 'Custom'))}</div></fieldset>
+      <div data-gk-part="312">
+        <fieldset class="gk-field"><legend>${L('首选（二选一）', 'First choice (pick 1)')}</legend><div class="gk-chips">${['物理', '历史'].map(s => chip('radio', 'first', s, g.first === s, sl(s))).join('')}</div></fieldset>
+        <fieldset class="gk-field"><legend>${L('再选（四选二）', 'Second choice (pick 2)')}</legend><div class="gk-chips">${SECOND_POOL.map(s => chip('checkbox', 'second', s, (g.second || []).includes(s), sl(s))).join('')}</div></fieldset>
+      </div>
+      <div data-gk-part="33"><fieldset class="gk-field"><legend>${L('选考（选三门）', 'Electives (pick 3)')}</legend><div class="gk-chips">${THIRD_POOL('浙江').map(s => `<span data-gk-third-wrap="${esc(s)}">${chip('checkbox', 'third', s, (g.third || []).includes(s), sl(s))}</span>`).join('')}</div></fieldset></div>
+      <div data-gk-part="wenli"><fieldset class="gk-field"><legend>${L('文理', 'Track')}</legend><div class="gk-chips">
+        ${chip('radio', 'track', '理', g.track !== '文', L('理科（物化生）', 'Sciences (Phys/Chem/Bio)'))}${chip('radio', 'track', '文', g.track === '文', L('文科（政史地）', 'Arts (Pol/Hist/Geo)'))}</div></fieldset></div>
+      <div data-gk-part="custom"><fieldset class="gk-field"><legend>${L('选择科目', 'Subjects')}</legend><div class="gk-chips">${POOL.map(s => chip('checkbox', 'custom', s, (g.custom || []).includes(s), sl(s))).join('')}</div></fieldset>
+        <label>${L('其他科目（用逗号或空格分隔）', 'Other subjects (comma or space separated)')}<input name="extra" maxlength="80" value="${esc((g.custom || []).filter(s => !POOL.includes(s)).join('，'))}" placeholder="${L('如：信息技术、通用技术', 'e.g. IT, Design')}"></label></div>
+      <p class="gk-preview" data-gk-preview></p>
+      <label class="gk-check"><input type="checkbox" name="hideUni" ${hideDefault ? 'checked' : ''}> <span>${L('归档大学默认科目（高数、线代、编程语言、水课）。不删除记录，可随时在「科目管理」恢复。', 'Archive the university default subjects (高数, 线代, 编程语言, 水课). Nothing is deleted; restore any time in Subjects.')}</span></label>
+      <p class="gk-err" role="status"></p>
+      <div class="button-row gk-actions"><button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('使用这些科目', 'Use these subjects')}</button></div>
+    </form>`;
+    document.body.append(dg);
+    const form = dg.querySelector('form');
+    const read = () => {
+        const f = new FormData(form), system = f.get('system') || '312';
+        const extra = String(f.get('extra') || '').split(/[,，、\s]+/).map(s => s.trim()).filter(Boolean).map(s => s.slice(0, 12));
+        const province = f.get('province') || '';
+        return { ...g, province, system, first: f.get('first') || '物理', second: f.getAll('second').slice(0, 2), third: f.getAll('third').filter(x => THIRD_POOL(province).includes(x)).slice(0, 3), track: f.get('track') || '理', custom: [...f.getAll('custom'), ...extra], hideUni: f.get('hideUni') === 'on', systemOverride: !!province && system !== provinceMode(province) };
+    };
+    const update = () => {
+        const v = read();
+        for (const part of dg.querySelectorAll('[data-gk-part]')) part.hidden = part.dataset.gkPart !== v.system;
+        for (const [name, max] of [['second', 2], ['third', 3]]) {
+            const boxes = [...form.querySelectorAll(`input[name=${name}]`)], n = boxes.filter(x => x.checked).length;
+            boxes.forEach(x => { x.disabled = !x.checked && n >= max; });
+        }
+        for (const w of dg.querySelectorAll('[data-gk-third-wrap]')) { const show = THIRD_POOL(v.province).includes(w.dataset.gkThirdWrap); w.hidden = !show; if (!show) w.querySelector('input').checked = false; }
+        const pm = provinceMode(v.province), un = unverifiedNote(v.province);
+        dg.querySelector('[data-gk-mode-note]').textContent = (pm ? L('（' + v.province + '默认：' + modeName(pm) + '）', '(' + v.province + ' default: ' + modeName(pm) + ')') : '') + (un ? ' ' + un : '');
+        dg.querySelector('[data-gk-preview]').textContent = L('将使用：', 'Subjects: ') + (comboSubjects(v).map(sl).join(EN() ? ', ' : ' · ') || '—');
+    };
+    form.addEventListener('change', e => {
+        if (e.target.name === 'province') { const pm = provinceMode(e.target.value); const r = pm && form.querySelector(`input[name=system][value="${pm}"]`); if (r) r.checked = true; }
+        update();
+    });
+    form.addEventListener('input', update); update();
+    const close = () => { dg.close(); dg.remove(); };
+    dg.querySelector('[data-gk-close]').onclick = close;
+    dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
+    form.onsubmit = e => {
+        e.preventDefault();
+        const v = read(), err = dg.querySelector('.gk-err');
+        if (v.system === '33' && v.third.length !== 3) { err.textContent = L('选考科目需要选三门。', 'Pick exactly three electives.'); return; }
+        if (v.system === '312' && v.second.length !== 2) { err.textContent = L('再选科目需要选两门。', 'Pick exactly two second-choice subjects.'); return; }
+        if (!comboSubjects(v).length) { err.textContent = L('至少选择一门科目。', 'Choose at least one subject.'); return; }
+        if (applyStage('high', v)) { close(); toast(L('已切换到高中模式：', 'High-school mode: ') + comboSubjects(v).map(sl).join(EN() ? ', ' : '、')); }
+    };
+    dg.showModal();
+}
+
+/* ---------- 首页：提示卡 + 倒计时 ---------- */
+function promptCard() {
+    return `<section class="panel gk-prompt"><div><h2>${L('你现在在哪个学习阶段？', 'Which stage are you at?')}</h2>
+      <p class="muted">${L('选高中会换上高考科目、倒计时和模考成绩；之后可在「设置」里随时改。', 'High school switches to Gaokao subjects, a countdown and mock-exam scores. You can change this in Settings any time.')}</p></div>
+      <div class="button-row"><button data-gk-stage="uni">${L('大学（保持现状）', 'University (keep as is)')}</button><button class="primary" data-gk-stage="high">${L('高中 · 备战高考', 'High school · Gaokao')}</button></div></section>`;
+}
+function gaokaoCard(c, primary) {
+    const w = c.window, now = nowSH(), g = gk(), days = daysBetween(now.day, w.first);
+    const total = Math.max(1, daysBetween(c.start, w.first)), pct = Math.max(0, Math.min(100, Math.round(daysBetween(c.start, now.day) / total * 100)));
+    const early = w.kind === 'early', span = spanLabel(w.first, w.end);
+    const ref = `<span class="gk-ref" title="${L('以本省考试院公布为准', 'Check your provincial exam authority')}">${early ? L('参考 · 以当年公告为准', 'reference · check this year’s notice') : L('参考', 'reference')}</span>`;
+    const exam = early ? L('等级考', 'level exams (等级考)') : w.sh ? L('秋季高考', 'autumn Gaokao') : L('高考', 'Gaokao');
+    const note = unverifiedNote(g.province), nextLine = w.next ? `<p class="gk-cd-sub">${L('之后：', 'Then: ')}${w.sh ? L('秋季高考', 'autumn Gaokao') : L('高考', 'Gaokao')} ${spanLabel(w.next.first, w.next.end)}</p>` : '';
+    const extra = nextLine + (note ? `<p class="gk-cd-note">${esc(note)}</p>` : '');
+    const lastLine = w.last ? `<p class="gk-cd-last">${early ? L('等级考最后一科：', 'Last level exam: ') : L('你的最后一科：', 'Your last paper: ')}<b>${mdLabel(w.last.day)} ${esc(rowText(w.last))}</b> ${ref}</p>`
+        : `<p class="gk-cd-last muted">${w.sh && !early ? L('秋季高考各科具体时间请按上海市教育考试院公告，在「考试时间表」中填写。', 'Add the autumn exam times from the Shanghai exam authority notice in the exam timetable.') : w.mode === '312' ? L('选好科目后显示你的最后一科。', 'Pick your subjects to see your last paper.') : L('选考时间各省不同，可在「考试时间表」中填写本省安排。', 'Elective times vary by province; add yours in the exam timetable.')} ${ref}</p>`;
+    let body;
+    if (days > 0) {
+        body = `<div class="gk-cd-num"><strong>${days}</strong><span>${L('天', days === 1 ? 'day' : 'days')}</span></div>
+          <p class="gk-cd-sub">${L('考试 ', 'Exams ')}${span}${days > 13 ? ' · ' + L('约 ' + Math.round(days / 7) + ' 周', '≈ ' + Math.round(days / 7) + ' weeks') : ''}</p>${lastLine}${extra}
+          <div class="gk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${L('备考进度', 'Preparation progress')}"><i style="width:${pct}%"></i></div>
+          <p class="gk-cd-foot">${L('自 ' + c.start + ' 起已走过 ' + pct + '%', pct + '% of the way since ' + c.start)}</p>`;
+    } else {
+        const todays = w.rows.filter(r => r.day === now.day), left = todays.filter(r => (toMin(r.end) ?? toMin(r.start) + 60) > now.min);
+        const todayText = !todays.length ? L('今天没有你的科目', 'none of your papers today') : !left.length ? L('今天的科目已考完', 'today’s papers are done') : left.map(rowText).join(EN() ? ', ' : ' · ');
+        body = `<div class="gk-cd-num"><strong class="gk-live">${L('考试进行中', 'Exams underway')}</strong></div>
+          <p class="gk-cd-today"><b>${L('今天：', 'Today: ')}</b>${esc(todayText)}</p>
+          <p class="gk-cd-sub">${L('考试 ', 'Exams ')}${span} · ${L('一科一科来，考完的就放下。', 'One paper at a time; let finished ones go.')}</p>${lastLine}${extra}`;
+    }
+    const name = EN() ? (days > 0 ? 'Until ' : '') + exam.replace(/^./, ch => ch.toUpperCase()) + ' ' + w.year : (days > 0 ? '距离 ' : '') + w.year + ' ' + exam;
+    return `<article class="gk-cd gk-cd-gaokao${primary ? ' primary' : ''}" data-gk-cd="gaokao">
+      <div class="gk-cd-top"><span class="gk-cd-name">${name}${g.province ? ` <small>· ${esc(g.province)}</small>` : ''}</span><button class="gk-icon" data-gk-edit-cd="gaokao" aria-label="${L('高考设置', 'Gaokao settings')}" title="${L('编辑', 'Edit')}">✎</button></div>${body}</article>`;
+}
+function countdownCard(c, primary) {
+    if (c.id === 'gaokao' && c.window) return gaokaoCard(c, primary);
+    const now = today(), days = daysBetween(now, c.date), total = Math.max(1, daysBetween(c.start, c.date));
+    const pct = Math.max(0, Math.min(100, Math.round(daysBetween(c.start, now) / total * 100)));
+    const name = c.id === 'gaokao' ? L(c.date.slice(0, 4) + ' 高考', 'Gaokao ' + c.date.slice(0, 4)) : esc(c.name);
+    let big, unit, sub;
+    if (days > 0) { big = days; unit = L('天', days === 1 ? 'day' : 'days'); sub = days > 13 ? L('约 ' + Math.round(days / 7) + ' 周', '≈ ' + Math.round(days / 7) + ' weeks') : ''; }
+    else if (days === 0) { big = L('今天', 'Today'); unit = ''; sub = L('沉住气，正常发挥。', 'Stay calm. Do what you practised.'); }
+    else if (c.id === 'gaokao' && days >= -3) { big = L('进行中', 'Underway'); unit = ''; sub = L('一科一科来。', 'One paper at a time.'); }
+    else { big = -days; unit = L('天前', -days === 1 ? 'day ago' : 'days ago'); sub = L('已结束', 'Finished'); }
+    return `<article class="gk-cd${primary ? ' primary' : ''}" data-gk-cd="${esc(c.id)}">
+      <div class="gk-cd-top"><span class="gk-cd-name" ${c.id === 'gaokao' ? '' : 'data-user-text'}>${days > 0 ? L('距离 ', 'Until ') : ''}${name}</span><button class="gk-icon" data-gk-edit-cd="${esc(c.id)}" aria-label="${L('编辑倒计时', 'Edit countdown')}" title="${L('编辑', 'Edit')}">✎</button></div>
+      <div class="gk-cd-num"><strong>${big}</strong><span>${unit}</span></div>
+      <p class="gk-cd-sub">${c.date}${sub ? ' · ' + sub : ''}</p>
+      <div class="gk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${L('备考进度', 'Preparation progress')}"><i style="width:${pct}%"></i></div>
+      <p class="gk-cd-foot">${L('自 ' + c.start + ' 起已走过 ' + pct + '%', pct + '% of the way since ' + c.start)}</p>
+    </article>`;
+}
+function countdownPanel() {
+    const list = countdowns();
+    return `<section class="panel gk-countdowns"><div class="panelhead"><h2>${L('倒计时', 'Countdown')}</h2><button data-gk-add-cd>${L('＋ 添加考试', '+ Add exam')}</button></div>
+      <div class="gk-cd-grid">${list.map((c, i) => countdownCard(c, i === 0)).join('')}</div>
+      <p class="gk-line">${lineOfDay()}</p></section>`;
+}
+function openGaokaoDialog() {
+    const g = gk(), raw = (state.countdowns || []).find(x => x.id === 'gaokao'), c = { auto: true, ...(raw || {}) };
+    if (!c.start) c.start = countdowns().find(x => x.id === 'gaokao')?.start;
+    const w = currentGaokao(c, g);
+    const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
+    dg.innerHTML = `<form><h2>${L('高考设置', 'Gaokao settings')}</h2>
+      ${provinceSelect(g.province)}
+      <p class="muted" data-gk-mode-line></p>
+      <div class="formgrid"><label>${L('首场考试日期', 'First exam day')}<input type="date" name="date" required value="${esc(w.main.first)}"></label>
+      <label>${L('开始备考日期', 'Started preparing')}<input type="date" name="start" required value="${esc(c.start || today())}"></label></div>
+      <label class="gk-check" data-gk-spring ${g.province === '上海' ? '' : 'hidden'}><input type="checkbox" name="springEnglish" ${g.springEnglish ? 'checked' : ''}> <span>${L('外语已用春考成绩（秋季高考不考外语）', 'English: keeping my January spring-exam score (skip it in June)')}</span></label>
+      <p class="muted">${L('日期、跨度和时间表都是参考（按 2026 年各地公布的安排推算），以本省考试院公布为准，可随时修改。', 'Dates, span and timetable are references (based on 2026 announcements); always check your provincial exam authority. Everything is editable.')}</p>
+      <div class="button-row"><button type="button" data-gk-open-tt>${L('考试时间表', 'Exam timetable')}</button><button type="button" data-gk-open-combo>${L('更改选科', 'Change subjects')}</button></div>
+      <p class="gk-err" role="status"></p>
+      <div class="button-row gk-actions">${!c.auto ? `<button type="button" data-gk-reset-cd>${L('恢复默认日期', 'Reset date')}</button>` : ''}<button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('保存', 'Save')}</button></div></form>`;
+    document.body.append(dg);
+    const form = dg.querySelector('form'), close = () => { dg.close(); dg.remove(); };
+    const nextConf = () => {
+        const province = form.province.value, pm = provinceMode(province, w.year), next = { ...g, province, springEnglish: province === '上海' && form.springEnglish.checked };
+        if (pm && !g.systemOverride && next.system !== 'custom' && next.system !== pm) next.system = pm;
+        return next;
+    };
+    const update = () => {
+        const n = nextConf(), plan = gaokaoWindow(w.year, n);
+        dg.querySelector('[data-gk-spring]').hidden = n.province !== '上海';
+        dg.querySelector('[data-gk-mode-line]').textContent = L('考试模式：', 'Exam system: ') + modeName(examMode(n)) + ' · ' + plan.windows.map(x => (x.kind === 'early' ? L('等级考 ', 'level exams ') : plan.sh ? L('秋季高考 ', 'autumn Gaokao ') : L('考试 ', 'exams ')) + spanLabel(x.first, x.end)).join(' · ') + (n.system !== g.system ? L('（将按省份切换选科）', ' (subjects will follow the province)') : '') + (unverifiedNote(n.province) ? ' · ' + unverifiedNote(n.province) : '');
+    };
+    form.province.addEventListener('change', update); update();
+    dg.querySelector('[data-gk-close]').onclick = close;
+    dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
+    const saveCd = mut => commitStudy(d => { d.countdowns = Array.isArray(d.countdowns) ? d.countdowns : []; let x = d.countdowns.find(z => z.id === 'gaokao'); if (!x) { x = { id: 'gaokao', name: '高考', auto: true, createdAt: Date.now() }; d.countdowns.push(x); } mut(x); x.updatedAt = Date.now(); });
+    dg.querySelector('[data-gk-reset-cd]')?.addEventListener('click', () => { if (saveCd(x => { x.auto = true; delete x.date; })) { close(); render(); } });
+    dg.querySelector('[data-gk-open-tt]').onclick = () => { close(); openTimetableDialog(); };
+    dg.querySelector('[data-gk-open-combo]').onclick = () => { close(); openComboDialog(); };
+    form.onsubmit = e => {
+        e.preventDefault();
+        const date = form.date.value, start = form.start.value, err = dg.querySelector('.gk-err');
+        if (!validDay(date) || !validDay(start)) { err.textContent = L('请填写日期。', 'Please fill in the dates.'); return; }
+        if (start >= date) { err.textContent = L('开始日期需要早于考试日期。', 'Start date must be before the exam date.'); return; }
+        const n = nextConf(), auto = date === gaokaoWindow(+date.slice(0, 4), n).main.first;
+        if (!saveCd(x => { x.start = start; x.auto = auto; if (auto) delete x.date; else x.date = date; })) return;
+        if (n.province !== g.province || n.system !== g.system) applyStage('high', n);
+        else { if (!!n.springEnglish !== !!g.springEnglish) commitStudy(d => { d.settings.gaokao = { ...gk(d.settings.gaokao), springEnglish: n.springEnglish }; }); render(); }
+        close();
+    };
+    dg.showModal();
+}
+function openTimetableDialog() {
+    const g = gk(), mode = examMode(g), rows = timetable(g), spanEnd = spanEndOf(g);
+    const yr = currentGaokao().year;
+    const row = (r = { date: '06-09', subject: '', start: '', end: '' }) => `<div class="gk-tt-row"><input class="gk-tt-day" type="date" value="${yr}-${esc(r.date)}" aria-label="${L('日期', 'Day')}"><input class="gk-tt-sub" maxlength="16" value="${esc(r.subject)}" placeholder="${L('科目', 'Subject')}" aria-label="${L('科目', 'Subject')}"><input class="gk-tt-start" type="time" value="${esc(String(r.start).padStart(5, '0'))}" aria-label="${L('开始', 'Start')}"><input class="gk-tt-end" type="time" value="${esc(r.end ? String(r.end).padStart(5, '0') : '')}" aria-label="${L('结束', 'End')}"><button type="button" class="gk-icon" data-gk-row-del aria-label="${L('移除', 'Remove')}">×</button></div>`;
+    const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
+    dg.innerHTML = `<form><h2>${L('考试时间表', 'Exam timetable')} <span class="gk-ref">${L('参考', 'reference')}</span></h2>
+      <p class="muted">${isSH33(g) ? L('上海：默认预填 2026 年五月等级性考试安排（参考 · 以当年公告为准）；秋季高考 6月7日–9日的具体时间请按公告填写。', 'Shanghai: prefilled with the 2026 May level-exam schedule (reference; check this year’s notice). Add the June 7–9 autumn exam times from the notice.') : mode === '312' ? L('默认按 2026 年广东、吉林公布的 3+1+2 安排预填，各省可能不同，以本省考试院公布为准。', 'Prefilled from the 2026 Guangdong / Jilin 3+1+2 schedule. Provinces can differ; check your provincial exam authority.') : L('3+3 与老高考各省安排不同，这里不预填，请按本省考试院公布的时间填写。', '3+3 and old-Gaokao schedules vary by province, so nothing is prefilled. Enter your province’s published times.')}</p>
+      <label>${L('最后一天', 'Last exam day')}<select name="spanEnd">${['06-08', '06-09', '06-10'].map(d => `<option value="${d}" ${d === spanEnd ? 'selected' : ''}>${mdLabel('2000-' + d)}</option>`).join('')}</select></label>
+      <div class="gk-tt-head"><span>${L('日期', 'Day')}</span><span>${L('科目', 'Subject')}</span><span>${L('开始', 'Start')}</span><span>${L('结束', 'End')}</span><span></span></div>
+      <div class="gk-tt-rows">${rows.map(row).join('')}</div>
+      <button type="button" data-gk-row-add>${L('＋ 添加一场', '+ Add paper')}</button>
+      <p class="gk-err" role="status"></p>
+      <div class="button-row gk-actions"><button type="button" data-gk-tt-reset>${L('恢复参考', 'Reset to reference')}</button><button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('保存', 'Save')}</button></div></form>`;
+    document.body.append(dg);
+    const form = dg.querySelector('form'), close = () => { dg.close(); dg.remove(); };
+    dg.querySelector('[data-gk-close]').onclick = close;
+    dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
+    dg.addEventListener('click', ev => {
+        const del = ev.target.closest('[data-gk-row-del]'); if (del) { del.closest('.gk-tt-row').remove(); return; }
+        if (ev.target.closest('[data-gk-row-add]')) dg.querySelector('.gk-tt-rows').insertAdjacentHTML('beforeend', row());
+        if (ev.target.closest('[data-gk-tt-reset]') && commitStudy(d => { d.settings.gaokao = { ...gk(d.settings.gaokao) }; delete d.settings.gaokao.timetable; delete d.settings.gaokao.spanEnd; delete d.settings.gaokao.timetableFor; })) { close(); render(); }
+    });
+    form.onsubmit = ev => {
+        ev.preventDefault();
+        const list = [], err = dg.querySelector('.gk-err');
+        for (const r of dg.querySelectorAll('.gk-tt-row')) {
+            const subject = r.querySelector('.gk-tt-sub').value.trim(), start = r.querySelector('.gk-tt-start').value, end = r.querySelector('.gk-tt-end').value;
+            if (!subject && !start) continue;
+            if (!subject || toMin(start) == null) { err.textContent = L('每一场需要科目和开始时间。', 'Each paper needs a subject and start time.'); return; }
+            if (end && toMin(end) <= toMin(start)) { err.textContent = subject + L('：结束时间要晚于开始时间。', ': end must be after start.'); return; }
+            const dv = r.querySelector('.gk-tt-day').value;
+            if (!validDay(dv)) { err.textContent = subject + L('：请填写日期。', ': please set a date.'); return; }
+            list.push({ date: dv.slice(5), subject, start: fmtTime(start), end: end ? fmtTime(end) : '' });
+        }
+        const se = form.spanEnd.value;
+        if (list.some(r => r.date > se)) { err.textContent = L('有考试排在最后一天之后。', 'A paper is after the last exam day.'); return; }
+        if (commitStudy(d => { d.settings.gaokao = { ...gk(d.settings.gaokao), timetable: list, spanEnd: se, timetableFor: ttKey(gk(d.settings.gaokao)) }; })) { close(); render(); toast(L('时间表已保存。', 'Timetable saved.')); }
+    };
+    dg.showModal();
+}
+function openCountdownDialog(id) {
+    if (id === 'gaokao') return openGaokaoDialog();
+    const all = countdowns(), c = id ? (all.find(x => x.id === id) || (state.countdowns || []).find(x => x.id === id)) : null;
+    const isG = c?.id === 'gaokao';
+    const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
+    dg.innerHTML = `<form><h2>${c ? L('编辑倒计时', 'Edit countdown') : L('添加考试倒计时', 'Add exam countdown')}</h2>
+      <label>${L('名称', 'Name')}<input name="name" required maxlength="24" value="${esc(c ? (isG ? '高考' : c.name) : '')}" ${isG ? 'readonly' : ''} placeholder="${L('如：学考、期末考试、中考', 'e.g. 学考, final exam')}"></label>
+      <div class="formgrid"><label>${L('考试日期', 'Exam date')}<input type="date" name="date" required value="${esc(c?.date || '')}"></label>
+      <label>${L('开始备考日期', 'Started preparing')}<input type="date" name="start" required value="${esc(c?.start || today())}"></label></div>
+      ${isG ? `<p class="muted">${L('默认 6 月 7 日；部分省份或地区的考试日期不同，可自行修改。', 'Defaults to 7 June; some provinces differ, so edit if needed.')}</p>` : ''}
+      <p class="gk-err" role="status"></p>
+      <div class="button-row gk-actions">${isG && !c.auto ? `<button type="button" data-gk-reset-cd>${L('恢复 6 月 7 日', 'Reset to 7 June')}</button>` : ''}${c && !isG ? `<button type="button" class="danger" data-gk-del-cd>${L('删除', 'Delete')}</button>` : ''}<button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('保存', 'Save')}</button></div></form>`;
+    document.body.append(dg);
+    const form = dg.querySelector('form'), close = () => { dg.close(); dg.remove(); };
+    const save = mut => { if (commitStudy(d => { d.countdowns = Array.isArray(d.countdowns) ? d.countdowns : []; mut(d.countdowns); })) { close(); render(); } };
+    dg.querySelector('[data-gk-close]').onclick = close;
+    dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
+    dg.querySelector('[data-gk-del-cd]')?.addEventListener('click', () => { if (confirm(L('删除这个倒计时？', 'Delete this countdown?'))) save(list => { const i = list.findIndex(x => x.id === id); if (i >= 0) list.splice(i, 1); }); });
+    dg.querySelector('[data-gk-reset-cd]')?.addEventListener('click', () => save(list => { const x = list.find(x => x.id === 'gaokao'); if (x) { x.auto = true; delete x.date; x.updatedAt = Date.now(); } }));
+    form.onsubmit = e => {
+        e.preventDefault();
+        const f = new FormData(form), name = String(f.get('name') || '').trim(), date = f.get('date'), start = f.get('start'), err = dg.querySelector('.gk-err');
+        if (!name || !validDay(date) || !validDay(start)) { err.textContent = L('请填写名称和日期。', 'Please fill in the name and dates.'); return; }
+        if (start >= date) { err.textContent = L('开始日期需要早于考试日期。', 'Start date must be before the exam date.'); return; }
+        save(list => {
+            let x = list.find(x => x.id === (c?.id || ''));
+            if (!x) { x = { id: c?.id || uid(), createdAt: Date.now() }; list.push(x); }
+            Object.assign(x, { name: isG ? '高考' : name, date, start, updatedAt: Date.now() });
+            if (isG) x.auto = date === nextGaokaoDate();
+        });
+    };
+    dg.showModal();
+}
+
+/* ---------- 成绩 ---------- */
+const exams = () => (Array.isArray(state.examScores) ? state.examScores : []).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0));
+const scoreOf = (exam, subject) => (exam.scores || []).find(s => s.subject === subject);
+const totalOf = exam => (exam.scores || []).reduce((n, s) => n + (+s.score || 0), 0);
+const fullOf = exam => (exam.scores || []).reduce((n, s) => n + (+s.full || 0), 0);
+const fmt = n => Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toFixed(1);
+const examSubjects = list => {
+    const order = isHigh() ? comboSubjects() : (typeof activeSubjects === 'function' ? activeSubjects() : []);
+    const set = new Set(); for (const e of list) for (const s of e.scores || []) set.add(s.subject);
+    return [...set].sort((a, b) => { const ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+};
+const targets = () => state.examTargets && typeof state.examTargets === 'object' ? state.examTargets : {};
+function delta(v, { invert = false, unit = '', digits } = {}) {
+    if (v === null || v === undefined || !isFinite(v)) return '';
+    if (Math.abs(v) < 1e-9) return `<span class="gk-delta same">±0${unit}</span>`;
+    const good = invert ? v < 0 : v > 0;
+    return `<span class="gk-delta ${good ? 'up' : 'down'}">${v > 0 ? '↑' : '↓'} ${digits != null ? Math.abs(v).toFixed(digits) : fmt(Math.abs(v))}${unit}</span>`;
+}
+function lineChart(points, { target = null, height = 230, label = '' } = {}) {
+    const W = 640, H = height, left = 46, right = W - 18, top = 22, bottom = H - 42, x0 = left + 34, x1 = right - 34;
+    const vals = points.map(p => p.v).concat(target != null ? [target] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const span = Math.max(hi - lo, Math.max(10, hi * 0.04));
+    const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => span / s <= 5) || 100;
+    lo = Math.max(0, Math.floor((lo - span * 0.15) / step) * step); hi = Math.ceil((hi + span * 0.15) / step) * step;
+    const y = v => bottom - (v - lo) / (hi - lo || 1) * (bottom - top);
+    const x = i => points.length === 1 ? (left + right) / 2 : x0 + i * (x1 - x0) / (points.length - 1);
+    let grid = '';
+    for (let v = lo; v <= hi + 1e-9; v += step) grid += `<line class="gk-grid" x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+    const path = points.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1)).join(' ');
+    const area = points.length > 1 ? `<path class="gk-area" d="${path} L ${x(points.length - 1).toFixed(1)} ${bottom} L ${x(0).toFixed(1)} ${bottom} Z"/>` : '';
+    const every = Math.ceil(points.length / (MOBILE() ? 4 : 8));
+    const dots = points.map((p, i) => `<g><title>${esc(p.label)} · ${fmt(p.v)}</title><circle cx="${x(i)}" cy="${y(p.v)}" r="5"/><text class="gk-val" x="${x(i)}" y="${y(p.v) - 11}" text-anchor="middle">${fmt(p.v)}</text>${(i % every === 0 || i === points.length - 1) ? `<text class="gk-x" x="${x(i)}" y="${bottom + 20}" text-anchor="middle">${esc(p.short)}</text>` : ''}</g>`).join('');
+    const tl = target != null ? `<line class="gk-target" x1="${left}" x2="${right}" y1="${y(target)}" y2="${y(target)}"/><text class="gk-target-t" x="${right}" y="${y(target) - 5}" text-anchor="end">${L('目标', 'target')} ${fmt(target)}</text>` : '';
+    return `<svg class="gk-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}${area}${tl}<path class="gk-line" d="${path}"/>${dots}</svg>`;
+}
+function spark(values, full, target) {
+    const all = values.concat(target != null ? [target] : []), span = Math.max(Math.max(...all) - Math.min(...all), full * 0.08 || 1);
+    const lo = Math.min(...all) - span * 0.15, hi = Math.max(...all) + span * 0.15;
+    const W = 160, H = 44, pad = 5, yv = v => H - pad - (v - lo) / (hi - lo) * (H - pad * 2), pts = values.map((v, i) => [values.length === 1 ? W / 2 : pad + i * (W - pad * 2) / (values.length - 1), yv(v)]);
+    const t = target != null ? `<line class="gk-target" x1="0" x2="${W}" y1="${yv(target)}" y2="${yv(target)}"/>` : '';
+    return `<svg class="gk-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true" preserveAspectRatio="none">${t}<polyline points="${pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}"/>${pts.length ? `<circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3.5"/>` : ''}</svg>`;
+}
+function scoresPanel() {
+    const list = exams(), title = isHigh() ? L('模考成绩', 'Mock exam scores') : L('考试成绩', 'Exam scores');
+    const head = `<div class="panelhead"><h2>${title}</h2><div class="button-row"><button data-gk-targets>${L('目标分', 'Targets')}</button><button class="primary" data-gk-add-exam>${L('＋ 添加考试', '+ Add exam')}</button></div></div>`;
+    if (!list.length) return `<section class="panel gk-scores">${head}<div class="empty">${L('还没有考试记录。每次月考、模考后花一分钟记下各科分数，这里会画出趋势、对比上次，并找出最需要补的一科。', 'No exams yet. After each monthly or mock exam, spend a minute entering your scores; you will see trends, changes since last time and your weakest subject.')}</div></section>`;
+    const latest = list.at(-1), prev = list.length > 1 ? list.at(-2) : null, tg = targets();
+    const lt = totalOf(latest), lf = fullOf(latest);
+    let totalDelta = '';
+    if (prev) totalDelta = fullOf(prev) === lf ? delta(lt - totalOf(prev), { unit: L(' 分', '') }) : delta((lt / lf - totalOf(prev) / fullOf(prev)) * 100, { unit: L(' 个百分点', ' pts'), digits: 1 });
+    const rankBit = (key, name) => latest[key] ? `<p><b>${name}</b>${latest[key]}${prev?.[key] ? ' ' + delta(prev[key] - latest[key], { unit: L(' 名', '') }) : ''}</p>` : '';
+    const subjects = examSubjects(list);
+    const rows = subjects.map(s => {
+        const hist = list.filter(e => scoreOf(e, s)), last = scoreOf(latest, s);
+        const before = hist.filter(e => e !== latest).at(-1), b = before && scoreOf(before, s);
+        return { s, hist, last, b, target: +tg[s] || null };
+    });
+    const present = rows.filter(r => r.last);
+    let weak = null;
+    const withGap = present.filter(r => r.target && r.target > +r.last.score);
+    if (withGap.length) weak = withGap.sort((a, b) => (b.target - b.last.score) / b.last.full - (a.target - a.last.score) / a.last.full)[0];
+    else if (present.length > 1) weak = present.slice().sort((a, b) => a.last.score / a.last.full - b.last.score / b.last.full)[0];
+    const weakHTML = weak ? `<div class="gk-weak"><div><b>${L('最需要补的一科：', 'Weakest subject: ')}${esc(sl(weak.s))}</b><p>${L('得分率 ', 'Score rate ')}${Math.round(weak.last.score / weak.last.full * 100)}%${weak.target && weak.target > weak.last.score ? L(' · 距目标还差 ' + fmt(weak.target - weak.last.score) + ' 分', ' · ' + fmt(weak.target - weak.last.score) + ' below target') : ''}${weak.b ? ' · ' + L('比上次 ', 'vs last ') + delta(weak.last.score - weak.b.score) : ''}</p></div>${PRACTICE_SUBJECTS.includes(weak.s) ? `<button data-gk-notebook="${esc(weak.s)}">${L('看这科错题', 'Review its mistakes')}</button>` : ''}</div>` : '';
+    const tTotal = present.length && present.every(r => r.target) ? present.reduce((n, r) => n + r.target, 0) : null;
+    const short = e => e.name.length > 6 ? e.name.slice(0, 6) + '…' : e.name;
+    const chart = list.length > 1 ? lineChart(list.map(e => ({ v: totalOf(e), label: e.name + ' ' + e.date, short: short(e) })), { target: tTotal && list.every(e => fullOf(e) === lf) ? tTotal : null, label: L('总分趋势', 'Total score trend') })
+        : `<p class="muted">${L('再记一次考试，就能看到趋势线。', 'Add one more exam to see the trend.')}</p>`;
+    const cards = rows.map(r => {
+        const vals = r.hist.map(e => +scoreOf(e, r.s).score), full = Math.max(...r.hist.map(e => +scoreOf(e, r.s).full));
+        return `<article class="gk-sub-card${weak && weak.s === r.s ? ' weak' : ''}"><div class="gk-sub-top"><b>${esc(sl(r.s))}</b>${r.last && r.b ? delta(r.last.score - r.b.score) : ''}</div>
+          <div class="gk-sub-score">${r.last ? `<strong>${fmt(+r.last.score)}</strong><span>/ ${fmt(+r.last.full)}</span>` : `<span class="muted">${L('本次未考', 'Not in latest')}</span>`}</div>
+          ${vals.length > 1 ? spark(vals, full, r.target) : ''}
+          <p class="gk-gap">${r.target ? (r.last ? (r.target > r.last.score ? L('距目标 ' + fmt(r.target) + ' 还差 ' + fmt(r.target - r.last.score), fmt(r.target - r.last.score) + ' to target ' + fmt(r.target)) : L('已达目标 ' + fmt(r.target), 'Target ' + fmt(r.target) + ' reached')) : L('目标 ' + fmt(r.target), 'Target ' + fmt(r.target))) : `<span class="muted">${L('未设目标', 'No target')}</span>`}</p></article>`;
+    }).join('');
+    const listHTML = list.slice().reverse().map((e, i, arr) => {
+        const p = arr[i + 1], t = totalOf(e), f = fullOf(e);
+        const d = p ? (fullOf(p) === f ? delta(t - totalOf(p)) : delta((t / f - totalOf(p) / fullOf(p)) * 100, { unit: L(' 个百分点', ' pts'), digits: 1 })) : '';
+        return `<article class="gk-exam"><div class="gk-exam-main"><div><h3 data-user-text>${esc(e.name)}</h3><p class="muted">${e.date}${e.classRank ? ' · ' + L('班排 ', 'Class #') + e.classRank : ''}${e.gradeRank ? ' · ' + L('年排 ', 'Grade #') + e.gradeRank : ''}</p></div>
+          <div class="gk-exam-total"><strong>${fmt(t)}</strong><span>/ ${fmt(f)}</span>${d}</div></div>
+          <details><summary>${L('各科与操作', 'Subjects & actions')}</summary><div class="gk-exam-scores">${(e.scores || []).map(s => `<span><b>${esc(sl(s.subject))}</b> ${fmt(+s.score)}/${fmt(+s.full)}</span>`).join('')}</div>
+          <div class="button-row"><button data-gk-edit-exam="${esc(e.id)}">${L('编辑', 'Edit')}</button><button class="danger" data-gk-del-exam="${esc(e.id)}">${L('删除', 'Delete')}</button></div></details></article>`;
+    }).join('');
+    return `<section class="panel gk-scores">${head}
+      <div class="gk-summary"><div class="gk-latest"><span class="muted" data-user-text>${esc(latest.name)} · ${latest.date}</span><div class="gk-total"><strong>${fmt(lt)}</strong><span>/ ${fmt(lf)}</span></div>
+        <p>${prev ? totalDelta + ' ' + L('比上次（' + esc(prev.name) + '）', 'vs last (' + esc(prev.name) + ')') : L('第一次记录', 'First record')}</p></div>
+        <div class="gk-ranks">${rankBit('classRank', L('班级排名', 'Class rank'))}${rankBit('gradeRank', L('年级排名', 'Grade rank'))}<p><b>${L('得分率', 'Score rate')}</b>${Math.round(lt / lf * 100)}%</p></div></div>
+      ${weakHTML}
+      <h3>${L('总分趋势', 'Total score trend')}</h3>${chart}
+      <h3>${L('分科', 'By subject')}</h3><div class="gk-sub-grid">${cards}</div>
+      <h3>${L('全部考试', 'All exams')} <span class="muted">${list.length}</span></h3><div class="gk-exam-list">${listHTML}</div>
+    </section>`;
+}
+function openExamDialog(id) {
+    const e = id ? (state.examScores || []).find(x => x.id === id) : null;
+    const base = isHigh() ? comboSubjects() : (typeof activeSubjects === 'function' ? activeSubjects() : []);
+    const prev = exams().at(-1);
+    const rowsData = e ? e.scores : (base.length ? base : examSubjects(exams())).map(s => ({ subject: s, score: '', full: scoreOf(prev || {}, s)?.full || (isHigh() ? defaultFull(s) : 100) }));
+    const row = (r = { subject: '', score: '', full: 100 }) => `<div class="gk-row"><input class="gk-sub" maxlength="12" value="${esc(r.subject)}" aria-label="${L('科目', 'Subject')}" placeholder="${L('科目', 'Subject')}"><input class="gk-score" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(r.score)}" aria-label="${L('得分', 'Score')}" placeholder="${L('得分', 'Score')}"><span>/</span><input class="gk-full" type="number" inputmode="decimal" min="1" step="1" value="${esc(r.full)}" aria-label="${L('满分', 'Full marks')}"><button type="button" class="gk-icon" data-gk-row-del aria-label="${L('移除这一科', 'Remove subject')}">×</button></div>`;
+    const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
+    dg.innerHTML = `<form><h2>${e ? L('编辑考试', 'Edit exam') : L('添加考试', 'Add exam')}</h2>
+      <div class="formgrid"><label>${L('考试名称', 'Exam name')}<input name="name" required maxlength="40" value="${esc(e?.name || '')}" placeholder="${L('如：11月月考、一模', 'e.g. November monthly, Mock 1')}"></label>
+      <label>${L('日期', 'Date')}<input type="date" name="date" required value="${esc(e?.date || today())}"></label></div>
+      <p class="muted gk-hint">${L('没考的科目留空即可；满分可改。', 'Leave a subject blank if you did not take it; full marks are editable.')}</p>
+      <div class="gk-rows-head"><span>${L('科目', 'Subject')}</span><span>${L('得分', 'Score')}</span><span></span><span>${L('满分', 'Full')}</span><span></span></div>
+      <div class="gk-rows">${rowsData.map(row).join('')}</div>
+      <button type="button" data-gk-row-add>${L('＋ 添加科目', '+ Add subject')}</button>
+      <div class="formgrid"><label>${L('班级排名（可选）', 'Class rank (optional)')}<input type="number" min="1" step="1" name="classRank" value="${esc(e?.classRank || '')}"></label>
+      <label>${L('年级排名（可选）', 'Grade rank (optional)')}<input type="number" min="1" step="1" name="gradeRank" value="${esc(e?.gradeRank || '')}"></label></div>
+      <p class="gk-err" role="status"></p>
+      <div class="button-row gk-actions"><button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('保存', 'Save')}</button></div></form>`;
+    document.body.append(dg);
+    const form = dg.querySelector('form'), close = () => { dg.close(); dg.remove(); };
+    dg.querySelector('[data-gk-close]').onclick = close;
+    dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
+    dg.addEventListener('click', ev => {
+        const del = ev.target.closest('[data-gk-row-del]'); if (del) { del.closest('.gk-row').remove(); return; }
+        if (ev.target.closest('[data-gk-row-add]')) { dg.querySelector('.gk-rows').insertAdjacentHTML('beforeend', row()); dg.querySelector('.gk-rows .gk-row:last-child .gk-sub').focus(); }
+    });
+    form.onsubmit = ev => {
+        ev.preventDefault();
+        const f = new FormData(form), err = dg.querySelector('.gk-err'), name = String(f.get('name') || '').trim(), date = f.get('date');
+        if (!name || !validDay(date)) { err.textContent = L('请填写考试名称和日期。', 'Please enter the exam name and date.'); return; }
+        const scores = [], seen = new Set();
+        for (const r of dg.querySelectorAll('.gk-row')) {
+            const subject = r.querySelector('.gk-sub').value.trim(), sv = r.querySelector('.gk-score').value.trim(), fv = r.querySelector('.gk-full').value.trim();
+            if (!sv) continue;
+            const score = +sv, full = +fv;
+            if (!subject) { err.textContent = L('有分数的行需要填写科目。', 'Each row with a score needs a subject.'); return; }
+            if (seen.has(subject)) { err.textContent = L('科目重复：', 'Duplicate subject: ') + subject; return; }
+            if (!isFinite(score) || score < 0 || !isFinite(full) || full <= 0) { err.textContent = L('分数需要是非负数字，满分大于 0。', 'Scores must be non-negative numbers and full marks above 0.'); return; }
+            if (score > full) { err.textContent = subject + L(' 的得分超过满分。', ': score is above full marks.'); return; }
+            seen.add(subject); scores.push({ subject, score, full });
+        }
+        if (!scores.length) { err.textContent = L('至少填写一科分数。', 'Enter at least one score.'); return; }
+        const rank = k => { const v = Math.round(+f.get(k)); return v > 0 ? v : null; };
+        const ok = commitStudy(d => {
+            d.examScores = Array.isArray(d.examScores) ? d.examScores : [];
+            let x = e && d.examScores.find(z => z.id === e.id);
+            if (!x) { x = { id: uid(), createdAt: Date.now() }; d.examScores.push(x); }
+            Object.assign(x, { name, date, scores, classRank: rank('classRank'), gradeRank: rank('gradeRank'), stage: isHigh() ? 'high' : 'uni', updatedAt: Date.now() });
+        });
+        if (ok) { close(); render(); toast(L('考试成绩已保存。', 'Exam saved.')); }
+    };
+    dg.showModal();
+}
+function openTargetsDialog() {
+    const tg = targets(), list = exams();
+    const subs = [...new Set([...(isHigh() ? comboSubjects() : []), ...examSubjects(list)])];
+    const full = s => { const sc = list.map(e => scoreOf(e, s)).filter(Boolean).at(-1); return sc ? +sc.full : (isHigh() ? defaultFull(s) : 100); };
+    const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
+    dg.innerHTML = `<form><h2>${L('每科目标分', 'Target score per subject')}</h2><p class="muted">${L('留空表示不设目标。', 'Leave blank for no target.')}</p>
+      <div class="gk-target-grid">${subs.map(s => `<label><span>${esc(sl(s))} <small class="muted">/ ${fmt(full(s))}</small></span><input type="number" min="0" max="${full(s)}" step="0.5" data-gk-t="${esc(s)}" value="${esc(tg[s] ?? '')}"></label>`).join('') || `<p>${L('先添加一次考试。', 'Add an exam first.')}</p>`}</div>
+      <p class="gk-err" role="status"></p>
+      <div class="button-row gk-actions"><button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('保存', 'Save')}</button></div></form>`;
+    document.body.append(dg);
+    const form = dg.querySelector('form'), close = () => { dg.close(); dg.remove(); };
+    dg.querySelector('[data-gk-close]').onclick = close;
+    dg.addEventListener('cancel', () => setTimeout(() => dg.remove()));
+    form.onsubmit = ev => {
+        ev.preventDefault();
+        const next = {};
+        for (const input of dg.querySelectorAll('[data-gk-t]')) { const v = input.value.trim(); if (v === '') continue; const n = +v; if (!isFinite(n) || n < 0) { dg.querySelector('.gk-err').textContent = L('目标分需要是数字。', 'Targets must be numbers.'); return; } next[input.dataset.gkT] = n; }
+        if (commitStudy(d => { d.examTargets = { ...(d.examTargets || {}), ...next }; for (const s of subs) if (!(s in next)) delete d.examTargets[s]; })) { close(); render(); }
+    };
+    dg.showModal();
+}
+
+/* ---------- 设置面板 ---------- */
+function stagePanel() {
+    const high = isHigh(), g = gk();
+    return `<section class="panel gk-stage-panel"><h2>${L('学习阶段', 'Study stage')}</h2>
+      <p class="muted">${L('决定科目预设和首页内容。切换不会删除任何记录。', 'Sets subject presets and the home page. Switching never deletes data.')}</p>
+      <div class="gk-seg" role="group" aria-label="${L('学习阶段', 'Study stage')}"><button data-gk-stage="uni" aria-pressed="${!high}" class="${high ? '' : 'active'}">${L('大学', 'University')}</button><button data-gk-stage="high" aria-pressed="${high}" class="${high ? 'active' : ''}">${L('高中 · 高考', 'High school · Gaokao')}</button></div>
+      ${high ? `<p class="gk-combo"><b>${comboLabel(g)}</b> · ${comboSubjects(g).map(s => esc(sl(s))).join(EN() ? ', ' : ' · ')}</p>
+        <p class="gk-combo muted">${L('省份：', 'Province: ')}${g.province ? esc(g.province) : L('未选择', 'not set')} · ${L('高考 ', 'Gaokao ')}${(w => spanLabel(w.main.first, w.main.end))(countdowns().find(x => x.id === 'gaokao')?.window || currentGaokao())} <span class="gk-ref">${L('参考', 'reference')}</span></p>
+        <div class="button-row"><button data-gk-combo>${L('更改选科', 'Change subjects')}</button><button data-gk-edit-cd="gaokao">${L('省份与考试日期', 'Province & exam dates')}</button></div>`
+        : `<label class="gk-check"><input type="checkbox" data-gk-exam-uni ${state.settings?.examTabUni ? 'checked' : ''}> <span>${L('在「学习」中显示「考试成绩」', 'Show “Exam scores” in Study')}</span></label>`}
+    </section>`;
+}
+
+/* ---------- 学习页：成绩标签 ---------- */
+const priorStudy = study;
+study = function () {
+    const show = isHigh() || !!state.settings?.examTabUni;
+    if (!show) { if (studyTab === '成绩') studyTab = '计时'; return priorStudy.apply(this, arguments); }
+    const label = isHigh() ? '成绩' : '考试成绩';
+    const mine = studyTab === '成绩';
+    let html;
+    if (mine) { studyTab = '学习档案'; try { html = priorStudy.apply(this, arguments); } finally { studyTab = '成绩'; } }
+    else html = priorStudy.apply(this, arguments);
+    const end = html.indexOf('</div>');
+    if (end < 0 || !html.startsWith('<div class="tabs">')) return mine ? scoresPanel() : html;
+    let tabs = html.slice(0, end);
+    if (mine) tabs = tabs.replace(/class="active"/g, 'class=""');
+    tabs = tabs.replace('<div class="tabs">', '<div class="tabs gk-tabs">');
+    const btn = `<button data-study="成绩" class="${mine ? 'active' : ''}">${label}</button>`;
+    tabs = tabs.includes('data-study="学习档案"') ? tabs.replace(/<button[^>]*data-study="学习档案"/, m => btn + m) : tabs + btn;
+    return tabs + '</div>' + (mine ? scoresPanel() : html.slice(end + 6));
+};
+
+/* ---------- render 挂载 ---------- */
+function restorePracticeSubject() {
+    if (!isHigh()) return;
+    const saved = localStorage.getItem(PRACTICE_KEY), p = practiceState();
+    if (saved && saved !== '全部' && p.subject === '全部' && PRACTICE_SUBJECTS.includes(saved)) commitStudy(d => { d.practice = { ...initialPractice(), ...d.practice, subject: saved, round: null }; });
+}
+function decorate() {
+    const content = document.querySelector('#content'); if (!content) return;
+    if (desktopModule === 'todos' && page === 'home' && !extra) {
+        let html = '';
+        if (!state.settings?.stage) html = promptCard();
+        else if (isHigh()) html = countdownPanel();
+        if (html) {
+            const box = document.createElement('div'); box.className = 'gk-home'; box.innerHTML = html;
+            const welcome = content.querySelector('.welcome');
+            if (welcome) welcome.before(box); else content.prepend(box);
+        }
+    }
+    if (page === 'settings' && desktopModule === 'settings' && !extra && !content.querySelector('.gk-stage-panel')) {
+        const box = document.createElement('div'); box.innerHTML = stagePanel();
+        const anchor = content.querySelector('#addSubject')?.closest('section');
+        if (anchor) anchor.before(box.firstElementChild); else content.prepend(box.firstElementChild);
+    }
+    if (!isHigh() && page === 'settings') {
+        /* 大学模式：高中模式自动添加且已归档的科目不在科目管理里显示（切回高中会恢复），保持原界面。 */
+        const hidden = new Set((state.subjects || []).filter(s => s.gaokao && s.archived).map(s => s.id));
+        for (const b of content.querySelectorAll('[data-rename]')) if (hidden.has(b.dataset.rename)) (b.closest('li,p') || b).remove();
+    }
+    if (isHigh()) {
+        const sel = content.querySelector('#focusSubject');
+        if (sel) {
+            const order = comboSubjects(), opts = [...sel.options], cur = sel.value, first = opts[0]?.value;
+            opts.sort((a, b) => { const ia = order.indexOf(a.value), ib = order.indexOf(b.value); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).forEach(o => sel.append(o));
+            sel.value = cur === first ? (sel.options[0]?.value || cur) : cur;
+        }
+        if (page === 'study' && studyTab === '题库') localStorage.setItem(PRACTICE_KEY, practiceState().subject);
+    }
+}
+const priorRender = render;
+render = function () {
+    try { syncPractice(); } catch (err) { console.warn(err); }
+    const r = priorRender.apply(this, arguments);
+    try { decorate(); } catch (err) { console.warn(err); }
+    return r;
+};
+
+document.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.closest('dialog')) return;
+    const d = b.dataset; let handled = true;
+    if (d.gkStage) {
+        if (d.gkStage === 'high') { if (state.settings?.gaokao) applyStage('high'); else openComboDialog(); }
+        else if (applyStage('uni')) toast(L('已切换到大学模式。', 'University mode.'));
+    }
+    else if ('gkCombo' in d) openComboDialog();
+    else if ('gkAddCd' in d) openCountdownDialog(null);
+    else if (d.gkEditCd) openCountdownDialog(d.gkEditCd);
+    else if ('gkAddExam' in d) openExamDialog(null);
+    else if (d.gkEditExam) openExamDialog(d.gkEditExam);
+    else if (d.gkDelExam) { const x = (state.examScores || []).find(z => z.id === d.gkDelExam); if (x && confirm(L('删除「' + x.name + '」的成绩记录？', 'Delete the scores for "' + x.name + '"?')) && commitStudy(s => { s.examScores = (s.examScores || []).filter(z => z.id !== x.id); })) render(); }
+    else if ('gkTargets' in d) openTargetsDialog();
+    else if (d.gkNotebook) { if (typeof notebookFilter === 'object') notebookFilter.subject = d.gkNotebook; openNotebook(); }
+    else handled = false;
+    if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+document.addEventListener('change', e => {
+    if (e.target.matches?.('[data-gk-exam-uni]')) { const on = e.target.checked; if (commitStudy(d => { d.settings.examTabUni = on; })) render(); }
+}, true);
+
+if (typeof portableCollections !== 'undefined') for (const k of ['examScores', 'countdowns']) if (!portableCollections.includes(k)) portableCollections.push(k);
+
+const css = document.createElement('style');
+css.textContent = `
+.gk-home{margin-bottom:18px}.gk-home>.panel{margin:0}
+.gk-prompt{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.gk-prompt h2{margin:0 0 4px}.gk-prompt p{margin:0}.gk-prompt .button-row{display:flex;gap:8px;flex-wrap:wrap}
+.gk-prompt button,.gk-countdowns .panelhead button{min-height:42px}
+.gk-cd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.gk-cd{position:relative;padding:14px 16px;border-radius:14px;background:color-mix(in srgb,#277b79 7%,transparent);border:1px solid color-mix(in srgb,#277b79 16%,transparent);min-width:0}
+.gk-cd.primary{background:linear-gradient(135deg,color-mix(in srgb,#277b79 14%,#fffdf5),#fffdf5)}
+.gk-cd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gk-cd-name{font-weight:600;color:#36615c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gk-icon{color:#36615c;min-width:40px;min-height:40px;padding:0;border-radius:10px;background:transparent;border:1px solid transparent;font-size:16px;line-height:1}
+.gk-icon:hover{border-color:#d6e5da;background:#fffdf5}
+.gk-cd-num{display:flex;align-items:baseline;gap:6px;margin:2px 0}
+.gk-cd-num strong{font-size:44px;line-height:1.1;font-weight:700;color:#1f5f5b;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.gk-cd.primary .gk-cd-num strong{font-size:56px}
+.gk-cd-num span{font-size:15px;color:#4c6b67}
+.gk-cd-sub,.gk-cd-foot{margin:2px 0;font-size:13px;color:#5d7470}
+.gk-progress{height:6px;border-radius:3px;background:color-mix(in srgb,#277b79 14%,transparent);overflow:hidden;margin:10px 0 4px}
+.gk-progress i{display:block;height:100%;background:#277b79;border-radius:3px}
+.gk-line{margin:12px 0 0;color:#4c6b67;font-size:14px}
+.gk-cd-name small{font-weight:500;color:#5d7470}
+.gk-cd-last{margin:6px 0 0;font-size:14px;color:#36615c}.gk-cd-last b{font-variant-numeric:tabular-nums}
+.gk-cd-today{margin:4px 0;font-size:15px;color:#1f5f5b}
+.gk-cd-note{margin:6px 0 0;font-size:12px;color:#8a5a2b;background:#fdf1e4;border-radius:8px;padding:4px 8px}
+.gk-live{font-size:30px!important;letter-spacing:0!important}
+.gk-ref{display:inline-block;font-size:11px;line-height:1.5;padding:0 6px;border-radius:6px;background:#f1ece0;color:#7a6a45;font-weight:500;vertical-align:middle}
+.gk-province{display:block;margin:6px 0 4px}.gk-province select{width:100%;min-height:42px;border:1px solid #dfe5ee;border-radius:8px;padding:6px 10px;background:#fff;font:inherit}
+.gk-dialog label>select{width:100%;min-height:42px;border:1px solid #dfe5ee;border-radius:8px;padding:6px 10px;background:#fff;font:inherit}
+.gk-tt-head,.gk-tt-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:center}
+.gk-tt-head{font-size:12px;color:#6a7f7b;margin-top:10px}.gk-tt-row{margin:6px 0}
+.gk-tt-row select{min-height:42px;border:1px solid #dfe5ee;border-radius:8px;padding:4px;background:#fff;font:inherit;font-size:14px;width:100%}
+.gk-tt-row input{padding:6px!important;font-size:14px!important}
+.gk-stage-panel .gk-seg{display:inline-flex;border:1px solid #d6e5da;border-radius:12px;overflow:hidden;margin:6px 0 10px}
+.gk-stage-panel .gk-seg button{border:0;border-radius:0;min-height:44px;padding:8px 18px;background:#fffdf5;margin:0}
+.gk-stage-panel .gk-seg button.active{background:#436e59;color:#fff}
+.gk-combo{margin:4px 0 10px}
+.gk-check{display:flex!important;align-items:flex-start;gap:8px;margin:10px 0;font-size:14px;line-height:1.5}
+.gk-check input{width:auto!important;min-height:0!important;margin-top:3px;flex:0 0 auto}
+.gk-dialog{width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:16px;padding:20px;box-shadow:0 20px 60px #0003;box-sizing:border-box}
+.gk-dialog h2{margin-top:0}
+.gk-dialog form>label,.gk-dialog .formgrid label{display:block;margin:8px 0}
+.gk-dialog input:not([type=checkbox]):not([type=radio]){width:100%;box-sizing:border-box;min-height:42px;border:1px solid #dfe5ee;border-radius:8px;padding:8px 10px;background:#fff;font:inherit;font-size:15px}
+.gk-dialog input:focus-visible{outline:2px solid #436e59;outline-offset:1px}
+.gk-row input{padding:8px!important;font-variant-numeric:tabular-nums}
+.gk-dialog .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gk-field{border:0;padding:0;margin:10px 0}.gk-field legend{font-weight:600;font-size:14px;margin-bottom:6px;padding:0}
+.gk-chips{display:flex;flex-wrap:wrap;gap:8px}
+.gk-chip{position:relative;display:inline-flex!important;margin:0!important}
+.gk-chip input{position:absolute;opacity:0;pointer-events:none}
+.gk-chip span{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:20px;border:1px solid #cfdcd2;background:#fff;cursor:pointer;font-size:14px}
+.gk-chip input:checked+span{background:#436e59;border-color:#436e59;color:#fff}
+.gk-chip input:disabled+span{opacity:.45;cursor:not-allowed}
+.gk-chip input:focus-visible+span{outline:3px solid #4568be;outline-offset:2px}
+.gk-preview{font-weight:600;color:#36615c;margin:12px 0 4px}
+.gk-err{color:#b4552d;min-height:1.2em;margin:6px 0}
+.gk-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px}.gk-actions button{min-height:44px}
+.gk-dialog .danger,.gk-scores .danger{color:#b4552d}
+.gk-rows-head,.gk-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 10px minmax(0,.9fr) 40px;gap:6px;align-items:center}
+.gk-rows-head{font-size:12px;color:#6a7f7b;margin-top:6px}
+.gk-row{margin:6px 0}.gk-row span{text-align:center;color:#8a9a96}
+.gk-hint{margin:4px 0}
+.gk-target-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.gk-target-grid label{display:flex;flex-direction:column;gap:4px;margin:0}
+.gk-scores h3{margin:22px 0 8px;font-size:16px}
+.gk-scores .panelhead .button-row{display:flex;gap:8px}.gk-scores .panelhead button{min-height:42px}
+.gk-summary{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between}
+.gk-total{display:flex;align-items:baseline;gap:6px}.gk-total strong{font-size:44px;line-height:1.1;font-weight:700;color:#1f5f5b;font-variant-numeric:tabular-nums}.gk-total span{color:#5d7470}
+.gk-latest p{margin:2px 0}
+.gk-ranks{display:flex;gap:8px;flex-wrap:wrap}
+.gk-ranks p{margin:0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,#277b79 6%,transparent);display:flex;flex-direction:column;gap:2px;min-width:92px;font-variant-numeric:tabular-nums}
+.gk-ranks b{font-size:.78rem;opacity:.7;font-weight:500}
+.gk-delta{font-weight:700;font-size:.92em;white-space:nowrap;font-variant-numeric:tabular-nums}.gk-delta.up{color:#2e7d55}.gk-delta.down{color:#b4552d}.gk-delta.same{color:#7a8a86}
+.gk-weak{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0 0;padding:12px 14px;border-radius:12px;background:#fdf1e4;border:1px solid #f0d6b8}
+.gk-weak p{margin:2px 0 0;font-size:14px}.gk-weak button{min-height:42px}
+.gk-chart{width:100%;max-width:760px;display:block;font-size:12px}
+.gk-chart text{fill:currentColor;opacity:.65}.gk-chart .gk-val{opacity:.9;font-weight:600;font-size:12px}
+.gk-chart .gk-grid{stroke:#d9e2dc;stroke-width:1}
+.gk-chart .gk-line{fill:none;stroke:#277b79;stroke-width:2.5;stroke-linejoin:round}
+.gk-chart .gk-area{fill:color-mix(in srgb,#277b79 9%,transparent)}
+.gk-chart circle{fill:#fffdf6;stroke:#277b79;stroke-width:2.5}
+.gk-target{stroke:#b4552d;stroke-dasharray:5 4;opacity:.75;stroke-width:1.5}.gk-target-t{fill:#b4552d!important;opacity:.9!important}
+.gk-sub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.gk-sub-card{padding:12px;border-radius:12px;border:1px solid #e4e8df;background:#fffdf8;min-width:0}
+.gk-sub-card.weak{border-color:#f0c79a;background:#fff8ef}
+.gk-sub-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.gk-sub-score{display:flex;align-items:baseline;gap:4px;margin:2px 0}.gk-sub-score strong{font-size:26px;font-variant-numeric:tabular-nums;color:#1f5f5b}.gk-sub-score span{color:#6a7f7b;font-size:13px}
+.gk-spark{width:100%;height:44px;display:block}.gk-spark polyline{fill:none;stroke:#277b79;stroke-width:2;vector-effect:non-scaling-stroke}.gk-spark circle{fill:#277b79}.gk-spark .gk-target{vector-effect:non-scaling-stroke}
+.gk-gap{margin:4px 0 0;font-size:13px}
+.gk-exam{border-top:1px solid #e4e8df;padding:10px 0}
+.gk-exam-main{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.gk-exam h3{margin:0!important;font-size:15px!important}.gk-exam p{margin:2px 0 0;font-size:13px}
+.gk-exam-total{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;justify-content:flex-end;font-variant-numeric:tabular-nums}.gk-exam-total strong{font-size:20px}.gk-exam-total span{color:#6a7f7b;font-size:13px}
+.gk-exam details summary{cursor:pointer;font-size:13px;color:#4c6b67;min-height:32px;display:flex;align-items:center}
+.gk-exam-scores{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0;font-size:14px}
+.gk-exam .button-row{display:flex;gap:8px}.gk-exam .button-row button{min-height:40px}
+@media(max-width:700px){
+ .gk-cd.primary .gk-cd-num strong{font-size:50px}
+ .gk-tabs{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.gk-tabs::-webkit-scrollbar{display:none}.gk-tabs button{white-space:nowrap;flex:0 0 auto}
+ .gk-prompt .button-row{width:100%}.gk-prompt .button-row button{flex:1 1 140px}
+ .gk-stage-panel .gk-seg{display:flex}.gk-stage-panel .gk-seg button{flex:1;padding:8px 10px}
+ .gk-scores .panelhead{flex-wrap:wrap;gap:8px}
+ .gk-sub-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gk-dialog{padding:16px}
+ .gk-dialog .formgrid{grid-template-columns:1fr}
+ .gk-tt-head{display:none}.gk-tt-row{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 40px;padding:6px 0;border-bottom:1px solid #eef1ec}
+ .gk-tt-row .gk-tt-start{grid-column:1}.gk-tt-row .gk-tt-end{grid-column:2}
+ .gk-chart .gk-val{font-size:15px}.gk-chart text{font-size:15px}
+}
+@media(max-width:380px){.gk-sub-card{padding:10px}.gk-sub-score strong{font-size:22px}.gk-total strong{font-size:38px}}`;
+document.head.append(css);
+
+if (typeof workbenchLocale === 'object') {
+    const add = { '成绩': 'Scores', '考试成绩': 'Exam scores' };
+    for (const [k, v] of Object.entries(SUBJ_EN)) if (!workbenchLocale.words[k]) add[k] = v;
+    for (const k of Object.keys(add)) if (workbenchLocale.words[k]) delete add[k];
+    Object.assign(workbenchLocale.words, add);
+}
+syncPractice();
+restorePracticeSubject();
+render();
+})();
+</script>
 </body></html>
