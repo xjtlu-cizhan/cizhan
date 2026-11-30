@@ -427,6 +427,12 @@ h2.section-title{margin-top:26px}
 }
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* ===== App（Tauri 安卓版）=====
+   App 的桥接脚本（desktop-cizhan/src-tauri/src/mobile-bridge.js）会给 <html> 加状态栏留白（#campus-safe-area）；
+   词斩的顶栏自己已经按 safe-area 留白，这里取消重复的那一份，并让状态栏底色跟随深浅色。 */
+html:has(#campus-safe-area){padding-top:0!important}
+html:has(#campus-safe-area)::before{background:color-mix(in srgb,var(--bg) 94%,transparent)!important}
+
 /* ===== mobile (iPhone) ===== */
 @media(max-width:640px){
   body{font-size:14.5px}
@@ -458,6 +464,21 @@ h2.section-title{margin-top:26px}
   .search-box input{font-size:16px}
   .view-head h1{font-size:18px}
   .phon-line{font-size:14.5px}
+}
+
+/* ===== 手机端修整（360–412px）：点按区域 ≥40px，提示不挡评分按钮 ===== */
+#toast-root{width:max-content;max-width:min(92vw,520px)}
+.toast{text-align:center}
+@media(max-width:640px){
+  .icon-btn{width:40px;height:40px}
+  .study-exit,.back-btn{width:40px;height:40px;flex:none}
+  .filter-chip{min-height:40px}
+  .word-audio{width:40px;height:40px;flex:none}
+  .close-x{min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
+  .switch{width:46px;height:26px;margin:7px 0;}
+  .switch::before{content:"";position:absolute;inset:-8px -6px}
+  /* 手机上提示放到顶栏下方，避免盖住底部的「认识/模糊/忘记」和拼写输入框 */
+  #toast-root{top:calc(64px + env(safe-area-inset-top));bottom:auto}
 }
 </style>
 </head>
@@ -2513,7 +2534,7 @@ function init(){
   bindSettings();
   renderDashboard();
   /* 离线缓存只在真正的网站上启用；App（Tauri：tauri.localhost / tauri:// 自定义协议）里不注册 */
-  const inApp = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ || window.cizhanApp) || /(^|\.)tauri\.localhost$/.test(location.hostname);
+  const inApp = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ || (window.campusDesk && window.campusDesk.isApp)) || /(^|\.)tauri\.localhost$/.test(location.hostname);
   if (location.protocol === 'https:' && !inApp && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js').catch(() => {});
