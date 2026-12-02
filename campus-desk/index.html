@@ -9749,8 +9749,11 @@ const CJK = '㐀-鿿豈-﫿';
 const joinWords = parts => parts.join(' ').replace(new RegExp(`([${CJK}])\\s+(?=[${CJK}])`, 'g'), '$1');
 // 中文 OCR 文本：去掉汉字之间多余的空格、全角转半角
 function tidyText(text) {
-    return String(text || '').normalize('NFKC').split('\n').map(l => l.replace(new RegExp(`([${CJK}])\\s+(?=[${CJK}，。：；！？、（）【】])`, 'g'), '$1')
-        .replace(new RegExp(`([，。：；！？、（）【】])\\s+(?=[${CJK}])`, 'g'), '$1').replace(/[ \t]+$/g, '')).join('\n');
+    const C = `[${CJK}]`, P = '[\\d()（）:：,，.。;；!！?？、【】\\[\\]]';
+    return String(text || '').normalize('NFKC').split('\n').map(l => l
+        .replace(new RegExp(`(?<=${C})[ \\t]+(?=${C}|${P})|(?<=${P})[ \\t]+(?=${C})`, 'g'), '')
+        .replace(/(?<=[(（:：,，;；])[ \t]+|[ \t]+(?=[)）:：,，;；])/g, '')
+        .replace(/[ \t]+$/g, '')).join('\n');
 }
 
 /* =====================================================================
@@ -10006,7 +10009,7 @@ async function timeColumnPass(worker, prep, words) {
     // 每行时间段的左右端（取各行最左 / 最右的中位附近，再放宽一些：斜拍时列会有点歪）
     const lefts = [], rights = [];
     for (const r of wordsToRows(words, prep.bandH)) {
-        const tp = timePair(r.text); if (!tp) continue;
+        if (!timePair(r.text) && !looseRange(r.text)) continue; // 时间读得很乱也没关系，只要找出时间列在哪
         const ds = r.words.filter(w => /\d/.test(w.text) && !/分/.test(w.text)); if (!ds.length) continue;
         lefts.push(Math.min(...ds.map(w => w.x0))); rights.push(Math.max(...ds.map(w => w.x1)));
     }
@@ -10040,17 +10043,21 @@ async function ocrBellPasses(src, sel, onStatus, opts = {}) {
             words1 = r.words.map(w => ({ ...w, x0: w.x0 + x0, x1: w.x1 + x0, y0: w.y0 + y0, y1: w.y1 + y0 })); text = r.text;
             log.stages.push({ table: [x0, y0, x1, y1], words: words1.length, ms: Math.round(now() - t0) });
         }
-        if (!words1 || countRows(words1) < 3) {
-            onStatus?.(L('正在识别文字（1/2）…', 'Recognising text (1/2)…'));
-            const full = await recognize(worker, prep.canvas, { tessedit_pageseg_mode: '6' }, 'chi_sim');
-            log.stages.push({ psm: 6, words: full.words.length, ms: Math.round(now() - t0) });
-            if (!words1 || countRows(full.words) > countRows(words1)) { words1 = full.words; text = full.text; }
-        }
         let wordsT = [], wordsS = null;
-        if (opts.timePass !== false) {
+        const timePass = async () => {
+            if (opts.timePass === false) return;
             onStatus?.(L('正在核对时间列（2/2）…', 'Re-reading the time column (2/2)…'));
             wordsT = await timeColumnPass(worker, prep, words1);
             log.stages.push({ pass: 'time', words: wordsT.length, ms: Math.round(now() - t0) });
+        };
+        if (words1) await timePass();
+        // 表格区域什么都没读出来（时间列也没有）时才整页再读一遍（较慢）
+        const looseRows = () => wordsToRows(wordsT, prep.bandH).filter(r => looseRange(r.text)).length;
+        if (!words1 || (countRows(words1) < 3 && looseRows() < 3)) {
+            onStatus?.(L('正在识别文字（1/2）…', 'Recognising text (1/2)…'));
+            const full = await recognize(worker, prep.canvas, { tessedit_pageseg_mode: '6' }, 'chi_sim');
+            log.stages.push({ psm: 6, words: full.words.length, ms: Math.round(now() - t0) });
+            if (!words1 || countRows(full.words) > countRows(words1)) { words1 = full.words; text = full.text; await timePass(); }
         }
         if (opts.sparse !== false && countRows(words1) < 4 && wordsT.length < 8) {
             onStatus?.(L('换一种版面再试一次…', 'Trying another layout…'));
@@ -10101,6 +10108,568 @@ document.addEventListener('change', e => {
 document.addEventListener('close', e => { if (e.target?.matches?.('dialog.tt-bell')) pendingFlags = null; }, true);
 
 window.campusPhotoOCR = { bellRegion, readBellSchedule, ocrBellPasses, bellFromPasses, looseRange, prepare, recognize, wordsToRows, timePair, fixDigits, fixLabel, tidyText, getWorker, releaseWorker, last: () => lastBell };
+
+/* =====================================================================
+ * 5. 通用文字识别（通知截图、题目照片、成绩单……）
+ * ===================================================================== */
+async function ocrGeneral(src, sel, onStatus, psm = '') {
+    onStatus?.(L('正在校正图片…', 'Straightening the photo…'));
+    const prep = await prepare(src, sel, {});
+    const worker = await getWorker(onStatus);
+    try {
+        onStatus?.(L('正在识别文字…', 'Recognising text…'));
+        // 有表格线（成绩单、课表）时按整块逐行读（psm 6），表格的一行不会被拆散；否则自动版面（psm 3，适合聊天截图）
+        const r = await recognize(worker, prep.canvas, { tessedit_pageseg_mode: psm || (prep.table ? '6' : '3') }, 'chi_sim');
+        return { text: tidyText(r.text), words: r.words, bandH: prep.bandH, info: prep.info, table: !!prep.table };
+    } finally { releaseWorker(); }
+}
+// 截图里通常有状态栏、群名、别人的「收到」……挑出真正的通知那一段，并把气泡里折行的句子接回去
+function noticeBlock(text) {
+    const paras = String(text || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+    const score = p => (p.match(/\d{1,2}\s*月\s*\d{1,2}\s*[日号]|20\d{2}\s*[年./-]|周[一二三四五六日天]|星期[一二三四五六日天]|今天|明天|后天|下周/g) || []).length * 3
+        + (p.match(/\d{1,2}\s*[:：点]\s*\d{0,2}/g) || []).length * 2
+        + (p.match(/截止|作业|考试|测试|提交|通知|活动|会议|地点|时间|上交|报名|讲座|班会/g) || []).length + Math.min(3, p.length / 40);
+    let best = -1, idx = -1; paras.forEach((p, i) => { const v = score(p); if (v > best) { best = v; idx = i; } });
+    if (idx < 0) return '';
+    let block = paras[idx];
+    // 相邻段如果是「时间：/地点：」之类的字段，也带上
+    for (let j = idx + 1; j < paras.length && /^(时间|地点|截止|要求|备注|提交)/.test(paras[j]); j++) block += '\n' + paras[j];
+    const lines = block.split('\n').map(l => l.trim().replace(/^[A-Za-z]{1,2}\s+(?=[\u3400-\u9fff【])/, '')).filter(Boolean), out = [];
+    for (const l of lines) {
+        const prev = out.at(-1);
+        if (prev && !/[。！？!?：:；;]$/.test(prev) && !/^(时间|地点|截止|要求|备注|提交|报名|【)/.test(l) && /^[㐀-鿿\d（(“"]/.test(l) && !/^[A-Za-z]/.test(l)) out[out.length - 1] = prev + l;
+        else out.push(l);
+    }
+    return out.join('\n').replace(/。(?=[^\n])/g, '。\n').replace(/\n{2,}/g, '\n').replace(/^\n|\n$/g, '');
+}
+function noticeTitle(text) {
+    let t = String(text || '').split('\n').map(x => x.trim()).find(l => l && !/^(时间|地点|报名|大家好|请有意向|要求|备注)/.test(l)) || '';
+    t = t.replace(/^【[^】]{1,8}】/, '').replace(/^(各位)?(同学|家长|老师)(们)?[:：，,！!]?|^大家好[:：，,！!]?/, '');
+    t = t.replace(/(?:本|下|这|上)?(?:周|星期)[一二三四五六日天]/g, '').replace(/[（(]?\d{1,2}\s*月\s*\d{1,2}\s*[日号]?[）)]?/g, '').replace(/20\d{2}\s*年/g, '')
+        .replace(/(上午|下午|晚上|中午|早上)?\d{1,2}\s*[:：点]\s*\d{0,2}分?\s*([-—~至到]+\s*\d{1,2}\s*[:：点]\s*\d{0,2}分?)?(前|之前|以前)?/g, '').replace(/今天|明天|后天|今晚|明晚/g, '');
+    t = t.split(/[。！!；;]/)[0].replace(/^[，,：:\s（）()]+/, '').replace(/^(在|于|将|进行|举行|开展|请|要)+/, '').trim();
+    return t.slice(0, 30);
+}
+function noticeFields(text, basis) {
+    if (typeof extractNotice !== 'function') return null;
+    const { record, issues } = extractNotice(text, basis || today());
+    let title = record.title;
+    if (!title || title.length > 20 || /各位|同学|【/.test(title)) title = noticeTitle(text) || title;
+    return { title, date: record.eventDate || '', start: record.startTime || '', end: record.endTime || '', location: record.location || '', issues, record };
+}
+
+/* =====================================================================
+ * 6. 类型判断（先规则）
+ * ===================================================================== */
+const TYPES = {
+    bell: () => L('作息时间表', 'Bell schedule'), grid: () => L('课程表（网格）', 'Timetable grid'), notice: () => L('通知 / 待办', 'Notice → task'),
+    scores: () => L('考试成绩', 'Exam scores'), questions: () => L('题目', 'Questions'), words: () => L('单词表', 'Word list'),
+    tasks: () => L('任务表格', 'Task table'), ics: () => L('日历文件（.ics）', 'Calendar file (.ics)')
+};
+const SUBJECTS = ['语文', '数学', '英语', '外语', '物理', '化学', '生物', '政治', '思想政治', '历史', '地理', '技术', '信息技术', '通用技术', '日语', '俄语'];
+function classify(text, meta = {}) {
+    const t = String(text || ''), sc = { bell: 0, grid: 0, notice: 0, scores: 0, questions: 0, words: 0, tasks: 0, ics: 0 }, why = {};
+    const add = (k, v, r) => { sc[k] += v; if (r) (why[k] ??= []).push(r); };
+    if (/BEGIN:VCALENDAR/.test(t) || /\.ics$/i.test(meta.name || '')) add('ics', 50, L('日历文件', 'calendar file'));
+    const ranges = (t.match(/\d{1,2}\s*[:：;]\s*\d{2}\s*(?:[-–—~～至到一]+|\s)\s*\d{1,2}\s*[:：;]\s*\d{2}/g) || []).length;
+    const weekdays = new Set((t.match(/星期[一二三四五六日天]|周[一二三四五六日]|\b(?:Mon|Tue|Wed|Thu|Fri)[a-z]*\b/g) || []).map(x => x.slice(-1))).size;
+    const periods = (t.match(/第\s*[一二三四五六七八九十\d]{1,2}\s*节/g) || []).length;
+    const bellWords = (t.match(/作息|节次|眼保健操|午休|晚自[修习]|大课间|跑操|课间操|阳光体育|早读|晨会/g) || []).length;
+    if (ranges >= 3) add('bell', ranges * 1.5, L(`${ranges} 个时间段`, `${ranges} time ranges`));
+    if (bellWords) add('bell', bellWords * 2, L('作息用词', 'bell-schedule words'));
+    if (periods >= 2) { add('bell', periods, L('第N节', 'period numbers')); add('grid', periods * 0.8); }
+    if (weekdays >= 3) add('grid', weekdays * 5 + (periods ? 4 : 0), L(`表头有 ${weekdays} 个星期`, `${weekdays} weekday headers`));
+    const dates = (t.match(/\d{1,2}\s*月\s*\d{1,2}\s*[日号]|20\d{2}\s*[年./-]\s*\d{1,2}|今天|明天|后天|下周|本周|周[一二三四五六日天](?!\s*[一二三四五六日天])/g) || []).length;
+    const noticeWords = (t.match(/截止|作业|考试|测试|提交|通知|活动|会议|地点|上交|报名|讲座|班会|请.{0,6}(带|完成|准备)/g) || []).length;
+    if (dates && noticeWords) add('notice', 6 + dates * 2 + noticeWords * 2, L('日期 + 通知用词', 'dates + notice words'));
+    else if (noticeWords >= 2) add('notice', noticeWords * 1.5);
+    const subjHits = SUBJECTS.filter(x => new RegExp(x + '[^\\n]{0,6}?\\d{2,3}(?:\\.\\d)?').test(t)).length;
+    const scoreWords = (t.match(/成绩|总分|分数|排名|名次|月考|模考|一模|二模|三模|期中|期末|联考|满分/g) || []).length;
+    if (subjHits >= 3) add('scores', subjHits * 3 + scoreWords * 2, L(`${subjHits} 科分数`, `${subjHits} subject scores`));
+    else if (scoreWords >= 2 && subjHits) add('scores', scoreWords + subjHits * 2);
+    const opts = (t.match(/(?:^|\s|\n)[A-D]\s*[.．、:：)]\s*\S/g) || []).length;
+    const qWords = (t.match(/选择题|填空题|解答题|判断题|答案|解析|下列|正确的是|（\s*）|\(\s*\)/g) || []).length;
+    if (opts >= 3) add('questions', opts + qWords * 2, L('有 A–D 选项', 'A–D options'));
+    else if (qWords >= 2) add('questions', qWords);
+    const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
+    const wordLines = lines.filter(l => /^[A-Za-z][A-Za-z'’\- ]{1,30}[\t ,，;；:：|]+.*[一-鿿]/.test(l) && !/^[A-D]\s*[.．、]/.test(l)).length;
+    if (wordLines >= 3 && wordLines >= lines.length * 0.4) add('words', wordLines * 2 + 4, L(`${wordLines} 行「英文 + 释义」`, `${wordLines} word + meaning lines`));
+    const head = lines[0] || '';
+    // 表格文件的表头最可靠
+    const delim = /[\t,，]/.test(head) && head.split(/[\t,，]/).length >= 2;
+    if (delim && /任务|待办|截止|due|task/i.test(head) && !/星期|周[一二三四五]/.test(head)) add('tasks', 40, L('任务表头', 'task headers'));
+    if (delim && /单词|word/i.test(head) && /释义|meaning|中文/i.test(head)) add('words', 40, L('词表表头', 'word-list headers'));
+    if (delim && /题干|题目|stem/i.test(head) && /选项|答案|answer/i.test(head)) add('questions', 40, L('题库表头', 'question headers'));
+    const sf = scoresFrom(t).scores.length;
+    if (sf >= 3 && sc.scores < 10) add('scores', 10 + sf * 2, L(`${sf} 科分数`, `${sf} subject scores`));
+    // 有星期表头的是课表网格；只导入时间时可以改选「作息时间表」
+    if (weekdays >= 3) { sc.bell *= 0.5; add('grid', 10); }
+    let type = Object.keys(sc).reduce((a, k) => sc[k] > sc[a] ? k : a, 'notice');
+    if (!sc[type]) type = meta.image ? 'notice' : 'notice';
+    return { type, scores: sc, why: why[type] || [], confident: sc[type] >= 6 };
+}
+
+/* =====================================================================
+ * 7. 解析成各导入器能吃的格式
+ * ===================================================================== */
+const tsvCell = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+function scoresFrom(text) {
+    const t = String(text || '').normalize('NFKC'), scores = [], seen = new Set();
+    for (const sub of SUBJECTS) {
+        const m = new RegExp(sub + '[ \\t]*[:：]?[ \\t]*(\\d{1,3}(?:\\.5)?)(?:[ \\t]*[/／][ \\t]*(\\d{2,3}))?(?![\\d.])').exec(t);
+        if (!m || seen.has(sub === '外语' ? '英语' : sub)) continue;
+        const score = +m[1], full = m[2] ? +m[2] : (/语文|数学|英语|外语/.test(sub) ? 150 : 100);
+        if (score > full) continue;
+        seen.add(sub === '外语' ? '英语' : sub); scores.push({ subject: sub === '外语' ? '英语' : sub, score, full });
+    }
+    // 表格形式：一行科目、下一行分数
+    if (scores.length < 2) {
+        const SUBRE = new RegExp(SUBJECTS.slice().sort((x, y) => y.length - x.length).join('|') + '|总分', 'g');
+        const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
+        for (let i = 0; i + 1 < lines.length; i++) {
+            const subs = lines[i].match(SUBRE) || []; if (subs.length < 3) continue;
+            const nums = (lines[i + 1].match(/\d{1,3}(?:\.5)?/g) || []).map(Number);
+            subs.forEach((sub, k) => { if (nums[k] != null && !seen.has(sub) && sub !== '总分') { seen.add(sub); scores.push({ subject: sub, score: nums[k], full: /语文|数学|英语|外语/.test(sub) ? 150 : 100 }); } });
+            break;
+        }
+        // 竖着排：「物理」一行、「88」下一行
+        for (let i = 0; i + 1 < lines.length; i++) {
+            const sub = lines[i].replace(/\s/g, ''); if (!SUBJECTS.includes(sub) || seen.has(sub)) continue;
+            const n = /^\d{1,3}(?:\.5)?$/.exec(lines[i + 1].replace(/\s/g, '')); if (!n) continue;
+            seen.add(sub); scores.push({ subject: sub, score: +n[0], full: /语文|数学|英语|外语/.test(sub) ? 150 : 100 });
+        }
+    }
+    const name = t.match(/(?:20\d{2}\s*[-—~至]\s*20\d{2}\s*学年)?\s*([^\n，。]{0,10}?(?:\d{1,2}月月考|月考|期中考试|期末考试|期中|期末|一模|二模|三模|联考|周测|模拟考试))/)?.[1]?.trim() || '';
+    const classRank = +(t.match(/班(?:级)?(?:排名|名次)\s*[:：]?\s*第?\s*(\d{1,3})/)?.[1] || 0) || '';
+    const gradeRank = +(t.match(/年级(?:排名|名次)\s*[:：]?\s*第?\s*(\d{1,4})/)?.[1] || 0) || '';
+    return { name, scores, classRank, gradeRank };
+}
+function questionsFrom(text) {
+    const t = String(text || '').normalize('NFKC').replace(/\r/g, '');
+    const blocks = t.split(/\n(?=\s*(?:\d{1,3}\s*[.、．)]|[（(]\d{1,3}[)）]))/).map(b => b.trim()).filter(Boolean);
+    const out = [];
+    for (const b of blocks) {
+        const body = b.replace(/^\s*(?:\d{1,3}\s*[.、．)]|[（(]\d{1,3}[)）])\s*/, '');
+        const ansM = body.match(/(?:答案|【答案】|正确答案)\s*[:：]?\s*([A-D]{1,4}|对|错|正确|错误|√|×)/);
+        const expM = body.match(/(?:解析|【解析】)\s*[:：]?\s*([\s\S]+)$/);
+        const main = body.replace(/(?:答案|【答案】|正确答案)[\s\S]*$/, '').replace(/(?:解析|【解析】)[\s\S]*$/, '');
+        const optRe = /(?:^|\s)([A-D])\s*[.．、:：)]\s*/g, marks = []; let m;
+        while ((m = optRe.exec(main))) marks.push({ k: m[1], i: m.index + m[0].indexOf(m[1]), e: optRe.lastIndex });
+        const opts = {}; let stem = main;
+        if (marks.length >= 2 && marks[0].k === 'A') {
+            stem = main.slice(0, marks[0].i);
+            marks.forEach((mk, i) => { opts[mk.k] = main.slice(mk.e, marks[i + 1]?.i ?? main.length).replace(/\s+/g, ' ').trim(); });
+        }
+        stem = stem.replace(/\s*\n\s*/g, ' ').trim();
+        if (stem.length < 2) continue;
+        out.push([stem, opts.A || '', opts.B || '', opts.C || '', opts.D || '', ansM ? ansM[1] : '', expM ? expM[1].replace(/\s+/g, ' ').trim() : '']);
+    }
+    return out;
+}
+function wordsFrom(text) {
+    return String(text || '').split('\n').map(l => l.trim()).map(l => /^([A-Za-z][A-Za-z'’\- ]{0,40}?)[\t ,，;；:：|]+(.*[一-鿿].*)$/.exec(l)).filter(Boolean).map(m => [m[1].trim(), m[2].trim()]);
+}
+// 照片里的课表网格：按表头「星期几」所在的横坐标把每一行的格子归到对应列，生成制表符分隔文本
+function gridFromWords(words, bandH) {
+    const rows = wordsToRows(words || [], bandH || 20);
+    const hi = rows.findIndex(r => (r.text.match(/星期[一二三四五六日天]|周[一二三四五六日]/g) || []).length >= 3);
+    if (hi < 0) return rows.map(r => r.cells.map(c => tsvCell(c.text)).join('\t')).join('\n');
+    const head = rows[hi], cols = head.cells.filter(c => /星期|周/.test(c.text)).map(c => ({ x: (c.x0 + c.x1) / 2, t: c.text.replace(/\s/g, '') }));
+    const firstX = cols[0].x - (cols[1] ? (cols[1].x - cols[0].x) / 2 : 100);
+    const out = [[L('节次', 'Period'), ...cols.map(c => c.t)].join('\t')];
+    for (const r of rows.slice(hi + 1)) {
+        const line = new Array(cols.length + 1).fill('');
+        for (const c of r.cells) {
+            const x = (c.x0 + c.x1) / 2;
+            if (x < firstX) { line[0] = (line[0] + ' ' + c.text).trim(); continue; }
+            let k = 0; cols.forEach((col, i) => { if (Math.abs(col.x - x) < Math.abs(cols[k].x - x)) k = i; });
+            line[k + 1] = (line[k + 1] + ' ' + c.text).trim();
+        }
+        if (line.some(Boolean)) out.push(line.map(tsvCell).join('\t'));
+    }
+    return out.join('\n');
+}
+
+/* =====================================================================
+ * 8. AI：整理文字 / 识图（复用 AI 层的配置、密钥和请求函数）
+ * ===================================================================== */
+const aiReady = () => !!(window.campusDeskAI?.configured?.() && typeof window.campusDeskAI.request === 'function');
+const looksVision = () => /vl|vision|4v|4\.\dv|omni|gpt-4o|gpt-4\.1|gpt-5|claude|gemini|seed|qvq|ocr/i.test(window.campusDeskAI?.model?.() || '');
+const SCHEMAS = {
+    bell: '{"rows":[{"label":"第一节课","start":"08:00","end":"08:40","kind":"class|break|evening","group":"初中|高中|"}]}',
+    grid: '{"periods":[{"label":"1","start":"08:00","end":"08:40"}],"days":["周一","周二","周三","周四","周五"],"cells":[["语文","数学","英语","物理","化学"]]}（cells[i][j] 是第 i 节、第 j 天的课，没有课用空字符串）',
+    notice: '{"title":"事项名称（不超过 20 字）","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM 或空","location":"地点或空","notes":"要求 / 备注"}',
+    scores: '{"name":"考试名称","date":"YYYY-MM-DD 或空","scores":[{"subject":"语文","score":112,"full":150}],"classRank":null,"gradeRank":null}',
+    questions: '{"questions":[{"stem":"题干","options":["A 的内容","B 的内容","C 的内容","D 的内容"],"answer":"B","explanation":"解析或空"}]}',
+    words: '{"words":[{"word":"abandon","meaning":"v. 放弃"}]}',
+    tasks: '{"tasks":[{"title":"任务","date":"YYYY-MM-DD","time":"HH:MM 或空","due":"YYYY-MM-DD HH:MM 或空","notes":""}]}'
+};
+function aiPrompt(type, basis) {
+    return `你是「工作台」的数据整理助手。把学生给的内容整理成 JSON，只输出一个 JSON 对象，不要任何解释或 Markdown。
+类型：${TYPES[type]?.() || type}。今天是 ${basis || today()}（Asia/Shanghai），相对日期（明天、本周五）按今天换算成具体日期。
+格式：${SCHEMAS[type] || SCHEMAS.notice}
+规则：时间一律 24 小时制 HH:MM；看不清或原文没有的字段留空，不要编造；OCR 文字里常见错字（; 当成 :、O 当成 0、l 当成 1）请按上下文改正。`;
+}
+function parseAIJSON(content) {
+    const s = String(content || '').replace(/^[\s\S]*?```(?:json)?\s*/i, m => /```/.test(m) ? '' : m).replace(/```[\s\S]*$/, '');
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a < 0 || b < a) throw Error(L('AI 返回的不是 JSON', 'The AI did not return JSON'));
+    return JSON.parse(s.slice(a, b + 1));
+}
+const hhmm = v => { const m = /^(\d{1,2})\s*[:：]\s*(\d{2})$/.exec(String(v || '').trim()); return m && +m[1] < 24 && +m[2] < 60 ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+// AI 的 JSON → 和本地识别同样格式的文字（之后都走同一个可编辑预览）
+function textFromAI(type, j) {
+    if (type === 'bell') return (j.rows || []).filter(r => hhmm(r.start) && hhmm(r.end)).map(r => [r.group, r.label || (r.kind === 'break' ? '休息' : ''), hhmm(r.start) + '-' + hhmm(r.end)].filter(Boolean).join('  ')).join('\n');
+    if (type === 'grid') {
+        const days = j.days || [], head = [L('节次', 'Period'), ...days].join('\t');
+        return [head, ...(j.periods || []).map((p, i) => [`${p.label || i + 1} ${hhmm(p.start)}-${hhmm(p.end)}`.trim(), ...days.map((_, k) => tsvCell(j.cells?.[i]?.[k]))].join('\t'))].join('\n');
+    }
+    if (type === 'notice') {
+        const [y, mo, d] = String(j.date || '').split('-');
+        return [j.title || '', j.date ? `时间：${y}年${+mo}月${+d}日 ${hhmm(j.start)}${hhmm(j.end) ? '-' + hhmm(j.end) : ''}`.trim() : '', j.location ? '地点：' + j.location : '', j.notes || ''].filter(Boolean).join('\n');
+    }
+    if (type === 'scores') return [j.name || '', ...(j.scores || []).map(x => `${x.subject} ${x.score}/${x.full || ''}`.replace(/\/$/, '')), j.classRank ? '班级排名 ' + j.classRank : '', j.gradeRank ? '年级排名 ' + j.gradeRank : ''].filter(Boolean).join('\n');
+    if (type === 'questions') return (j.questions || []).map((q, i) => `${i + 1}. ${q.stem || ''}\n${(q.options || []).map((o, k) => 'ABCD'[k] + '. ' + String(o).replace(/^[A-D]\s*[.．、:：]\s*/, '')).join('\n')}${q.answer ? '\n答案：' + (Array.isArray(q.answer) ? q.answer.join('') : q.answer) : ''}${q.explanation ? '\n解析：' + q.explanation : ''}`).join('\n');
+    if (type === 'words') return (j.words || []).map(w => tsvCell(w.word) + '\t' + tsvCell(w.meaning)).join('\n');
+    if (type === 'tasks') return ['任务\t日期\t时间\t截止\t备注', ...(j.tasks || []).map(x => [x.title, x.date, x.time, x.due, x.notes].map(tsvCell).join('\t'))].join('\n');
+    return '';
+}
+async function aiTidy(type, text, basis, signal) {
+    const r = await window.campusDeskAI.request({ messages: [{ role: 'system', content: aiPrompt(type, basis) }, { role: 'user', content: String(text).slice(0, 6000) }], maxTokens: 1800, temperature: 0.1, signal });
+    const j = parseAIJSON(r.content); return { json: j, text: textFromAI(type, j) };
+}
+async function downscaledJPEG(src, max = 1600) {
+    const k = Math.min(1, max / Math.max(src.width, src.height)), c = canvasOf(src.width * k, src.height * k);
+    ctx2d(c).drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.82);
+}
+async function aiVision(type, bitmap, basis, signal) {
+    const url = await downscaledJPEG(bitmap);
+    const r = await window.campusDeskAI.request({ messages: [{ role: 'system', content: aiPrompt(type, basis) }, { role: 'user', content: [{ type: 'text', text: L('请识别这张图片并按格式输出 JSON。', 'Read this image and output the JSON.') }, { type: 'image_url', image_url: { url } }] }], maxTokens: 1800, temperature: 0.1, timeout: 120000, signal });
+    const j = parseAIJSON(r.content); return { json: j, text: textFromAI(type, j) };
+}
+
+/* =====================================================================
+ * 9. 智能导入：读入 → 判断 → 交给已有的导入预览
+ * ===================================================================== */
+async function sniffFile(file) {
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) return 'pdf';
+    if (head[0] === 0x50 && head[1] === 0x4B) return 'zip';
+    if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(file.name || '')) return 'image';
+    if ((head[0] === 0xFF && head[1] === 0xD8) || (head[0] === 0x89 && head[1] === 0x50)) return 'image';
+    return 'text';
+}
+async function pdfText(file, onStatus) {
+    const lib = await loadStudyPdf(), pdf = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true }).promise;
+    let text = '', firstPage = null;
+    try {
+        for (let n = 1; n <= Math.min(3, pdf.numPages); n++) {
+            onStatus?.(L(`正在读取 PDF 第 ${n} 页…`, `Reading PDF page ${n}…`));
+            const page = await pdf.getPage(n), { items } = await page.getTextContent();
+            const rows = [];
+            for (const it of items) { if (!it.str) continue; const y = Math.round(it.transform[5]); let r = rows.find(r => Math.abs(r.y - y) < 3); if (!r) rows.push(r = { y, parts: [] }); r.parts.push([it.transform[4], it.str]); }
+            text += rows.sort((a, b) => b.y - a.y).map(r => r.parts.sort((a, b) => a[0] - b[0]).map(p => p[1]).join(' ')).join('\n') + '\n\n';
+            if (n === 1 && text.replace(/\s/g, '').length < 20) { const v = page.getViewport({ scale: 2 }); firstPage = canvasOf(v.width, v.height); await page.render({ canvasContext: ctx2d(firstPage), viewport: v }).promise; }
+        }
+    } finally { pdf.destroy?.(); }
+    return { text: text.trim(), firstPage };
+}
+/* 统一分析入口：{file} 或 {text} → {type, text, kind, ...}。不保存任何东西。 */
+async function analyse({ file = null, text = '', basis = '', onStatus = null } = {}) {
+    const res = { kind: 'text', name: file?.name || '', text: String(text || ''), file, basis: basis || today() };
+    if (file) {
+        const kind = await sniffFile(file); res.kind = kind;
+        if (kind === 'image') {
+            res.bitmap = await createImageBitmap(file);
+            const g = await ocrGeneral(res.bitmap, null, onStatus); res.text = g.text; res.words = g.words; res.bandH = g.bandH; res.ocr = true;
+        } else if (kind === 'pdf') {
+            const p = await pdfText(file, onStatus); res.text = tidyText(p.text);
+            if (p.firstPage) { res.bitmap = p.firstPage; const g = await ocrGeneral(p.firstPage, null, onStatus); res.text = g.text; res.words = g.words; res.bandH = g.bandH; res.ocr = true; }
+        } else if (kind === 'zip') {
+            const rows = await window.campusImport.readXLSX(file);
+            res.text = rows.map(r => r.map(c => tsvCell(c && typeof c === 'object' ? (c.v ?? c.text ?? c.value ?? '') : c)).join('\t')).join('\n'); res.kind = 'xlsx';
+        } else res.text = await file.text(); // 编码识别由导入增强层的 File.prototype.text 处理（GBK 等）
+    }
+    if (/^\s*[\[{]/.test(res.text) && (res.kind === 'text')) {
+        try { res.json = JSON.parse(res.text.trim()); } catch {}
+    }
+    const c = res.json ? jsonType(res.json) : classify(res.text, { name: res.name, image: res.kind === 'image' });
+    Object.assign(res, c);
+    // 成绩单照片：自动版面常把表格拆散，按整块再读一遍，哪次读出的科目多用哪次
+    if (res.ocr && res.type === 'scores' && res.bitmap) {
+        const g2 = await ocrGeneral(res.bitmap, null, onStatus, '6');
+        if (scoresFrom(g2.text).scores.length > scoresFrom(res.text).scores.length) Object.assign(res, { text: g2.text, words: g2.words }, { why: classify(g2.text).why });
+    }
+    if (res.type === 'notice') res.notice = noticeFields(res.ocr ? noticeBlock(res.text) : res.text, res.basis);
+    return res;
+}
+function jsonType(j) {
+    const f = j?.format || '';
+    const type = /questions|mistakes/.test(f) ? 'questions' : /words/.test(f) ? 'words' : /tasks/.test(f) ? 'tasks'
+        : Array.isArray(j) && j[0] && ('word' in j[0] || '单词' in j[0]) ? 'words' : Array.isArray(j) && j[0] && ('stem' in j[0] || '题干' in j[0] || 'question' in j[0]) ? 'questions' : Array.isArray(j) && j[0] && ('title' in j[0] || 'dueDate' in j[0]) ? 'tasks' : '';
+    return { type: type || 'notice', why: [type ? L('JSON 文件', 'JSON file') : L('不认识的 JSON', 'unknown JSON')], confident: !!type, backup: /wbshare\.(export|migration)/.test(f) };
+}
+const textFile = (text, name, mime = 'text/plain') => new File(['﻿' + text], name, { type: mime });
+const clickHidden = attrs => { const b = document.createElement('button'); b.type = 'button'; b.hidden = true; Object.assign(b.dataset, attrs); document.body.append(b); b.click(); b.remove(); };
+const lastDialog = sel => [...document.querySelectorAll(sel)].at(-1);
+/* 打开对应类型已有的导入预览（都还可以改，确认后才保存） */
+async function route(res, onStatus) {
+    const type = res.type, text = res.text || '';
+    if (res.backup) return toast(L('这是工作台备份文件，请在「数据管理 › 导入原格式备份」里恢复。', 'This is a Campus Desk backup: restore it from Data management.'));
+    if (type === 'bell') {
+        let body = text, flags = [];
+        if (res.bitmap && !res.aiText) {
+            const b = await readBellSchedule(res.bitmap, null, onStatus); body = b.rows.length ? b.text : text; flags = b.rows.filter(r => r.review);
+        } else if (res.aiText) body = res.aiText;
+        clickHidden({ ttBell: '' });
+        const dlg = lastDialog('dialog.tt-bell'); if (!dlg) return toast(L('这个版本没有作息表导入', 'Bell-schedule import is not available'));
+        dlg.querySelector('[data-bell-text]').value = body; dlg.querySelector('[data-bell-parse]').click();
+        if (flags.length) flagBellPreview(flags);
+        return dlg;
+    }
+    if (type === 'grid') {
+        clickHidden({ ttImportCsv: '' });
+        const dlg = lastDialog('dialog.tt-import'); if (!dlg) return toast(L('这个版本没有课表导入', 'Timetable import is not available'));
+        dlg.querySelector('[data-tt-csv]').value = res.aiText || (res.ocr ? gridFromWords(res.words, res.bandH) : text);
+        dlg.querySelector('[data-tt-preview]').click();
+        return dlg;
+    }
+    if (type === 'ics') {
+        const file = res.file || textFile(text, 'calendar.ics', 'text/calendar');
+        const weekly = (text.match(/RRULE:FREQ=WEEKLY/g) || []).length >= 2;
+        if (weekly) {
+            clickHidden({ ttImportIcs: '' });
+            const dlg = lastDialog('dialog.tt-import'), input = dlg?.querySelector('[data-tt-file]');
+            if (input) { const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); return dlg; }
+        }
+        // 截止日期 / 一次性事件：交给「导入课程日历」（它负责 ICS → 待办与去重；选了文件就会导入，
+        // 所以智能导入里先列出事件，用户点「导入这 N 个事件」才算确认）
+        clickHidden({ icsImport: '' });
+        const dlg = lastDialog('dialog'), input = dlg?.querySelector('[data-ics-file]');
+        if (input) { const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true })); return dlg; }
+        return importPreview('tasks', file);
+    }
+    if (type === 'notice') {
+        const body = res.aiText || (res.ocr ? noticeBlock(text) : text);
+        if (!body.trim()) return toast(L('没有可用的文字', 'No text to use'));
+        const n = noticeFields(body, res.basis) || {};
+        confirmNotice(body, res.basis, n.title ? { title: n.title } : {});
+        return lastDialog('dialog');
+    }
+    if (type === 'scores') {
+        const sc = scoresFrom(res.aiText || text);
+        clickHidden({ gkAddExam: '' });
+        const dlg = lastDialog('dialog.gk-dialog'); if (!dlg) return toast(L('请先在设置里打开「考试成绩」', 'Turn on Exam scores in Settings first'));
+        if (sc.name) dlg.querySelector('[name=name]').value = sc.name;
+        for (const x of sc.scores) {
+            let row = [...dlg.querySelectorAll('.gk-row')].find(r => { const v = r.querySelector('.gk-sub').value.trim(); return v === x.subject || (x.subject === '英语' && v === '外语'); });
+            if (!row) { dlg.querySelector('[data-gk-row-add]').click(); row = [...dlg.querySelectorAll('.gk-row')].at(-1); row.querySelector('.gk-sub').value = x.subject; }
+            row.querySelector('.gk-score').value = x.score; if (x.full) row.querySelector('.gk-full').value = x.full;
+        }
+        if (sc.classRank) dlg.querySelector('[name=classRank]').value = sc.classRank;
+        if (sc.gradeRank) dlg.querySelector('[name=gradeRank]').value = sc.gradeRank;
+        dlg.querySelector('.gk-err').textContent = L(`已从${res.ocr ? '图片' : '文字'}填入 ${sc.scores.length} 科，请核对后保存。`, `Filled ${sc.scores.length} subjects — check before saving.`);
+        return dlg;
+    }
+    if (type === 'questions') {
+        if (res.file && (res.kind === 'image' || res.kind === 'pdf') && !res.aiText && questionsFrom(text).length === 0) return screenshotImport('question', res.file);
+        if (res.file && !res.ocr && res.kind !== 'pdf' && !res.aiText && (res.json || /[\t,]/.test(text.split('\n')[0]))) return importPreview('questions', res.file);
+        const qs = questionsFrom(res.aiText || text);
+        if (!qs.length) return res.file && (res.kind === 'image' || res.kind === 'pdf') ? screenshotImport('question', res.file) : toast(L('没有找到题目（需要题号或 A–D 选项）', 'No questions found (need numbers or A–D options)'));
+        const tsv = [['题干', '选项A', '选项B', '选项C', '选项D', '答案', '解析'].join('\t'), ...qs.map(r => r.map(tsvCell).join('\t'))].join('\n');
+        return importPreview('questions', textFile(tsv, L('识别的题目.tsv', 'questions.tsv'), 'text/tab-separated-values'));
+    }
+    if (type === 'words') {
+        if (res.file && !res.ocr && res.kind !== 'pdf' && !res.aiText) return importPreview('words', res.file);
+        const ws = res.aiText ? (res.aiText.split('\n').map(l => l.split('\t'))) : wordsFrom(text);
+        return importPreview('words', textFile(['单词\t释义', ...ws.map(w => w.map(tsvCell).join('\t'))].join('\n'), L('识别的单词.tsv', 'words.tsv'), 'text/tab-separated-values'));
+    }
+    if (type === 'tasks') return importPreview('tasks', res.aiText ? textFile(res.aiText, 'tasks.tsv', 'text/tab-separated-values') : res.file || textFile(text, 'tasks.txt'));
+}
+
+/* ---------- 智能导入对话框 ---------- */
+const isPhone = () => !!(window.campusDesk?.mobile || matchMedia?.('(pointer: coarse)').matches);
+function openSmartImport(initial = {}) {
+    if (typeof saveCurrentDraft === 'function' && !saveCurrentDraft()) return;
+    const dlg = document.createElement('dialog'); dlg.className = 'pi-dialog';
+    const typeOptions = Object.keys(TYPES).map(k => `<option value="${k}">${esc(TYPES[k]())}</option>`).join('');
+    dlg.innerHTML = `<form method="dialog">
+      <div class="pi-head"><h2>${L('智能导入', 'Smart import')}</h2><button type="button" class="pi-x" data-pi-close aria-label="${L('关闭', 'Close')}">×</button></div>
+      <p class="muted">${L('照片、截图、文件或直接粘贴文字都行：先判断是什么，再打开对应的导入预览。确认之前不会保存任何东西。', 'A photo, screenshot, file or pasted text: we work out what it is, then open the matching import preview. Nothing is saved until you confirm.')}</p>
+      <div class="pi-pick">
+        ${isPhone() ? `<label class="pi-btn">${L('拍照', 'Take photo')}<input type="file" accept="image/*" capture="environment" data-pi-input></label>` : ''}
+        <label class="pi-btn">${L('照片 / 截图', 'Photo / screenshot')}<input type="file" accept="image/*" data-pi-input></label>
+        <label class="pi-btn">${L('文件', 'File')}<input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.ics,.json,.pdf,text/*,application/json,application/pdf,text/calendar,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-pi-input></label>
+      </div>
+      <textarea rows="4" data-pi-text placeholder="${L('或者把文字粘贴到这里：通知、作息时间、单词表、题目、成绩……', 'Or paste text here: a notice, bell times, a word list, questions, scores…')}"></textarea>
+      <div class="button-row"><button type="button" data-pi-analyse>${L('识别粘贴的文字', 'Analyse pasted text')}</button></div>
+      <div class="pi-progress" role="status" aria-live="polite" data-pi-status></div>
+      <section class="pi-result" data-pi-result hidden>
+        <div class="pi-type"><span>${L('识别为：', 'Detected: ')}</span><select data-pi-type aria-label="${L('导入类型', 'Import type')}">${typeOptions}</select><span class="muted">${L('（可更改）', '(you can change it)')}</span></div>
+        <p class="muted pi-why" data-pi-why></p>
+        <div class="pi-summary" data-pi-summary></div>
+        <details class="pi-raw"><summary data-pi-raw-label>${L('识别出的文字（可修改）', 'Recognised text (editable)')}</summary><textarea rows="8" data-pi-ocr></textarea></details>
+        <div class="pi-ai" data-pi-ai hidden>
+          <div class="button-row"><button type="button" data-pi-tidy>${L('用 AI 整理', 'Tidy with AI')}</button><button type="button" data-pi-vision hidden>${L('用 AI 识图（图片会上传）', 'Read image with AI (uploads the image)')}</button></div>
+          <p class="muted pi-note" data-pi-ai-note></p>
+        </div>
+        <div class="button-row pi-actions"><button type="button" data-pi-cancel>${L('取消', 'Cancel')}</button><button type="button" class="primary" data-pi-go>${L('下一步：打开导入预览', 'Next: open the import preview')}</button></div>
+      </section>
+    </form>`;
+    document.body.append(dlg); dlg.showModal();
+    const $ = q => dlg.querySelector(q), status = $('[data-pi-status]');
+    let res = null, busy = false, ctrl = null;
+    const setStatus = t => { status.textContent = t || ''; };
+    const close = () => { ctrl?.abort(); dlg.close(); };
+    dlg.addEventListener('close', () => dlg.remove());
+    $('[data-pi-close]').onclick = close; $('[data-pi-cancel]').onclick = close;
+    const summary = () => {
+        const t = res.type, txt = $('[data-pi-ocr]').value;
+        let h = '';
+        $('[data-pi-go]').textContent = L('下一步：打开导入预览', 'Next: open the import preview');
+        if (t === 'notice') { const n = noticeFields(res.aiText || (res.ocr ? noticeBlock(txt) : txt), res.basis) || {}; h = `<dl class="pi-dl"><dt>${L('事项', 'Title')}</dt><dd data-user-text>${esc(n.title || '—')}</dd><dt>${L('日期', 'Date')}</dt><dd>${esc(n.date || '—')}</dd><dt>${L('时间', 'Time')}</dt><dd>${esc([n.start, n.end].filter(Boolean).join('–') || '—')}</dd><dt>${L('地点', 'Place')}</dt><dd data-user-text>${esc(n.location || '—')}</dd></dl>`; }
+        else if (t === 'scores') { const sc = scoresFrom(res.aiText || txt); h = `<p>${esc(sc.name || '')} ${sc.scores.map(x => esc(x.subject + ' ' + x.score)).join(' · ') || L('没找到分数', 'No scores found')}</p>`; }
+        else if (t === 'questions') h = `<p>${L(`找到 ${questionsFrom(res.aiText || txt).length} 道题`, `${questionsFrom(res.aiText || txt).length} questions found`)}</p>`;
+        else if (t === 'words') h = `<p>${L(`找到 ${wordsFrom(res.aiText || txt).length || (res.aiText || '').split('\n').filter(Boolean).length} 个单词`, `${wordsFrom(res.aiText || txt).length} words found`)}</p>`;
+        else if (t === 'ics') {
+            const ev = [...txt.matchAll(/SUMMARY[^:]*:(.*)/g)].map(m => m[1].trim()), weekly = (txt.match(/RRULE:FREQ=WEEKLY/g) || []).length >= 2;
+            h = `<p>${weekly ? L(`每周重复的课程 ${ev.length} 个，下一步打开课程表的 .ics 导入预览。`, `${ev.length} weekly classes — the next step opens the timetable .ics preview.`) : L(`${ev.length} 个日历事件（下一步会直接写入待办，可在待办中删除）：`, `${ev.length} calendar events (the next step adds them to your to-dos; you can delete them there):`)}</p>${weekly ? '' : `<ul class="pi-list">${ev.slice(0, 8).map(x => `<li data-user-text>${esc(x)}</li>`).join('')}</ul>`}`;
+            $('[data-pi-go]').textContent = weekly ? L('下一步：打开导入预览', 'Next: open the import preview') : L(`导入这 ${ev.length} 个事件`, `Import these ${ev.length} events`);
+        }
+        else if (t === 'bell') { const n = (txt.match(/\d{1,2}\s*[:：;]\s*\d{2}/g) || []).length; h = `<p>${res.bitmap && !res.aiText ? L('下一步会用作息表专用识别（校正表格、逐列核对时间）再读一遍。', 'The next step re-reads the photo with the bell-schedule reader (table straightening, time column check).') : L(`约 ${Math.floor(n / 2)} 个时间段`, `about ${Math.floor(n / 2)} time ranges`)}</p>`; }
+        $('[data-pi-summary]').innerHTML = h;
+    };
+    const show = () => {
+        $('[data-pi-result]').hidden = false;
+        $('[data-pi-type]').value = res.type;
+        $('[data-pi-why]').textContent = res.why?.length ? L('依据：', 'Because: ') + res.why.join(L('、', ', ')) : (res.confident ? '' : L('不太确定，请确认类型。', 'Not sure — please check the type.'));
+        $('[data-pi-ocr]').value = res.aiText || res.text || '';
+        $('[data-pi-raw-label]').textContent = res.aiText ? L('AI 整理后的内容（可修改）', 'AI-tidied content (editable)') : res.ocr ? L('识别出的文字（可修改）', 'Recognised text (editable)') : L('文字内容（可修改）', 'Text (editable)');
+        const ai = aiReady(); $('[data-pi-ai]').hidden = !ai || !(res.text || res.bitmap);
+        $('[data-pi-vision]').hidden = !res.bitmap;
+        $('[data-pi-ai-note]').textContent = ai ? (res.bitmap ? L(`「用 AI 整理」只发送识别出的文字；「用 AI 识图」会把这张图片（缩小后）发给 ${window.campusDeskAI.providerLabel()}，图片会离开本机${looksVision() ? '' : '，当前模型可能不支持图片（可换 qwen-vl、glm-4v、豆包 vision 等）'}。`, `"Tidy with AI" sends only the recognised text. "Read image with AI" uploads a downscaled copy of this image to ${window.campusDeskAI.providerLabel()} — it leaves your device${looksVision() ? '' : '; the current model may not accept images (try a qwen-vl / glm-4v / Doubao vision model)'}.`) : L(`「用 AI 整理」会把上面的文字发给 ${window.campusDeskAI.providerLabel()}。`, `"Tidy with AI" sends the text above to ${window.campusDeskAI.providerLabel()}.`)) : '';
+        summary();
+    };
+    const run = async input => {
+        if (busy) return; busy = true; dlg.classList.add('pi-busy'); $('[data-pi-result]').hidden = true;
+        const t0 = now();
+        try {
+            res = await analyse({ ...input, onStatus: t => setStatus(t + L(`（${Math.round((now() - t0) / 1000)} 秒）`, ` (${Math.round((now() - t0) / 1000)} s)`)) });
+            setStatus(res.ocr ? L(`识别完成，用时 ${((now() - t0) / 1000).toFixed(1)} 秒。照片识别不一定准，下一步的预览里都可以改。`, `Done in ${((now() - t0) / 1000).toFixed(1)} s. Photo recognition can be imperfect — everything is editable in the next step.`) : '');
+            show();
+        } catch (err) { setStatus(L('读取失败：', 'Could not read it: ') + (err?.message || err)); }
+        finally { busy = false; dlg.classList.remove('pi-busy'); }
+    };
+    dlg.addEventListener('change', e => {
+        const t = e.target;
+        if (t.matches('[data-pi-input]') && t.files?.[0]) { run({ file: t.files[0] }); t.value = ''; }
+        else if (t.matches('[data-pi-type]') && res) { res.type = t.value; res.aiText = ''; res.why = [L('手动选择', 'chosen by you')]; show(); }
+    });
+    $('[data-pi-ocr]').addEventListener('input', () => { if (!res) return; if (res.aiText) res.aiText = $('[data-pi-ocr]').value; else res.text = $('[data-pi-ocr]').value; summary(); });
+    $('[data-pi-analyse]').onclick = () => { const v = $('[data-pi-text]').value.trim(); if (!v) return setStatus(L('先粘贴一些文字', 'Paste some text first')); run({ text: v }); };
+    const aiRun = async vision => {
+        if (!res || busy) return; busy = true; ctrl = new AbortController(); dlg.classList.add('pi-busy');
+        setStatus(vision ? L('正在请 AI 识图…', 'Asking the AI to read the image…') : L('正在请 AI 整理…', 'Asking the AI to tidy the text…'));
+        try {
+            const out = vision ? await aiVision(res.type, res.bitmap, res.basis, ctrl.signal) : await aiTidy(res.type, $('[data-pi-ocr]').value, res.basis, ctrl.signal);
+            if (!out.text.trim()) throw Error(L('AI 没有整理出内容', 'The AI returned nothing usable'));
+            res.aiText = out.text; res.ai = vision ? 'vision' : 'text';
+            setStatus(L('AI 已整理好。请看一眼下面的内容，再点「下一步」到预览里核对。', 'Done. Have a look below, then go to the preview to check it.'));
+            show(); $('[data-pi-raw-label]').closest('details').open = true;
+        } catch (err) { setStatus(L('AI 整理失败：', 'AI failed: ') + (err?.message || err)); }
+        finally { busy = false; dlg.classList.remove('pi-busy'); }
+    };
+    $('[data-pi-tidy]').onclick = () => aiRun(false);
+    $('[data-pi-vision]').onclick = () => aiRun(true);
+    $('[data-pi-go]').onclick = async () => {
+        if (!res || busy) return; busy = true; dlg.classList.add('pi-busy');
+        const t0 = now();
+        try {
+            const r = { ...res, text: res.aiText ? res.text : $('[data-pi-ocr]').value };
+            const target = await route(r, t => setStatus(t + L(`（${Math.round((now() - t0) / 1000)} 秒）`, ` (${Math.round((now() - t0) / 1000)} s)`)));
+            dlg.close();
+            return target;
+        } catch (err) { setStatus(L('打开预览失败：', 'Could not open the preview: ') + (err?.message || err)); }
+        finally { busy = false; dlg.classList.remove('pi-busy'); }
+    };
+    if (initial.file) run({ file: initial.file }); else if (initial.text) { $('[data-pi-text]').value = initial.text; run({ text: initial.text }); }
+    return dlg;
+}
+
+/* ---------- 入口按钮：首页 / 待办事项、⚙ 数据管理 ---------- */
+function injectSmartButtons() {
+    const row = document.querySelector('#content .ics-row');
+    if (row && !row.querySelector('[data-pi-open]')) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.piOpen = ''; b.className = 'pi-open'; b.textContent = L('智能导入', 'Smart import');
+        b.title = L('照片、截图、文件或文字：自动识别并打开对应的导入预览', 'Photo, screenshot, file or text: detected and opened in the right import preview');
+        row.prepend(b);
+    }
+}
+const piPriorRender = render;
+render = function (...args) { const out = piPriorRender.apply(this, args); try { injectSmartButtons(); } catch (err) { console.warn(err); } return out; };
+if (typeof openDataManagement === 'function') {
+    const piPriorDM = openDataManagement;
+    openDataManagement = function (...args) {
+        const out = piPriorDM.apply(this, args);
+        const anchor = document.querySelector('#dataManagement [data-import="tasks"]');
+        if (anchor && !anchor.parentNode.querySelector('[data-pi-open]')) {
+            const b = document.createElement('button'); b.type = 'button'; b.dataset.piOpen = ''; b.textContent = L('智能导入（照片 / 截图 / 文件 / 文字）', 'Smart import (photo / screenshot / file / text)');
+            anchor.parentNode.insertBefore(b, anchor);
+        }
+        return out;
+    };
+}
+document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-pi-open]'); if (!b) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (b.closest('#dataManagement')) document.querySelector('#dataManagement')?.remove();
+    openSmartImport();
+}, true);
+if (typeof setWorkbenchLanguage === 'function') {
+    const piPriorLang = setWorkbenchLanguage;
+    setWorkbenchLanguage = function (...args) { const out = piPriorLang.apply(this, args); document.querySelectorAll('[data-pi-open]').forEach(b => b.remove()); try { render(); } catch {} return out; };
+}
+
+/* ---------- 样式 ---------- */
+const piCSS = document.createElement('style');
+piCSS.textContent = `
+.pi-dialog{width:min(720px,96vw);max-height:92vh;box-sizing:border-box;overflow:auto;padding:18px 20px}
+.pi-dialog .pi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pi-dialog .pi-head h2{margin:0;font-size:1.2rem}
+.pi-dialog .pi-x{min-width:40px;min-height:40px;font-size:20px;line-height:1}
+.pi-dialog .pi-pick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pi-dialog .pi-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid #c9d6d2;border-radius:10px;background:#f4f8f6;cursor:pointer;font-weight:600}
+.pi-dialog .pi-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pi-dialog textarea{width:100%;box-sizing:border-box;font:inherit}
+.pi-dialog .pi-progress{min-height:1.4em;margin:8px 0;color:#36504a}
+.pi-dialog.pi-busy .pi-progress::before{content:'';display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid #9bb5ad;border-top-color:transparent;border-radius:50%;animation:pi-spin .8s linear infinite;vertical-align:-1px}
+@keyframes pi-spin{to{transform:rotate(360deg)}}
+.pi-dialog .pi-type{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
+.pi-dialog .pi-type select{min-height:40px;font:inherit}
+.pi-dialog .pi-why{margin:4px 0 8px}
+.pi-dialog .pi-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:6px 0}
+.pi-dialog .pi-list{margin:4px 0 0 1.2em;padding:0}
+.pi-dialog .pi-dl dt{color:#6a7d78}.pi-dialog .pi-dl dd{margin:0;overflow-wrap:anywhere}
+.pi-dialog .pi-raw{margin:8px 0;border:1px solid #e3e8ef;border-radius:10px;padding:6px 10px}
+.pi-dialog .pi-raw summary{cursor:pointer;min-height:36px;line-height:36px}
+.pi-dialog .pi-ai{border-top:1px dashed #d5dfdc;margin-top:8px;padding-top:8px}
+.pi-dialog .pi-note{font-size:.85rem}
+.pi-dialog .button-row button{min-height:44px}
+.pi-dialog .pi-actions{justify-content:flex-end;margin-top:10px}
+.ics-row .pi-open{font-weight:600}
+dialog.tt-bell .bell-row.review .bell-flag{cursor:help}
+@media(max-width:700px){
+ .pi-dialog{width:100vw!important;max-width:100vw!important;max-height:100dvh;height:100dvh;margin:0!important;inset:0;border:0;border-radius:0;padding:14px}
+ .pi-dialog .pi-btn{flex:1 1 40%}
+ .pi-dialog .pi-actions button{flex:1}
+}`;
+document.head.append(piCSS);
+if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
+    '智能导入': 'Smart import', '智能导入（照片 / 截图 / 文件 / 文字）': 'Smart import (photo / screenshot / file / text)'
+});
+
+window.campusPhotoImport = { open: openSmartImport, analyse, route, classify, noticeBlock, noticeFields, scoresFrom, questionsFrom, wordsFrom, gridFromWords, aiTidy, aiVision, textFromAI, ocrGeneral, aiReady };
+try { render(); } catch {}
 })();
 
 </script>
