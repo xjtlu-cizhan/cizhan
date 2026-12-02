@@ -10,7 +10,7 @@
 2. 等它跑完，在这次运行页面最下面的 **Artifacts** 里下载：
    - `cizhan-windows`：`.exe` 双击安装，不需要管理员权限；
    - `cizhan-android`：`cizhan-android-arm64.apk`，传到手机上安装（需要允许「安装未知来源应用」）；
-   - `cizhan-macos`（`.dmg`）、`cizhan-linux`（`.deb`）。
+   - `cizhan-linux`（`.deb` / `.AppImage`）。
 3. 推送 `v0.1.0` 这样的标签会自动生成草稿 Release，工作台和词斩的安装包都在里面。
 
 安卓签名和工作台共用同一套仓库 Secrets（`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`）。没配置时用临时签名，只适合测试：正式发布前一定要配好，否则以后的更新装不上（要先卸载，学习进度会丢）。
