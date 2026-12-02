@@ -1,7 +1,19 @@
-# 构建工作台和词斩的桌面版 / 安卓版安装包（工作台：desktop/，词斩：desktop-cizhan/）。
-# 手动运行：GitHub 仓库 → Actions → 「桌面版与安卓版构建」→ Run workflow，完成后在本次运行页底部的 Artifacts 下载。
-# 推送 v* 标签（例如 v0.1.0）时，会自动生成一个草稿 Release，附带全部安装包。
-# 提交 Pull Request 改动了工作台或 App 代码时也会自动构建，安装包在 PR 的检查详情里下载。
+# 构建工作台和词斩的电脑版 / 安卓版安装包（工作台：desktop/，词斩：desktop-cizhan/）。
+#
+# 什么时候会运行：
+#   - 提交 Pull Request 且改动了 App 相关文件：自动构建，用来检查能不能编译；安装包在这次运行页面底部的 Artifacts 里。
+#   - 手动：GitHub → Actions →「桌面版与安卓版构建」→ Run workflow。
+#   - 发布新版本：推送 v 开头的标签，例如
+#         git tag v0.3.0 && git push origin v0.3.0
+#     全部构建完成后，最后的「发布」步骤会自动创建一个草稿 Release，附带所有安装包和 SHA256SUMS.txt。
+#     到 GitHub → Releases 检查草稿、改说明，再点 Publish。
+#
+# 不构建 Mac 版：目前没人用，而且这个仓库在 GitHub 上一直排不到 Mac 机器，会让检查一直显示失败。
+# 需要时在下面两个 matrix 里加回：
+#   - platform: macos-latest
+#     name: macos
+#     args: --target universal-apple-darwin
+# 并给 rust-toolchain 加 targets: aarch64-apple-darwin,x86_64-apple-darwin
 name: 桌面版与安卓版构建
 
 on:
@@ -16,6 +28,15 @@ on:
       - 'desktop-cizhan/**'
       - '.github/workflows/apps.yml'
 
+# 默认只读；只有最后的「发布」任务需要写权限（创建 Release）。
+permissions:
+  contents: read
+
+# 同一个 PR 推了新提交时，取消还在跑的旧构建。
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     strategy:
@@ -24,9 +45,6 @@ jobs:
         include:
           - platform: windows-latest
             name: windows
-          - platform: macos-latest
-            name: macos
-            args: --target universal-apple-darwin
           - platform: ubuntu-22.04
             name: linux
     runs-on: ${{ matrix.platform }}
@@ -41,8 +59,6 @@ jobs:
           node-version: 22
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -56,15 +72,10 @@ jobs:
 
       - run: npm ci || npm install
 
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: tauri-apps/tauri-action@v0  # 只构建；Release 由最后的「发布」任务统一创建
         with:
           projectPath: desktop
           args: ${{ matrix.args }}
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: 工作台 ${{ github.ref_name }}
-          releaseDraft: true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -72,15 +83,14 @@ jobs:
           path: |
             desktop/src-tauri/target/**/release/bundle/nsis/*.exe
             desktop/src-tauri/target/**/release/bundle/msi/*.msi
-            desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
             desktop/src-tauri/target/**/release/bundle/deb/*.deb
             desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage
           if-no-files-found: ignore
 
   android:
     # 生成可直接安装的 APK（arm64，覆盖近几年几乎所有安卓手机）。
-    # 默认用本次运行临时生成的签名，方便自己和朋友测试；上架前在仓库 Secrets 里配置
-    # ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS，改用固定签名（之后的更新才能覆盖安装）。
+    # 用仓库 Secrets 里的固定签名（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS），
+    # 这样新版本能直接覆盖安装、保留数据。没有配置 Secrets 时（例如别人的 fork）用临时签名，只适合测试。
     runs-on: ubuntu-22.04
     defaults:
       run:
@@ -142,9 +152,6 @@ jobs:
         include:
           - platform: windows-latest
             name: windows
-          - platform: macos-latest
-            name: macos
-            args: --target universal-apple-darwin
           - platform: ubuntu-22.04
             name: linux
     runs-on: ${{ matrix.platform }}
@@ -159,8 +166,6 @@ jobs:
           node-version: 22
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -174,15 +179,10 @@ jobs:
 
       - run: npm ci || npm install
 
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: tauri-apps/tauri-action@v0  # 只构建；Release 由最后的「发布」任务统一创建
         with:
           projectPath: desktop-cizhan
           args: ${{ matrix.args }}
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: 工作台 ${{ github.ref_name }}  # 与上面工作台任务同名：两边的安装包都放进同一个草稿 Release
-          releaseDraft: true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -190,7 +190,6 @@ jobs:
           path: |
             desktop-cizhan/src-tauri/target/**/release/bundle/nsis/*.exe
             desktop-cizhan/src-tauri/target/**/release/bundle/msi/*.msi
-            desktop-cizhan/src-tauri/target/**/release/bundle/dmg/*.dmg
             desktop-cizhan/src-tauri/target/**/release/bundle/deb/*.deb
             desktop-cizhan/src-tauri/target/**/release/bundle/appimage/*.AppImage
           if-no-files-found: ignore
@@ -248,3 +247,41 @@ jobs:
         with:
           name: cizhan-android
           path: desktop-cizhan/cizhan-android-arm64.apk
+
+  # ------------------------------------------------------------------ 发布（只在推送 v* 标签时运行）
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, android, cizhan-build, cizhan-android]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: 整理文件名
+        run: |
+          set -e
+          CD=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          CZ=$(jq -r .version desktop-cizhan/src-tauri/tauri.conf.json)
+          mkdir out
+          cp artifacts/campus-desk-android/*.apk                          out/CampusDesk-$CD-android-arm64.apk
+          cp artifacts/campus-desk-windows/release/bundle/nsis/*.exe      out/CampusDesk-$CD-windows-setup.exe
+          cp artifacts/campus-desk-windows/release/bundle/msi/*.msi       out/CampusDesk-$CD-windows.msi
+          cp artifacts/campus-desk-linux/release/bundle/deb/*.deb         out/CampusDesk-$CD-linux-amd64.deb
+          cp artifacts/campus-desk-linux/release/bundle/appimage/*.AppImage out/CampusDesk-$CD-linux.AppImage
+          cp artifacts/cizhan-android/*.apk                               out/CiZhan-$CZ-android-arm64.apk
+          cp artifacts/cizhan-windows/release/bundle/nsis/*.exe           out/CiZhan-$CZ-windows-setup.exe
+          cp artifacts/cizhan-windows/release/bundle/msi/*.msi            out/CiZhan-$CZ-windows.msi
+          cp artifacts/cizhan-linux/release/bundle/deb/*.deb              out/CiZhan-$CZ-linux-amd64.deb
+          cp artifacts/cizhan-linux/release/bundle/appimage/*.AppImage    out/CiZhan-$CZ-linux.AppImage
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          echo "CD=$CD" >> $GITHUB_ENV; echo "CZ=$CZ" >> $GITHUB_ENV
+          ls -la out
+      - name: 创建草稿 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --draft --prerelease \
+            --title "工作台 $CD + 词斩 $CZ" --generate-notes
