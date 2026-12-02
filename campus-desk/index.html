@@ -6659,7 +6659,8 @@ if (typeof setWorkbenchLanguage === 'function') {
     setWorkbenchLanguage = function (...args) { const r = aiPriorLanguage.apply(this, args); render(); return r; };
 }
 // 供测试/调试：不暴露密钥
-window.campusDeskAI = { configured, providerLabel: () => providerLabel(), usage, presets: Object.keys(PRESETS) };
+window.campusDeskAI = { configured, providerLabel: () => providerLabel(), usage, presets: Object.keys(PRESETS),
+    request: aiRequest, model: () => cfg().model, preset: () => cfg().preset }; // request/model/preset：供照片识别层「用 AI 整理 / 识图」复用同一配置与鉴权
 render();
 })();
 </script>
@@ -7810,6 +7811,8 @@ function bellToPeriods(rows, withEvening, group) {
     };
 }
 async function ocrImageRegion(bitmap, sel, onStatus) {
+    // 照片识别增强层（data-layer="photo"）存在时交给它：透视校正 / 纠斜 / 二值化 / 作息表后处理
+    if (window.campusPhotoOCR?.bellRegion) return window.campusPhotoOCR.bellRegion(bitmap, sel, onStatus);
     if (typeof startVocabularyOCR !== 'function') throw Error(L('这个版本没有内置文字识别', 'No built-in OCR in this build'));
     onStatus?.(L('正在载入文字识别（首次约 10–30 秒）…', 'Loading OCR (first time 10–30 s)…'));
     const worker = await startVocabularyOCR();
@@ -9285,5 +9288,820 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
 window.campusImport = {decodeBytes, parseDelimited, readXLSX, parseDateTime, parseTime, guessMapping, analyse, loadSource};
 render();
 })();
+</script>
+<script data-layer="photo">
+/* ===== 功能升级：照片 / 截图识别增强 + 智能导入 =====
+ * 学生手里的真实输入：斜拍的投影幻灯片、微信 / 钉钉通知截图、纸质课表和试题照片。
+ * 1) 识别前预处理（全部在浏览器内、离线）：自动找出文档 / 屏幕四边形并做透视校正（JS 单应性变换）、投影法纠斜、
+ *    按字高放大、背景拉平 + Sauvola 局部二值化（抗反光 / 阴影）、去掉表格横竖线。
+ * 2) 作息表专用后处理：OCR 常见错字（; ↔ :，O ↔ 0，l/I/| ↔ 1，—/一/~ ↔ -），按行位置把名称和时间配对，
+ *    时间列再用「只认数字」模式识别一遍，作息常用词纠错，不合常理的行标「待核对」。
+ * 3) 用 AI 整理 / 用 AI 识图（可选，需在 AI 页配置服务）：复用 AI 层的请求函数与密钥，结果回到同一个可编辑预览。
+ * 4) 智能导入：一个入口收照片 / 截图 / 文件 / 粘贴文字，先按规则判断类型，再交给已有的导入预览；不确认不保存。
+ * 以补丁层追加；唯一的旧代码改动是 ocrImageRegion 开头一行转交、AI 层导出 request/model（均有注释）。 */
+(() => {
+'use strict';
+const EN = () => typeof workbenchLocale === 'object' && workbenchLocale.language === 'en';
+const L = (zh, en) => EN() ? en : zh;
+const tick = () => new Promise(r => setTimeout(r, 0));
+const now = () => (typeof performance === 'object' ? performance.now() : Date.now());
+
+/* =====================================================================
+ * 1. 图像工具（灰度、积分图、Otsu、连通域、单应性）
+ * ===================================================================== */
+function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+function ctx2d(c) { return c.getContext('2d', { willReadFrequently: true }); }
+function grayOf(c) {
+    const w = c.width, h = c.height, d = ctx2d(c).getImageData(0, 0, w, h).data, g = new Uint8ClampedArray(w * h);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+    return g;
+}
+function grayCanvas(g, w, h) {
+    const c = canvasOf(w, h), x = ctx2d(c), im = x.createImageData(w, h);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) { im.data[j] = im.data[j + 1] = im.data[j + 2] = g[i]; im.data[j + 3] = 255; }
+    x.putImageData(im, 0, 0); return c;
+}
+function integral(g, w, h, withSq) {
+    const W = w + 1, s = new Float64Array(W * (h + 1)), q = withSq ? new Float64Array(W * (h + 1)) : null;
+    for (let y = 0; y < h; y++) {
+        let rs = 0, rq = 0; const o = y * w, a = (y + 1) * W, b = y * W;
+        for (let x = 0; x < w; x++) {
+            const v = g[o + x]; rs += v; s[a + x + 1] = s[b + x + 1] + rs;
+            if (q) { rq += v * v; q[a + x + 1] = q[b + x + 1] + rq; }
+        }
+    }
+    return { s, q, W };
+}
+function boxMean(g, w, h, r) {
+    const { s, W } = integral(g, w, h, false), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+        for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+            out[y * w + x] = (s[y1 * W + x1] - s[y0 * W + x1] - s[y1 * W + x0] + s[y0 * W + x0]) / ((y1 - y0) * (x1 - x0));
+        }
+    }
+    return out;
+}
+function otsu(values, mask) {
+    const hist = new Float64Array(256); let n = 0;
+    for (let i = 0; i < values.length; i++) if (!mask || mask[i]) { hist[values[i] | 0]++; n++; }
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+    let sb = 0, wb = 0, best = -1, t = 128;
+    for (let i = 0; i < 256; i++) {
+        wb += hist[i]; if (!wb) continue; const wf = n - wb; if (!wf) break;
+        sb += i * hist[i]; const mb = sb / wb, mf = (sum - sb) / wf, v = wb * wf * (mb - mf) * (mb - mf);
+        if (v > best) { best = v; t = i; }
+    }
+    return t;
+}
+function components(mask, w, h) {
+    const lab = new Int32Array(w * h).fill(-1), stack = new Int32Array(w * h), comps = [];
+    for (let i = 0; i < w * h; i++) {
+        if (!mask[i] || lab[i] >= 0) continue;
+        const id = comps.length, c = { id, area: 0, tl: [0, 0, Infinity], br: [0, 0, -Infinity], tr: [0, 0, -Infinity], bl: [0, 0, Infinity] };
+        let sp = 0; stack[sp++] = i; lab[i] = id;
+        while (sp) {
+            const k = stack[--sp], x = k % w, y = (k - x) / w; c.area++;
+            const s = x + y, d = x - y;
+            if (s < c.tl[2]) c.tl = [x, y, s]; if (s > c.br[2]) c.br = [x, y, s];
+            if (d > c.tr[2]) c.tr = [x, y, d]; if (d < c.bl[2]) c.bl = [x, y, d];
+            if (x > 0 && mask[k - 1] && lab[k - 1] < 0) { lab[k - 1] = id; stack[sp++] = k - 1; }
+            if (x < w - 1 && mask[k + 1] && lab[k + 1] < 0) { lab[k + 1] = id; stack[sp++] = k + 1; }
+            if (y > 0 && mask[k - w] && lab[k - w] < 0) { lab[k - w] = id; stack[sp++] = k - w; }
+            if (y < h - 1 && mask[k + w] && lab[k + w] < 0) { lab[k + w] = id; stack[sp++] = k + w; }
+        }
+        c.quad = [c.tl, c.tr, c.br, c.bl].map(p => [p[0], p[1]]);
+        c.quadArea = polyArea(c.quad);
+        comps.push(c);
+    }
+    return { lab, comps };
+}
+function polyArea(q) { let a = 0; for (let i = 0; i < q.length; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % q.length]; a += x1 * y2 - x2 * y1; } return Math.abs(a) / 2; }
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+// 求把单位矩形 (0..W, 0..H) 映射到四边形 q 的 3×3 单应性矩阵（8 元线性方程组，高斯消元）
+function homography(W, H, q) {
+    const src = [[0, 0], [W, 0], [W, H], [0, H]], A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+        const [x, y] = src[i], [u, v] = q[i];
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    for (let c = 0; c < 8; c++) {
+        let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+        [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+        const piv = A[c][c]; if (Math.abs(piv) < 1e-12) return null;
+        for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / piv; if (!f) continue; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+    }
+    return b.map((v, i) => v / A[i][i]).concat(1);
+}
+function warpGray(g, w, h, quad, outW, outH) {
+    const m = homography(outW, outH, quad); if (!m) return null;
+    const out = new Uint8ClampedArray(outW * outH);
+    for (let y = 0; y < outH; y++) for (let x = 0; x < outW; x++) {
+        const z = m[6] * x + m[7] * y + m[8], u = (m[0] * x + m[1] * y + m[2]) / z, v = (m[3] * x + m[4] * y + m[5]) / z;
+        const x0 = Math.floor(u), y0 = Math.floor(v);
+        if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) { out[y * outW + x] = 255; continue; }
+        const fx = u - x0, fy = v - y0, k = y0 * w + x0;
+        out[y * outW + x] = (g[k] * (1 - fx) + g[k + 1] * fx) * (1 - fy) + (g[k + w] * (1 - fx) + g[k + w + 1] * fx) * fy;
+    }
+    return out;
+}
+function scaleGray(g, w, h, nw, nh) {
+    const c = canvasOf(nw, nh), x = ctx2d(c); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(grayCanvas(g, w, h), 0, 0, nw, nh); return grayOf(c);
+}
+
+/* =====================================================================
+ * 2. 预处理：找文档 → 透视校正 → 纠斜 → 裁边 → 放大 → 二值化 → 去表格线
+ * ===================================================================== */
+// 在缩小图上找最大的亮色四边形（纸 / 投影屏 / 截图里的卡片）。找不到可信的就返回 null（用整张图）。
+function findDocument(g, w, h) {
+    const k = Math.min(1, 360 / Math.max(w, h)), sw = Math.max(8, Math.round(w * k)), sh = Math.max(8, Math.round(h * k));
+    const small = scaleGray(g, w, h, sw, sh), blur = boxMean(small, sw, sh, 2), b8 = Uint8ClampedArray.from(blur);
+    const pick = (mask) => {
+        const { comps } = components(mask, sw, sh); if (!comps.length) return null;
+        return comps.reduce((a, c) => c.area > a.area ? c : a);
+    };
+    const t1 = otsu(b8), m1 = new Uint8Array(sw * sh); for (let i = 0; i < m1.length; i++) m1[i] = b8[i] > t1;
+    const c1 = pick(m1); if (!c1) return null;
+    const candidates = [c1];
+    // 第二层：在第一层亮区内部再分一次（墙面 / 天花板 和 投影屏 亮度接近时）
+    const inC1 = new Uint8Array(sw * sh); { const { lab } = components(m1, sw, sh); for (let i = 0; i < lab.length; i++) inC1[i] = lab[i] === c1.id; }
+    const t2 = otsu(b8, inC1), m2 = new Uint8Array(sw * sh); for (let i = 0; i < m2.length; i++) m2[i] = inC1[i] && b8[i] > t2;
+    const c2 = pick(m2); if (c2) candidates.push(c2);
+    // 真正的纸 / 屏幕边缘两侧亮度差明显；反光光斑、渐变的边缘很软
+    const edge = c => {
+        const q = c.quad, cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+        let worst = Infinity, total = 0, edges = 0;
+        for (let i = 0; i < 4; i++) {
+            let sum = 0, n = 0;
+            const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % 4], len = Math.hypot(x2 - x1, y2 - y1) || 1;
+            let nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+            if ((cx - (x1 + x2) / 2) * nx + (cy - (y1 + y2) / 2) * ny < 0) { nx = -nx; ny = -ny; } // 指向内侧
+            for (let t = 0.15; t <= 0.85; t += 0.05) {
+                const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t, at = (x, y) => b8[Math.min(sh - 1, Math.max(0, Math.round(y))) * sw + Math.min(sw - 1, Math.max(0, Math.round(x)))];
+                const ix = px + nx * 4, iy = py + ny * 4, ox = px - nx * 4, oy = py - ny * 4;
+                if (ox < 0 || oy < 0 || ox >= sw || oy >= sh) continue; // 贴着图片边缘的边不计
+                sum += at(ix, iy) - at(ox, oy); n++;
+            }
+            if (n >= 4) { worst = Math.min(worst, sum / n); total += sum / n; edges++; } // 只算不贴图片边缘的边
+        }
+        return edges ? { worst, mean: total / edges } : { worst: 99, mean: 99 };
+    };
+    if (window.__photoDebug) window.__photoDebug.doc = [c1, c2].filter(Boolean).map(c => ({ area: c.area / (sw * sh), rect: c.area / c.quadArea, qa: c.quadArea / (sw * sh), edge: edge(c), quad: c.quad.map(p => [p[0] / k, p[1] / k].map(Math.round)) }));
+    // 第一层：各边平均清楚即可（被照片边缘截断的一边不清楚）；第二层（在亮区里再分）：每条边都必须清楚，防止把反光光斑当成文档
+    const ok = (c, strict) => c.area >= 0.08 * sw * sh && c.quadArea > 0 && c.area / c.quadArea >= 0.72 && c.quadArea <= 0.93 * sw * sh && edge(c)[strict ? 'worst' : 'mean'] >= 18;
+    let best = null;
+    if (c2 && ok(c2, true) && c2.area / c2.quadArea >= 0.85 && c2.quadArea >= 0.2 * c1.quadArea) best = c2;
+    else if (ok(c1, false)) best = c1;
+    if (!best) return null;
+    // 四边形稍微外扩 2%，别切掉表格外框
+    const cx = best.quad.reduce((s, p) => s + p[0], 0) / 4, cy = best.quad.reduce((s, p) => s + p[1], 0) / 4;
+    const quad = best.quad.map(([x, y]) => [Math.min(sw, Math.max(0, cx + (x + 0.5 - cx) * 1.02)) / k, Math.min(sh, Math.max(0, cy + (y + 0.5 - cy) * 1.02)) / k]);
+    return { quad, rect: best.area / best.quadArea, level: best === c2 ? 2 : 1 };
+}
+// 墨迹掩码（局部均值法），用于纠斜 / 估字高
+function inkMask(g, w, h, r = 8, off = 14, paperOnly = false) {
+    const m = boxMean(g, w, h, r), out = new Uint8Array(w * h);
+    let floor = 0;
+    if (paperOnly) { // 只看「纸面」上的墨迹：暗背景（屏幕外、桌面）和亮暗交界不算
+        const s = Array.from(m).filter((_, i) => i % 7 === 0).sort((a, b) => a - b); floor = s[Math.floor(s.length * 0.9)] * 0.62;
+    }
+    for (let i = 0; i < out.length; i++) out[i] = g[i] < m[i] - off && m[i] > floor ? 1 : 0;
+    if (paperOnly) { // 再去掉靠近暗区的像素（交界处的长条会误导纠斜）
+        const dark = new Uint8ClampedArray(w * h); for (let i = 0; i < dark.length; i++) dark[i] = m[i] <= floor ? 255 : 0;
+        const near = boxMean(dark, w, h, r * 2); for (let i = 0; i < out.length; i++) if (near[i] > 2) out[i] = 0;
+    }
+    return out;
+}
+function removeLongRuns(ink, w, h, minH, minV, pad = 1, hist = null) {
+    const kill = new Uint8Array(w * h);
+    if (hist) { hist.rows = new Uint32Array(h); hist.cols = new Uint32Array(w); hist.colMax = new Uint32Array(w); hist.runs = []; }
+    if (minH) for (let y = 0; y < h; y++) {
+        let x = 0; while (x < w) {
+            if (!ink[y * w + x]) { x++; continue; }
+            let e = x; while (e < w && ink[y * w + e]) e++;
+            if (e - x >= minH && hist) { hist.rows[y] += e - x; hist.runs.push([x, e, y]); }
+            if (e - x >= minH) for (let yy = Math.max(0, y - pad); yy <= Math.min(h - 1, y + pad); yy++) for (let xx = x; xx < e; xx++) kill[yy * w + xx] = 1;
+            x = e;
+        }
+    }
+    if (minV) for (let x = 0; x < w; x++) {
+        let y = 0; while (y < h) {
+            if (!ink[y * w + x]) { y++; continue; }
+            let e = y; while (e < h && ink[e * w + x]) e++;
+            if (e - y >= minV && hist) { hist.cols[x] += e - y; hist.colMax[x] = Math.max(hist.colMax[x], e - y); }
+            if (e - y >= minV) for (let xx = Math.max(0, x - pad); xx <= Math.min(w - 1, x + pad); xx++) for (let yy = y; yy < e; yy++) kill[yy * w + xx] = 1;
+            y = e;
+        }
+    }
+    let n = 0; for (let i = 0; i < ink.length; i++) if (kill[i] && ink[i]) { ink[i] = 0; n++; }
+    return n;
+}
+// 投影法纠斜：在 ±15° 内找让行投影最「尖」的角度
+function skewAngle(g, w, h) {
+    const k = Math.min(1, 900 / Math.max(w, h)), sw = Math.round(w * k), sh = Math.round(h * k);
+    const s = scaleGray(g, w, h, sw, sh), ink = inkMask(s, sw, sh, 6, 12, true);
+    removeLongRuns(ink, sw, sh, 0, Math.round(sh * 0.12), 0); // 竖线不参与（横线正好帮助判断角度）
+    const xs = [], ys = []; let step = 1, count = 0; for (let i = 0; i < ink.length; i++) count += ink[i];
+    if (count < 200) return 0;
+    step = Math.max(1, Math.round(count / 40000));
+    for (let i = 0, c = 0; i < ink.length; i++) if (ink[i] && (c++ % step === 0)) { xs.push(i % sw - sw / 2); ys.push(Math.floor(i / sw) - sh / 2); }
+    const score = deg => {
+        const t = deg * Math.PI / 180, sn = Math.sin(t), cs = Math.cos(t), off = sw + sh, hist = new Float64Array(2 * off + 2);
+        for (let i = 0; i < xs.length; i++) hist[Math.round(ys[i] * cs - xs[i] * sn) + off]++;
+        let v = 0; for (const n of hist) v += n * n; return v;
+    };
+    let best = 0, bs = -1;
+    for (let a = -15; a <= 15; a += 1) { const v = score(a); if (v > bs) { bs = v; best = a; } }
+    let fine = best; for (let a = best - 1; a <= best + 1.001; a += 0.1) { const v = score(a); if (v > bs) { bs = v; fine = a; } }
+    return Math.round(fine * 10) / 10;
+}
+function rotateGray(g, w, h, deg) {
+    const t = deg * Math.PI / 180, c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t));
+    const nw = Math.round(w * c + h * s), nh = Math.round(w * s + h * c), cv = canvasOf(nw, nh), x = ctx2d(cv);
+    x.fillStyle = '#fff'; x.fillRect(0, 0, nw, nh); x.translate(nw / 2, nh / 2); x.rotate(-t); x.imageSmoothingQuality = 'high';
+    x.drawImage(grayCanvas(g, w, h), -w / 2, -h / 2);
+    return { g: grayOf(cv), w: nw, h: nh };
+}
+// 估计正文行高（多个竖条分别做行投影，取偏小的分位数——表格里的小字才是要识别的）
+function bandHeights(ink, w, h) {
+    const strips = 4, sw = Math.floor(w / strips), out = [], meds = [];
+    for (let s = 0; s < strips; s++) {
+        const x0 = s * sw, x1 = s === strips - 1 ? w : x0 + sw, minInk = Math.max(2, (x1 - x0) * 0.01);
+        let start = -1, mine = [];
+        for (let y = 0; y <= h; y++) {
+            let n = 0; if (y < h) for (let x = x0; x < x1; x++) n += ink[y * w + x];
+            if (n >= minInk) { if (start < 0) start = y; }
+            else if (start >= 0) { const hh = y - start; if (hh >= 5) mine.push(hh); start = -1; }
+        }
+        mine.sort((a, b) => a - b); out.push(...mine);
+        if (mine.length >= 4) meds.push(mine[Math.floor(mine.length / 2)]);
+    }
+    // 各竖条行高的中位数里取最小的（表格小字所在的竖条），噪点短带（<5px）不算
+    out.sort((a, b) => a - b);
+    return meds.length ? Math.min(...meds) : out.length ? out[Math.floor(out.length / 2)] : 0;
+}
+function contentBox(ink, w, h) {
+    const rows = new Uint32Array(h), cols = new Uint32Array(w);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink[y * w + x]) { rows[y]++; cols[x]++; }
+    const span = (arr, len, min) => { let a = 0, b = len - 1; while (a < len && arr[a] < min) a++; while (b > a && arr[b] < min) b--; return [a, b]; };
+    const [y0, y1] = span(rows, h, Math.max(2, w * 0.004)), [x0, x1] = span(cols, w, Math.max(2, h * 0.004));
+    return { x0, y0, x1, y1 };
+}
+function sauvola(g, w, h, r, k = 0.22, R = 128) {
+    const { s, q, W } = integral(g, w, h, true), out = new Uint8ClampedArray(w * h);
+    for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+        for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), n = (y1 - y0) * (x1 - x0);
+            const sum = s[y1 * W + x1] - s[y0 * W + x1] - s[y1 * W + x0] + s[y0 * W + x0];
+            const sq = q[y1 * W + x1] - q[y0 * W + x1] - q[y1 * W + x0] + q[y0 * W + x0];
+            const m = sum / n, sd = Math.sqrt(Math.max(0, sq / n - m * m));
+            // 平坦区域（标准差很小）一律当底色，避免把噪点 / 摩尔纹判成墨迹
+            out[y * w + x] = (sd > 6 && g[y * w + x] < m * (1 + k * (sd / R - 1))) ? 0 : 255;
+        }
+    }
+    return out;
+}
+// 背景估计：缩小 → 最大值滤波（抹掉深色文字）→ 模糊 → 放大；原图 ÷ 背景 = 光照均匀的图，再拉伸对比度
+function flatten(g, w, h, bh) {
+    const k = Math.min(1, Math.max(0.05, 6 / Math.max(6, bh))), sw = Math.max(4, Math.round(w * k)), sh = Math.max(4, Math.round(h * k));
+    const s = scaleGray(g, w, h, sw, sh), mx = new Uint8ClampedArray(sw * sh), r = 2;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+        let m = 0; for (let yy = Math.max(0, y - r); yy <= Math.min(sh - 1, y + r); yy++) for (let xx = Math.max(0, x - r); xx <= Math.min(sw - 1, x + r); xx++) { const v = s[yy * sw + xx]; if (v > m) m = v; }
+        mx[y * sw + x] = m;
+    }
+    const bl = Uint8ClampedArray.from(boxMean(mx, sw, sh, 2)), bg = scaleGray(bl, sw, sh, w, h), out = new Uint8ClampedArray(w * h);
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < out.length; i++) { const v = Math.min(255, 255 * g[i] / Math.max(16, bg[i])); out[i] = v; hist[v | 0]++; }
+    // 拉伸：1% 分位作为黑；底色（像素多数，取 25% 分位）以上全部变白——顺带压掉摩尔纹、纸纹
+    const q = f => { let acc = 0, v = 0; for (; v < 255; v++) { acc += hist[v]; if (acc > out.length * f) break; } return v; };
+    const lo = Math.min(q(0.01), 160), hi = Math.max(lo + 40, q(0.25) - 4);
+    for (let i = 0; i < out.length; i++) out[i] = (out[i] - lo) * 255 / (hi - lo);
+    return out;
+}
+// 从去掉的横线 / 竖线投影里找表格：横线 y 位置、竖线 x 位置、表格外框
+function tableLines(hist, w, h, bh) {
+    const peaks = (arr, len, min, gap, maxArr = null, minRun = 0) => {
+        const out = []; let i = 0;
+        while (i < len) {
+            if (!arr[i]) { i++; continue; }
+            let j = i, sum = 0, wsum = 0, mx = 0; while (j < len && (arr[j] || (j + 1 < len && arr[j + 1] && j - i < gap))) { sum += arr[j]; wsum += arr[j] * j; if (maxArr) mx = Math.max(mx, maxArr[j]); j++; }
+            if (sum >= min && (!maxArr || mx >= minRun)) out.push({ at: wsum / sum, len: sum }); i = j;
+        }
+        return out;
+    };
+    const lineT = Math.max(2, bh / 12); // 线粗约几像素：合并相邻行
+    let hl = peaks(hist.rows, h, w * 0.25, lineT);
+    if (hl.length < 4) return null;
+    const y0 = hl[0].at, y1 = hl.at(-1).at;
+    // 竖线：必须有一段足够长的连续竖线（大号文字的竖笔画再多也只是短段）
+    let vl = peaks(hist.cols, w, (y1 - y0) * 0.18, lineT, hist.colMax, Math.max(bh * 4, (y1 - y0) * 0.15));
+    // 去掉挨得太近的线（同一条线的两边缘）
+    const thin = ls => ls.filter((l, i) => !i || l.at - ls[i - 1].at > bh * 0.5);
+    hl = thin(hl); vl = thin(vl);
+    if (vl.length < 2) vl = [{ at: 0, len: 0 }, { at: w - 1, len: 0 }];
+    // 每条横线的左右范围；取中位数作为表格左右边界，宽度明显不同的（图片边缘、屏幕边框）不算表格线
+    const ext = hl.map(l => { const rs = hist.runs.filter(r => Math.abs(r[2] - l.at) <= lineT * 2); return { at: l.at, x0: Math.min(...rs.map(r => r[0])), x1: Math.max(...rs.map(r => r[1])) }; });
+    const med = a => a.slice().sort((p, q) => p - q)[Math.floor(a.length / 2)];
+    const mx0 = med(ext.map(e => e.x0)), mx1 = med(ext.map(e => e.x1)), mw = mx1 - mx0;
+    const good = ext.filter(e => Math.abs((e.x1 - e.x0) - mw) < mw * 0.25 || (e.x0 >= mx0 - mw * 0.1 && e.x1 <= mx1 + mw * 0.1));
+    if (good.length < 3) return null;
+    return { h: good.map(l => Math.round(l.at)), v: vl.map(l => Math.round(l.at)), x0: mx0, x1: mx1, y0: Math.round(good[0].at), y1: Math.round(good.at(-1).at) };
+}
+/* 预处理主函数。src：ImageBitmap / canvas / img；sel：可选框选区域。返回给 Tesseract 的画布与诊断信息 */
+async function prepare(src, sel, opts = {}) {
+    const t0 = now(), info = {};
+    const maxSide = opts.maxSide || 3200;
+    const sx = sel?.x || 0, sy = sel?.y || 0, sW = sel?.w || src.width, sH = sel?.h || src.height;
+    const k0 = Math.min(1, maxSide / Math.max(sW, sH));
+    let w = Math.max(1, Math.round(sW * k0)), h = Math.max(1, Math.round(sH * k0));
+    const c0 = canvasOf(w, h); ctx2d(c0).drawImage(src, sx, sy, sW, sH, 0, 0, w, h);
+    let g = grayOf(c0);
+    await tick();
+    // 1) 文档四边形 + 透视校正（用户已框选时也做：框里可能仍是斜拍的表）
+    if (opts.detect !== false) {
+        const doc = findDocument(g, w, h);
+        if (doc) {
+            const q = doc.quad, ow = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2]))), oh = Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2])));
+            const warped = ow > 40 && oh > 40 ? warpGray(g, w, h, q, ow, oh) : null;
+            if (warped) { g = warped; w = ow; h = oh; info.quad = q.map(p => p.map(Math.round)); info.docLevel = doc.level; }
+        }
+    }
+    await tick();
+    // 2) 纠斜
+    const angle = opts.deskew === false ? 0 : skewAngle(g, w, h);
+    if (Math.abs(angle) >= 0.3) ({ g, w, h } = rotateGray(g, w, h, angle));
+    info.angle = angle;
+    await tick();
+    // 3) 估字高 + 裁掉空白边
+    const k1 = Math.min(1, 1000 / Math.max(w, h)), aw = Math.round(w * k1), ah = Math.round(h * k1);
+    const a = scaleGray(g, w, h, aw, ah), ink = inkMask(a, aw, ah, Math.max(6, Math.round(Math.min(aw, ah) / 60)), 10);
+    removeLongRuns(ink, aw, ah, Math.round(aw * 0.18), Math.round(ah * 0.08), 1);
+    const bands = bandHeights(ink, aw, ah);
+    const box = contentBox(ink, aw, ah), pad = Math.round(Math.max(aw, ah) * 0.02);
+    const cx0 = Math.max(0, Math.round((box.x0 - pad) / k1)), cy0 = Math.max(0, Math.round((box.y0 - pad) / k1));
+    const cx1 = Math.min(w, Math.round((box.x1 + pad) / k1)), cy1 = Math.min(h, Math.round((box.y1 + pad) / k1));
+    if (cx1 - cx0 > 40 && cy1 - cy0 > 40 && (cx1 - cx0) * (cy1 - cy0) < w * h * 0.97) {
+        const cw = cx1 - cx0, ch = cy1 - cy0, cg = new Uint8ClampedArray(cw * ch);
+        for (let y = 0; y < ch; y++) cg.set(g.subarray((y + cy0) * w + cx0, (y + cy0) * w + cx0 + cw), y * cw);
+        g = cg; w = cw; h = ch;
+    }
+    const pick = bands;
+    const bandH = pick ? pick / k1 : Math.max(12, h / 40);
+    info.bandH = Math.round(bandH * 10) / 10;
+    // 4) 放大到合适字高（约 40px 行高），限制总像素（手机内存 / 速度）
+    const target = opts.targetBand || 40, maxPx = opts.maxPixels || 6e6;
+    let scale = Math.min(4, Math.max(0.6, target / bandH));
+    if (w * h * scale * scale > maxPx) scale = Math.sqrt(maxPx / (w * h));
+    const nw = Math.round(w * scale), nh = Math.round(h * scale);
+    if (Math.abs(scale - 1) > 0.05) { g = scaleGray(g, w, h, nw, nh); w = nw; h = nh; }
+    info.scale = Math.round(scale * 100) / 100;
+    await tick();
+    // 5) 背景拉平（去反光 / 阴影）→ Sauvola 二值化 → 去表格线
+    const bh = bandH * scale;
+    const flat = flatten(g, w, h, bh);
+    const bin = sauvola(flat, w, h, Math.max(12, Math.round(bh * 0.9)), opts.k ?? 0.12);
+    const ink2 = new Uint8Array(w * h); for (let i = 0; i < ink2.length; i++) ink2[i] = bin[i] ? 0 : 1;
+    const before = Uint8Array.from(ink2), hist = {};
+    info.linesRemoved = opts.keepLines ? 0 : removeLongRuns(ink2, w, h, Math.max(Math.round(bh * 3.2), 60), Math.max(Math.round(bh * 1.9), 40), Math.max(1, Math.round(bh / 30)), hist);
+    const table = opts.keepLines ? null : tableLines(hist, w, h, bh);
+    if (table) info.table = { rows: table.h.length - 1, vlines: table.v.length };
+    const gray = opts.output !== 'binary', out = gray ? flat : bin;
+    for (let i = 0; i < ink2.length; i++) if (gray) { if (before[i] && !ink2[i]) out[i] = 255; } else out[i] = ink2[i] ? 0 : 255;
+    info.size = [w, h]; info.ms = Math.round(now() - t0);
+    return { canvas: grayCanvas(out, w, h), w, h, bandH: bh, info, table };
+}
+
+/* =====================================================================
+ * 3. OCR 引擎：复用内置 Tesseract（startVocabularyOCR），会话内复用一个 worker，空闲 90 秒释放
+ * ===================================================================== */
+let workerPromise = null, idleTimer = 0, busy = 0;
+async function getWorker(onStatus) {
+    if (typeof startVocabularyOCR !== 'function') throw Error(L('这个版本没有内置文字识别', 'No built-in OCR in this build'));
+    clearTimeout(idleTimer); busy++;
+    if (!workerPromise) {
+        onStatus?.(L('正在载入文字识别（首次约 5–30 秒）…', 'Loading OCR (first time 5–30 s)…'));
+        workerPromise = startVocabularyOCR();
+        workerPromise.catch(() => { workerPromise = null; });
+    }
+    return workerPromise;
+}
+function releaseWorker() {
+    busy = Math.max(0, busy - 1); clearTimeout(idleTimer);
+    if (!busy) idleTimer = setTimeout(async () => { const p = workerPromise; workerPromise = null; try { (await p)?.terminate(); } catch {} }, 90000);
+}
+// 换语言模型（chi_sim / eng / eng+chi_sim）：worker 内已有模型数据，切换只需几十毫秒
+const langOf = new WeakMap();
+async function useLang(worker, lang) {
+    if ((langOf.get(worker) || 'eng+chi_sim') === lang || typeof worker.reinitialize !== 'function') return;
+    try { await worker.reinitialize(lang); langOf.set(worker, lang); } catch {}
+}
+async function recognize(worker, canvas, params = {}, lang = 'eng+chi_sim') {
+    await useLang(worker, lang);
+    await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '', preserve_interword_spaces: '0', ...params });
+    const { data } = await worker.recognize(canvas, {}, { text: true, blocks: true });
+    const words = [];
+    let line = 0;
+    for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
+        line++;
+        for (const wd of l.words || []) {
+            const t = String(wd.text || '').trim(); if (!t) continue;
+            words.push({ text: t, conf: wd.confidence ?? 0, x0: wd.bbox.x0, y0: wd.bbox.y0, x1: wd.bbox.x1, y1: wd.bbox.y1, line: recognize.seq + ':' + line });
+        }
+    }
+    recognize.seq++;
+    return { text: data.text || '', words, conf: data.confidence ?? 0 };
+}
+recognize.seq = 0;
+// 按位置把词聚成行（与 Tesseract 的版面分析无关，换 psm 结果也可比）
+function wordsToRows(words, lineH) {
+    const ws = words.filter(w => w.y1 > w.y0).map(w => ({ ...w, yc: (w.y0 + w.y1) / 2, h: w.y1 - w.y0 })).sort((a, b) => a.yc - b.yc);
+    const rows = [];
+    // Tesseract 自己的分行（能跟住轻微倾斜）优先；没有行号的再按 y 聚类
+    const byLine = new Map();
+    for (const w of ws) if (w.line != null) { if (!byLine.has(w.line)) byLine.set(w.line, []); byLine.get(w.line).push(w); }
+    for (const ln of byLine.values()) rows.push({ yc: ln.reduce((s, x) => s + x.yc, 0) / ln.length, words: ln });
+    for (const w of ws) {
+        if (w.line != null) continue;
+        const tol = Math.max(lineH * 0.45, 4);
+        let row = rows.find(r => Math.abs(r.yc - w.yc) < tol);
+        if (!row) rows.push(row = { yc: w.yc, words: [] });
+        row.words.push(w); row.yc = row.words.reduce((s, x) => s + x.yc, 0) / row.words.length;
+    }
+    for (const r of rows) {
+        r.words.sort((a, b) => a.x0 - b.x0);
+        // 按横向间距分成单元格（间距超过约一个字高视为换格）
+        r.cells = []; let cur = null;
+        for (const w of r.words) {
+            if (!cur || w.x0 - cur.x1 > lineH * 0.9) r.cells.push(cur = { words: [], x0: w.x0, x1: w.x1 });
+            cur.words.push(w); cur.x1 = Math.max(cur.x1, w.x1);
+        }
+        for (const c of r.cells) { c.text = joinWords(c.words.map(w => w.text)); c.conf = Math.min(...c.words.map(w => w.conf)); }
+        r.text = r.cells.map(c => c.text).join('  ');
+        r.y0 = Math.min(...r.words.map(w => w.y0)); r.y1 = Math.max(...r.words.map(w => w.y1));
+    }
+    return rows.sort((a, b) => a.yc - b.yc);
+}
+const CJK = '㐀-鿿豈-﫿';
+const joinWords = parts => parts.join(' ').replace(new RegExp(`([${CJK}])\\s+(?=[${CJK}])`, 'g'), '$1');
+// 中文 OCR 文本：去掉汉字之间多余的空格、全角转半角
+function tidyText(text) {
+    return String(text || '').normalize('NFKC').split('\n').map(l => l.replace(new RegExp(`([${CJK}])\\s+(?=[${CJK}，。：；！？、（）【】])`, 'g'), '$1')
+        .replace(new RegExp(`([，。：；！？、（）【】])\\s+(?=[${CJK}])`, 'g'), '$1').replace(/[ \t]+$/g, '')).join('\n');
+}
+
+/* =====================================================================
+ * 4. 作息表后处理
+ * ===================================================================== */
+const SECTION = /^(?:上午|下午|晚上|中午|午休|初中|高中|年别|项目|时间|节次|作息时间表?|时间\/?节次)$/;
+const BELL_VOCAB = ['阳光体育', '眼保健操', '午餐', '午饭', '午休', '晚自修', '晚自习', '大课间', '跑操', '课间操', '广播操', '室内操', '晨会', '早读', '晨读', '晚餐', '晚饭', '升旗', '班会', '休息', '午睡', '自修', '大休息'];
+const NUMS = '一二三四五六七八九十';
+// 数字上下文里的常见错字
+function fixDigits(s) {
+    s = String(s || '').normalize('NFKC');
+    s = s.replace(/(?<=[\d:]\s?)[OoQD〇口]|[OoQD〇口](?=\s?[\d:])/g, '0')
+        .replace(/[lI|!丨](?=\s?:?\s?\d)|(?<=\d\s?:?\s?)[lI|!丨]/g, '1')
+        .replace(/(?<=\d)[Ss](?=\d)|(?<=:)[Ss]|[Ss](?=\d\b)/g, '5').replace(/(?<=\d)B|B(?=\d)/g, '8').replace(/(?<=\d)[Zz]|[Zz](?=\d)/g, '2');
+    // 冒号：全角、分号、点、逗号、中间点（OCR 常把冒号认成这些）
+    s = s.replace(/(\d)\s*[：∶;；．·,，'`:]\s*(?=\d)/g, '$1:').replace(/(\d)\s*\.\s*(?=\d{2}\b)/g, '$1:');
+    return s;
+}
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const fromMin = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/* 一行文字里找所有时刻。容忍 OCR 把冒号认成 ; , . | 1 等、冒号丢失（800 / 1005）、数字间多空格。 */
+const DASHY = /[-–—―~～一_至到=]/;
+function clockTimes(line) {
+    const s = fixDigits(line), groups = [], re = /\d+/g; let m;
+    while ((m = re.exec(s))) groups.push({ d: m[0], i: m.index, e: m.index + m[0].length });
+    const colonish = (a, b) => { const between = s.slice(a.e, b.i); return between.replace(/\s/g, '').length <= 2 && !DASHY.test(between) && between.length <= 4; };
+    const out = [], ok = (h, mm) => h <= 23 && mm <= 59;
+    for (let k = 0; k < groups.length;) {
+        const g = groups[k], n1 = groups[k + 1], n2 = groups[k + 2];
+        if (g.d.length <= 2 && n1 && n1.d.length === 2 && colonish(g, n1) && ok(+g.d, +n1.d)) {
+            out.push({ min: +g.d * 60 + +n1.d, index: g.i, end: n1.e, guessed: !/:/.test(s.slice(g.e, n1.i)) }); k += 2; continue;
+        }
+        // 冒号被认成数字（常见 1 / 5 / 7 / 9）：14 ;135 / 11 1 40 / 13 5 45 / 10 705 / 155 05 / 87 40
+        const CL = /^[1579]$/;
+        if (g.d.length <= 2 && n1 && n1.d.length === 3 && CL.test(n1.d[0]) && colonish(g, n1) && ok(+g.d, +n1.d.slice(1))) {
+            out.push({ min: +g.d * 60 + +n1.d.slice(1), index: g.i, end: n1.e, guessed: true }); k += 2; continue;
+        }
+        if (g.d.length <= 2 && n1 && CL.test(n1.d) && n2 && n2.d.length === 2 && colonish(g, n1) && colonish(n1, n2) && ok(+g.d, +n2.d)) {
+            out.push({ min: +g.d * 60 + +n2.d, index: g.i, end: n2.e, guessed: true }); k += 3; continue;
+        }
+        if (g.d.length === 3 && CL.test(g.d[2]) && n1 && n1.d.length === 2 && colonish(g, n1) && ok(+g.d.slice(0, 2), +n1.d) && +g.d.slice(0, 2) >= 5) {
+            out.push({ min: +g.d.slice(0, 2) * 60 + +n1.d, index: g.i, end: n1.e, guessed: true }); k += 2; continue;
+        }
+        if (g.d.length === 2 && +g.d > 23 && CL.test(g.d[1]) && n1 && n1.d.length === 2 && colonish(g, n1) && ok(+g.d[0], +n1.d) && +g.d[0] >= 5) {
+            out.push({ min: +g.d[0] * 60 + +n1.d, index: g.i, end: n1.e, guessed: true }); k += 2; continue;
+        }
+        // 冒号丢失：800 / 1005 / 13155（中间一位是冒号）
+        if (g.d.length === 3 || g.d.length === 4) { const h = +g.d.slice(0, -2), mm = +g.d.slice(-2); if (ok(h, mm) && h >= 5) out.push({ min: h * 60 + mm, index: g.i, end: g.e, guessed: true, bare: true }); k++; continue; }
+        if (g.d.length === 5 && /[1579]/.test(g.d[2])) { const h = +g.d.slice(0, 2), mm = +g.d.slice(3); if (ok(h, mm)) out.push({ min: h * 60 + mm, index: g.i, end: g.e, guessed: true }); k++; continue; }
+        k++;
+    }
+    return { s, times: out };
+}
+/* 一行文字里找时间段。返回 {start,end,index,endIndex,guessed} 或 null */
+function timePair(line) {
+    const { s, times } = clockTimes(line);
+    for (let i = 0; i + 1 < times.length; i++) {
+        const a = times[i], b = times[i + 1], between = s.slice(a.end, b.index);
+        if (between.length > 12 || /[一-鿿]{2,}/.test(between.replace(/一/g, ''))) continue;
+        if (a.min < 5 * 60 || b.min <= a.min || b.min - a.min > 180) continue;
+        if (a.bare && b.bare && /^20\d\d$/.test(s.slice(a.index, a.end))) continue; // 2024—2025 学年
+        return { start: fromMin(a.min), end: fromMin(b.min), index: a.index, endIndex: b.end, guessed: a.guessed || b.guessed };
+    }
+    return null;
+}
+function hamming(a, b) { let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; return d; }
+function fixLabel(raw) {
+    let s = String(raw || '').normalize('NFKC').replace(/\s+/g, '');
+    s = s.replace(/[|｜_“”‘’\[\]{}<>「」'"`~^*#@$%&=+\\/]/g, '').replace(/^[-—–:：.,，、。;；·]+|[-—–:：.,，、。;；·]+$/g, '');
+    if (!s) return '';
+    // 第N节（课 / 晚自修）：OCR 常把「第」认成 笛/笫/弟，「一」认成 -/—
+    s = s.replace(/^[第笫弟茅苐策]\s*([-—–_一二三四五六七八九十\d]{1,2})\s*[节苄卞莭芇]/, (m, n) => '第' + n.replace(/[-—–_]/, '一').replace(/\d+/, d => NUMS[+d - 1] || d) + '节');
+    s = s.replace(/^第([一二三四五六七八九十]{1,2})节(.?)$/, (m, n, t) => '第' + n + '节' + (/[课谋讲果裸]/.test(t) ? '课' : t));
+    // 「轩四节」「秆八节」：「第」认错，后面是数字 + 节
+    s = s.replace(/^[^第\d一二三四五六七八九十]([一二三四五六七八九十])节/, '第$1节');
+    // 「第六节娃」：第N节后面单独一个字几乎总是「课」
+    s = s.replace(/^第([一二三四五六七八九十]{1,2})节([^课晚自])$/, '第$1节课');
+    // 「第一节驮自修」→ 第一节晚自修
+    s = s.replace(/^第([一二三四五六七八九十]{1,2})节.?自[修习侈佟收]?$/, '第$1节晚自修');
+    // 作息表里有特征的词：认对一半就够
+    if (/保健|眼保|健操/.test(s)) s = '眼保健操';
+    else if (/阳光|光体|体育/.test(s) && !/节/.test(s)) s = '阳光体育' + (s.match(/\d+分/)?.[0] || '');
+    s = s.replace(/^[午千年牛]([休体仆伏佐])$/, '午休').replace(/^[午千年牛]([^休体仆伏佐睡])$/, m => /饭/.test(m) ? '午饭' : '午餐');
+    // 「第五蔬当」：第 + 数字 + 两个认错的字 → 第N节课
+    s = s.replace(/^第([一二三四五六七八九十])([^节晚自]{2})$/, (m, n) => '第' + n + '节课');
+    s = s.replace(/晚自[修习侈佟]?$/, m => m.length === 3 ? m.replace(/[侈佟]/, '修') : '晚自修');
+    for (const v of BELL_VOCAB) {
+        if (s.includes(v) || v.length < 3) continue;
+        for (let i = 0; i + v.length <= s.length; i++) {
+            const win = s.slice(i, i + v.length);
+            if (!BELL_VOCAB.includes(win) && hamming(win, v) === 1) { s = s.slice(0, i) + v + s.slice(i + v.length); break; }
+        }
+    }
+    return s;
+}
+const cnNumber = t => t === '十' ? 10 : t.length === 2 ? 10 + NUMS.indexOf(t[1]) + 1 : NUMS.indexOf(t) + 1;
+const isClassLabel = s => /^第[一二三四五六七八九十\d]{1,2}节/.test(s) && !/晚自/.test(s);
+/* 只认数字的时间列结果：「8:559:35」「1820--19-20」「9935-1005」「13-4813:45」……
+   把数字串按「时(1–2位) 分(2位) 时(1–2位) 分(2位)」穷举切分（冒号位置允许多出一位被认错的数字），
+   再按原文里冒号 / 横线的位置和时长是否合理打分。 */
+function looseRange(text) {
+    // 行里可能还有别的数字（隔壁列的字被当成数字）：在相邻 1–3 段里分别找，取最好的
+    const segs = fixDigits(text).split(/\s+|(?<=\d)(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])(?=\d)/).filter(x => /\d/.test(x));
+    let best = null;
+    for (let i = 0; i < segs.length; i++) for (let k = 1; k <= 3 && i + k <= segs.length; k++) {
+        const r = looseOne(segs.slice(i, i + k).join(' '));
+        if (r && (!best || r.score - (k - 1) * 0.3 > best.score)) best = { ...r, score: r.score - (k - 1) * 0.3 };
+    }
+    return best;
+}
+function looseOne(text) {
+    const raw = text, digits = [], gaps = [];
+    for (let i = 0; i < raw.length; i++) if (/\d/.test(raw[i])) { if (digits.length) gaps.push(raw.slice(digits.at(-1).i + 1, i)); digits.push({ c: raw[i], i }); }
+    const n = digits.length; if (n < 6 || n > 11) return null;
+    const D = digits.map(d => d.c).join('');
+    let best = null;
+    for (const h1 of [1, 2]) for (const j1 of [0, 1]) for (const h2 of [1, 2]) for (const j2 of [0, 1]) for (const lead of [0, 1]) {
+        let p = lead; const take = k => { const v = D.slice(p, p + k); p += k; return v; };
+        const H1 = take(h1); take(j1); const M1 = take(2), b1 = p; const H2 = take(h2); take(j2); const M2 = take(2);
+        if (M2.length < 2) continue;
+        const tail = n - p; if (tail > 1) continue;
+        const a = +H1 * 60 + +M1, b = +H2 * 60 + +M2;
+        if (+H1 < 6 || +H1 > 23 || +H2 > 23 || +M1 > 59 || +M2 > 59 || b <= a || b - a > 180) continue;
+        const gap = k => gaps[k - 1] ?? '';
+        let score = -(j1 + j2 + lead + tail) * 1.2;
+        if (!j1 && /:/.test(gap(lead + h1))) score += 1;
+        if (!j2 && /:/.test(gap(b1 + h2))) score += 1;
+        if (/-/.test(gap(b1))) score += 1; else if (/:/.test(gap(b1))) score -= 1;
+        const dur = b - a; score += dur >= 30 && dur <= 60 ? 1.5 : dur >= 5 && dur <= 120 ? 0.5 : -1;
+        if (!best || score > best.score) best = { start: fromMin(a), end: fromMin(b), score, guessed: j1 + j2 + lead + tail > 0 || score < 2 };
+    }
+    return best && best.score > -1 ? best : null;
+}
+// 从一行（时间之前 / 之后的文字）取名称和分组
+function labelOf(r, tp, state) {
+    const text = fixDigits(r.text), cut = text.search(/\d{1,2}\s*[:;.：]|\d{3,}|\d+\s+\d+/);
+    const before = tp ? text.slice(0, tp.index) : cut > 0 ? text.slice(0, cut) : text;
+    const parts = before.split(/\s{2,}/).map(x => x.trim()).filter(Boolean);
+    let label = '';
+    for (const p of parts) {
+        const q = p.replace(/\s+/g, '');
+        if (/^(初中|高中)$/.test(q)) { state.group = q; continue; }
+        if (SECTION.test(q) && parts.length > 1) continue;
+        // 名称取紧挨着时间的那一格（左边合并单元格被横线切开时会留下半个字的碎片）
+        if (/[一-鿿]{2,}|第.节/.test(q.replace(/一{2,}/g, '')) || !label) label = q;
+    }
+    if (!label && tp) label = text.slice(tp.endIndex).split(/\s{2,}/).map(x => x.replace(/\s+/g, '')).filter(x => x && !SECTION.test(x)).join('');
+    label = label.replace(/^(?:上午|下午|晚上|中午)(?=.)/, '').replace(/^(初中|高中)(?=.)/, m => { state.group = m; return ''; });
+    label = fixLabel(label).replace(/[\d:：\-—~一]+$/, '').replace(/^[^一-鿿]+/, '');
+    if ((label.replace(/[一\d]/g, '').match(/[一-鿿]/g) || []).length < 2 || label.length > 16) label = '';
+    return label;
+}
+/* 多次识别结果 → 规范行。每行收集各来源的候选时间段，按「来源一致 + 和上下行衔接 + 课时长合理」选一个。 */
+function bellFromPasses(P) {
+    const bh = P.bandH, entries = [], state = { group: '' };
+    const near = y => entries.find(e => Math.abs(e.y - y) < bh * 0.65);
+    const digitConf = r => Math.min(...r.words.filter(w => /\d/.test(w.text)).map(w => w.conf), 100);
+    const markers = []; // 「初中 / 高中」合并单元格的位置：晚自修行归给 y 最近的那个
+    for (const r of wordsToRows(P.words1 || [], bh)) {
+        const g = r.text.replace(/\s/g, '').match(/初中|高中/)?.[0]; if (g) markers.push({ g, y: r.yc });
+        const tp = timePair(r.text), label = labelOf(r, tp, state);
+        if (!tp) {
+            if (/^(初中|高中)$/.test(r.text.replace(/\s/g, ''))) { for (const e of entries) if (/晚自/.test(e.label) && !e.group) e.group = state.group; }
+            if (!label) continue;
+        }
+        const e = { y: r.yc, label, group: /晚自/.test(label) ? state.group : '', cands: [] };
+        if (/晚自/.test(label) && !state.group) e.needGroup = true;
+        if (tp) e.cands.push({ start: tp.start, end: tp.end, src: 'p1', guessed: tp.guessed, conf: digitConf(r) });
+        else { const lr = looseRange(r.text); if (lr) e.cands.push({ start: lr.start, end: lr.end, src: 'p1', guessed: true, conf: digitConf(r) }); }
+        entries.push(e);
+        if (/^(初中|高中)$/.test(state.group)) for (const o of entries) if (o.needGroup && !o.group) { o.group = state.group; o.needGroup = false; }
+    }
+    for (const r of wordsToRows(P.wordsT || [], bh)) {
+        const lr = looseRange(r.text); if (!lr) continue;
+        let e = near(r.yc); if (!e) entries.push(e = { y: r.yc, label: '', group: '', cands: [] });
+        e.cands.push({ start: lr.start, end: lr.end, src: 'wl', guessed: lr.guessed, conf: Math.min(...r.words.map(w => w.conf)) });
+    }
+    if (P.wordsS) for (const r of wordsToRows(P.wordsS, bh)) {
+        const tp = timePair(r.text); if (!tp) continue;
+        const st = { group: '' }, label = labelOf(r, tp, st);
+        let e = near(r.yc); if (!e) entries.push(e = { y: r.yc, label, group: '', cands: [] });
+        if (!e.label && label) e.label = label;
+        e.cands.push({ start: tp.start, end: tp.end, src: 's', guessed: tp.guessed, conf: digitConf(r) });
+    }
+    entries.sort((a, b) => a.y - b.y);
+    if (markers.length) for (const e of entries) if (/晚自/.test(e.label)) e.group = markers.reduce((a, m) => Math.abs(m.y - e.y) < Math.abs(a.y - e.y) ? m : a).g;
+    const live = entries.filter(e => e.cands.length);
+    // 候选打分：多个来源一致 > 冒号清楚 > 和上下行衔接 > 课时长合理
+    const base = (e, c) => {
+        let v = (c.guessed ? 0 : 2) + (c.conf >= 70 ? 1 : 0) + (c.src === 'wl' ? 0.5 : 0);
+        v += 2.5 * (e.cands.filter(o => o !== c && o.start === c.start && o.end === c.end).length);
+        const d = toMin(c.end) - toMin(c.start);
+        if (isClassLabel(e.label)) v += d >= 35 && d <= 50 ? 1 : d < 25 || d > 70 ? -3 : 0;
+        return v;
+    };
+    for (const e of live) e.pick = e.cands.reduce((a, c) => base(e, c) > base(e, a) ? c : a);
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < live.length; i++) {
+        const e = live[i], prev = live[i - 1]?.pick, next = live[i + 1]?.pick;
+        const fit = c => {
+            let v = base(e, c);
+            if (prev && !/晚自/.test(e.label)) { const d = toMin(c.start) - toMin(prev.end); v += d === 0 ? 2 : d > 0 && d <= 60 ? 1 : d < 0 ? -2 : 0; }
+            if (next && !/晚自/.test(live[i + 1].label)) { const d = toMin(next.start) - toMin(c.end); v += d === 0 ? 2 : d > 0 && d <= 60 ? 1 : d < 0 ? -2 : 0; }
+            return v;
+        };
+        e.pick = e.cands.reduce((a, c) => fit(c) > fit(a) ? c : a);
+        e.score = fit(e.pick);
+    }
+    // 「第刀节课」：节次数字认错时，按上下两节推出来（上一节 +1）
+    const numOf = l => { const m = /^第([一二三四五六七八九十]{1,2})节/.exec(l || ''); return m ? cnNumber(m[1]) : null; };
+    const cls = live.filter(e => /^第.{1,2}节/.test(e.label) && !/晚自/.test(e.label));
+    for (let i = 0; i < cls.length; i++) {
+        if (numOf(cls[i].label)) continue;
+        const p = cls[i - 1] && numOf(cls[i - 1].label), n = cls[i + 1] && numOf(cls[i + 1].label);
+        const guess = p ? p + 1 : n ? n - 1 : null;
+        if (guess && guess <= 10 && (!n || n === guess + 1)) { cls[i].label = cls[i].label.replace(/^第.{1,2}节/, '第' + NUMS[guess - 1] + '节'); cls[i].relabelled = true; }
+    }
+    // 学校作息几乎都是 5 分钟的整数倍：大多数时间符合时，把个别「8:54」「12:58」按常见错字改到最近的整 5 分（标待核对）
+    const allT = live.flatMap(e => [e.pick.start, e.pick.end]);
+    if (allT.length >= 6 && allT.filter(t => +t.slice(-1) % 5 === 0).length >= allT.length * 0.7) {
+        const snap = t => { const m = toMin(t), d = m % 10; if (d % 5 === 0) return t; const to = d <= 2 ? m - d : d === 9 ? m + 1 : m - d + 5; return fromMin(to); };
+        for (let i = 0; i < live.length; i++) {
+            const e = live[i], c = e.pick; if (+c.start.slice(-1) % 5 === 0 && +c.end.slice(-1) % 5 === 0) continue;
+            const prev = live[i - 1]?.pick, next = live[i + 1]?.pick;
+            const fix = (t, nb) => { if (+t.slice(-1) % 5 === 0) return t; if (nb && Math.abs(toMin(nb) - toMin(t)) <= 4) return nb; return snap(t); };
+            e.pick = { ...c, start: fix(c.start, prev?.end), end: fix(c.end, next?.start), guessed: true, snapped: true };
+        }
+    }
+    const out = [];
+    for (const e of live) {
+        const c = e.pick, why = [], d = toMin(c.end) - toMin(c.start);
+        const agree = e.cands.filter(o => o.src !== c.src && o.start === c.start && o.end === c.end).length > 0; // 两次独立识别结果一致
+        if (c.guessed && !agree) why.push(L('冒号缺失 / 识别不清', 'unclear separator'));
+        if (c.conf < 40 && !agree) why.push(L('时间不清晰', 'blurry time'));
+        if (!e.label) why.push(L('名称未识别', 'no name'));
+        if (e.relabelled) why.push(L('节次按上下行推断', 'period number inferred'));
+        if (e.cands.some(o => o.start !== c.start || o.end !== c.end)) why.push(L('两次识别不一致', 'passes disagree'));
+        if (e.score < 1) why.push(L('与上下行不衔接', 'does not fit neighbours'));
+        if (isClassLabel(e.label) && (d < 25 || d > 70)) why.push(L('时长异常', 'odd duration'));
+        // 没认出名称、又很短的一段（眼保健操、课间）先当作休息，免得被算成一节课
+        if (!e.label && d < 25) e.label = L('休息', 'Break');
+        out.push({ label: e.label, start: c.start, end: c.end, group: e.group || '', evening: /晚自/.test(e.label), review: why.length > 0, why, y: e.y, conf: c.conf, src: e.cands.map(o => o.src).join('+') });
+    }
+    // 同一时间段只留一行（优先有名称、不待核对的）
+    const key = r => r.start + '-' + r.end + '-' + (r.group || ''), map = new Map();
+    for (const r of out) { const o = map.get(key(r)); if (!o || (!o.label && r.label) || (o.review && !r.review && (r.label || !o.label))) map.set(key(r), o && !r.label ? { ...r, label: o.label } : r); }
+    return [...map.values()].sort((x, y) => toMin(x.start) - toMin(y.start) || (x.group || '').localeCompare(y.group || ''));
+}
+function bellText(rows) {
+    return rows.map(r => [r.group, r.label, r.start + '-' + r.end].filter(Boolean).join('  ')).join('\n');
+}
+/* 时间列二次识别：只允许数字、冒号和横线 */
+async function timeColumnPass(worker, prep, words) {
+    // 每行时间段的左右端（取各行最左 / 最右的中位附近，再放宽一些：斜拍时列会有点歪）
+    const lefts = [], rights = [];
+    for (const r of wordsToRows(words, prep.bandH)) {
+        const tp = timePair(r.text); if (!tp) continue;
+        const ds = r.words.filter(w => /\d/.test(w.text) && !/分/.test(w.text)); if (!ds.length) continue;
+        lefts.push(Math.min(...ds.map(w => w.x0))); rights.push(Math.max(...ds.map(w => w.x1)));
+    }
+    if (lefts.length < 3) return [];
+    lefts.sort((a, b) => a - b); rights.sort((a, b) => a - b);
+    const x0 = Math.max(0, Math.round(lefts[Math.floor(lefts.length * 0.1)] - prep.bandH * 1.6)), x1 = Math.min(prep.w, Math.round(rights[Math.ceil(rights.length * 0.9) - 1] + prep.bandH * 1.6));
+    if (x1 - x0 < 20) return [];
+    const t = prep.table, y0 = t ? Math.max(0, t.y0 - prep.bandH) : 0, y1 = t ? Math.min(prep.h, t.y1 + prep.bandH) : prep.h;
+    const c = canvasOf(x1 - x0, y1 - y0); ctx2d(c).drawImage(prep.canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+    if (window.__photoDebug) window.__photoDebug.timeCrop = c.toDataURL('image/png');
+    const res = await recognize(worker, c, { tessedit_pageseg_mode: '6', tessedit_char_whitelist: '0123456789:-' }, 'eng');
+    return res.words.map(w => ({ ...w, x0: w.x0 + x0, x1: w.x1 + x0, y0: w.y0 + y0, y1: w.y1 + y0 }));
+}
+let lastBell = null;
+/* 识别：预处理 → 表格区域（或整页）→ 时间列只认数字再读一遍 → 太少时用稀疏版面再读一遍 */
+async function ocrBellPasses(src, sel, onStatus, opts = {}) {
+    const t0 = now(), log = { stages: [] };
+    onStatus?.(L('正在校正图片（透视 / 倾斜 / 光线）…', 'Straightening the photo (perspective / tilt / lighting)…'));
+    const prep = await prepare(src, sel, opts.prep);
+    log.prep = prep.info;
+    const worker = await getWorker(onStatus);
+    try {
+        const countRows = ws => wordsToRows(ws, prep.bandH).filter(r => timePair(r.text)).length;
+        let words1 = null, text = '';
+        if (prep.table && opts.tableCrop !== false) {
+            // 只识别表格区域（标题上方留 3 行高），版面简单、速度也快
+            const t = prep.table, bh = prep.bandH, x0 = Math.max(0, Math.round(t.x0 - bh)), x1 = Math.min(prep.w, Math.round(t.x1 + bh)), y0 = Math.max(0, Math.round(t.y0 - bh * 3)), y1 = Math.min(prep.h, Math.round(t.y1 + bh));
+            const c = canvasOf(x1 - x0, y1 - y0); ctx2d(c).drawImage(prep.canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+            onStatus?.(L('正在识别表格（1/2）…', 'Reading the table (1/2)…'));
+            const r = await recognize(worker, c, { tessedit_pageseg_mode: '6' }, 'chi_sim');
+            words1 = r.words.map(w => ({ ...w, x0: w.x0 + x0, x1: w.x1 + x0, y0: w.y0 + y0, y1: w.y1 + y0 })); text = r.text;
+            log.stages.push({ table: [x0, y0, x1, y1], words: words1.length, ms: Math.round(now() - t0) });
+        }
+        if (!words1 || countRows(words1) < 3) {
+            onStatus?.(L('正在识别文字（1/2）…', 'Recognising text (1/2)…'));
+            const full = await recognize(worker, prep.canvas, { tessedit_pageseg_mode: '6' }, 'chi_sim');
+            log.stages.push({ psm: 6, words: full.words.length, ms: Math.round(now() - t0) });
+            if (!words1 || countRows(full.words) > countRows(words1)) { words1 = full.words; text = full.text; }
+        }
+        let wordsT = [], wordsS = null;
+        if (opts.timePass !== false) {
+            onStatus?.(L('正在核对时间列（2/2）…', 'Re-reading the time column (2/2)…'));
+            wordsT = await timeColumnPass(worker, prep, words1);
+            log.stages.push({ pass: 'time', words: wordsT.length, ms: Math.round(now() - t0) });
+        }
+        if (opts.sparse !== false && countRows(words1) < 4 && wordsT.length < 8) {
+            onStatus?.(L('换一种版面再试一次…', 'Trying another layout…'));
+            wordsS = (await recognize(worker, prep.canvas, { tessedit_pageseg_mode: '11' }, 'chi_sim')).words;
+            log.stages.push({ psm: 11, words: wordsS.length, ms: Math.round(now() - t0) });
+        }
+        log.ms = Math.round(now() - t0);
+        return { words1, wordsT, wordsS, bandH: prep.bandH, text, log };
+    } finally { releaseWorker(); }
+}
+async function readBellSchedule(src, sel, onStatus, opts = {}) {
+    const P = await ocrBellPasses(src, sel, onStatus, opts);
+    const rows = bellFromPasses(P);
+    lastBell = { rows, log: P.log, text: P.text, passes: P };
+    return { rows, text: bellText(rows), raw: P.text, log: P.log };
+}
+// 旧作息对话框的识别入口（ocrImageRegion 转交到这里）。返回文字，并在预览里标出待核对的行。
+async function bellRegion(bitmap, sel, onStatus) {
+    const res = await readBellSchedule(bitmap, sel, onStatus);
+    flagBellPreview(res.rows.filter(r => r.review));
+    onStatus?.('');
+    // 没识别出任何时间时把原始文字交回去，旧解析器至少能给出提示，用户也能在文本框里改
+    return res.rows.length ? res.text : tidyText(res.raw);
+}
+// 在作息表预览里给本层认为可疑的行加「待核对」（用户改过该行后不再标）
+let pendingFlags = null;
+function flagBellPreview(rows) {
+    pendingFlags = new Map(rows.map(r => [r.start + '|' + r.end, r.why.join('、')]));
+    setTimeout(applyBellFlags, 0);
+}
+function applyBellFlags() {
+    if (!pendingFlags?.size) return;
+    for (const row of document.querySelectorAll('dialog.tt-bell .bell-row')) {
+        const st = row.querySelector('[data-bell-k=start]')?.value, en = row.querySelector('[data-bell-k=end]')?.value, why = pendingFlags.get(st + '|' + en);
+        if (!why || row.dataset.photoFlag === 'off') continue;
+        row.classList.add('review');
+        if (!row.querySelector('.bell-flag')) { const f = document.createElement('small'); f.className = 'bell-flag'; f.textContent = L('待核对', 'check'); row.append(f); }
+        row.querySelector('.bell-flag').title = why;
+    }
+}
+new MutationObserver(() => { if (pendingFlags?.size && document.querySelector('dialog.tt-bell .bell-row')) applyBellFlags(); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('change', e => {
+    const row = e.target.closest?.('dialog.tt-bell .bell-row'); if (!row || !pendingFlags) return;
+    const st = row.querySelector('[data-bell-k=start]')?.value, en = row.querySelector('[data-bell-k=end]')?.value;
+    pendingFlags.delete(st + '|' + en);
+}, true);
+document.addEventListener('close', e => { if (e.target?.matches?.('dialog.tt-bell')) pendingFlags = null; }, true);
+
+window.campusPhotoOCR = { bellRegion, readBellSchedule, ocrBellPasses, bellFromPasses, looseRange, prepare, recognize, wordsToRows, timePair, fixDigits, fixLabel, tidyText, getWorker, releaseWorker, last: () => lastBell };
+})();
+
 </script>
 </body></html>
