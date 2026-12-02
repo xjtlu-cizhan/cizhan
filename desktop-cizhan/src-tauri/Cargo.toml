@@ -1,6 +1,6 @@
 [package]
 name = "cizhan"
-version = "0.1.0"
+version = "0.2.0"
 description = "词斩 CiZhan — 离线背单词（艾宾浩斯复习、雅思词库、拼写练习）"
 edition = "2021"
 
