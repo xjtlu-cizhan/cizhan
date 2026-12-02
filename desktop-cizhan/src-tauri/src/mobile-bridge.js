@@ -1,5 +1,5 @@
 // 【复制自 desktop/src-tauri/src/mobile-bridge.js（工作台 App），请与原文件保持一致，改了一边同步另一边。】
-// 词斩和工作台共用这份桥接脚本：手机导出走系统「保存到…」、导入补文件类型、系统通知、安卓状态栏、window.campusDesk.fetch。
+// 词斩和工作台共用这份桥接脚本：手机导出走系统「保存到…」、导入补文件类型、系统通知、安卓状态栏、window.campusDesk.fetch、自动更新。
 // 下面注释里的「工作台」在词斩 App 里同样适用。
 // 工作台 App 桥接脚本：由 Rust 在页面加载前注入（见 lib.rs 里的 initialization_script）。
 // 网页版本身一行不改；这段脚本只在 Tauri App 里生效（检测 window.__TAURI_INTERNALS__），
@@ -13,6 +13,8 @@
 //      （选择器本身由 WebView 原生提供，可以直接用；这里只是补过滤条件。）
 //   3. 所有平台：把网页的 Notification API 换成系统原生通知（番茄钟、截止提醒）。
 //   4. 手机版：让出顶部状态栏的位置。
+//   5. window.campusDesk.fetch：不受跨域限制的网络请求（Rust 发出）。
+//   6. 自动更新：启动时查新版本、弹出更新提示，设置页加「检查更新」（电脑版 App 内安装，安卓版下载 APK）。
 (function () {
   'use strict';
   var T = window.__TAURI_INTERNALS__;
@@ -321,4 +323,397 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addSafeArea);
     else addSafeArea();
   }
+  // ---------------------------------------------------------------- 7. 自动更新
+  // 打开 App 几秒后在后台查一次新版本（安卓每天最多一次），有新版本才弹出提示；设置页里加一个「检查更新」按钮。
+  //   电脑版：Rust 的 update_check / update_install（官方 tauri-plugin-updater，下载后校验签名再安装），装完重启。
+  //   安卓版：通过 net_fetch 查镜像（如果配置了）和 GitHub API 上最新的 APK，「下载新版本」交给系统浏览器下载，
+  //          用户点开 APK 覆盖安装（签名相同，数据保留）。
+  // 自动检查失败（没网、GitHub 限流、超时）不打扰用户，只有手动「检查更新」才提示错误。
+  // 用户点「稍后」后，这次打开 App 期间不再自动提示同一个版本。
+  if (window.top === window) (function () {
+    var LATER_KEY = 'campusDeskUpdateLater';
+    var DAY_KEY = 'campusDeskUpdateCheckedDay';
+    var info = null;
+    var checking = false;
+
+    function en() {
+      // 工作台的 workbenchLocale 是网页顶层的 const，不在 window 上，只能直接按名字读；词斩没有它（只有中文）
+      try {
+        return typeof workbenchLocale === 'object' && !!workbenchLocale && workbenchLocale.language === 'en';
+      } catch (e) {
+        return false;
+      }
+    }
+    function L(zh, english) {
+      return en() ? english : zh;
+    }
+    function errText(err) {
+      return String((err && (err.message || err.error)) || err || '');
+    }
+    function getInfo() {
+      if (info) return Promise.resolve(info);
+      return invoke('app_info').then(function (i) {
+        info = i;
+        return i;
+      });
+    }
+    function store(kind) {
+      try {
+        return window[kind];
+      } catch (e) {
+        return null;
+      }
+    }
+    function laterVersion() {
+      var s = store('sessionStorage');
+      return s ? s.getItem(LATER_KEY) : null;
+    }
+
+    // 版本号比较：1.10.0 > 1.9.2；同号时带 -beta 之类后缀的算旧
+    function parseVersion(v) {
+      var m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[0-9A-Za-z.-]+)?/.exec(String(v || '').trim());
+      return m ? [+m[1], +(m[2] || 0), +(m[3] || 0), m[4] || ''] : null;
+    }
+    function compareVersions(a, b) {
+      var x = parseVersion(a), y = parseVersion(b);
+      if (!x || !y) return 0;
+      for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
+      if (x[3] === y[3]) return 0;
+      if (!x[3]) return 1;
+      if (!y[3]) return -1;
+      return x[3] > y[3] ? 1 : -1;
+    }
+    bridge.compareVersions = compareVersions;
+
+    // 发布说明只显示前面一段，去掉 Markdown 符号和 GitHub 自动加的「Full Changelog」链接
+    function excerpt(notes) {
+      var lines = String(notes || '')
+        .replace(/\r/g, '')
+        .split('\n')
+        .map(function (l) {
+          return l.replace(/^#+\s*/, '').replace(/^\s*[*-]\s+/, '· ').replace(/\*\*/g, '').trim();
+        })
+        .filter(function (l) {
+          return l && !/^(\*\*)?Full Changelog/i.test(l) && !/^<!--/.test(l);
+        });
+      var text = lines.slice(0, 10).join('\n');
+      if (text.length > 600) text = text.slice(0, 600) + '…';
+      else if (lines.length > 10) text += '\n…';
+      return text;
+    }
+
+    // ---- 安卓：查最新 APK
+    function getJson(url) {
+      return appFetch(url, { headers: { Accept: 'application/vnd.github+json' }, timeout: 15000 }).then(function (r) {
+        if (!r.ok) {
+          var limited = r.status === 403 || r.status === 429;
+          throw new Error(limited ? L('GitHub 查询太频繁，请稍后再试', 'GitHub rate limit reached, try again later') : 'HTTP ' + r.status);
+        }
+        return r.json();
+      });
+    }
+    function fromMirror(i) {
+      // 镜像上的 <feed>-latest.json：和电脑版共用，安卓 APK 地址在 android.url
+      return getJson(i.mirror + '/' + i.feed + '-latest.json').then(function (j) {
+        if (!j || !j.android || !j.android.url) throw new Error(L('镜像上没有安卓版', 'No Android build on the mirror'));
+        return { version: String(j.version || '').replace(/^v/, ''), url: j.android.url, notes: j.notes || '', date: j.pub_date || '' };
+      });
+    }
+    function fromGitHub(i) {
+      return getJson('https://api.github.com/repos/' + i.repo + '/releases/latest').then(function (r) {
+        var re = new RegExp('^' + i.apkPrefix + '-v?(\\d+\\.\\d+\\.\\d+[^-]*)-android-arm64\\.apk$', 'i');
+        var assets = (r && r.assets) || [];
+        for (var k = 0; k < assets.length; k++) {
+          var m = re.exec(assets[k].name || '');
+          if (m && assets[k].browser_download_url) {
+            return { version: m[1], url: assets[k].browser_download_url, notes: r.body || '', date: r.published_at || '', page: r.html_url };
+          }
+        }
+        throw new Error(L('最新发布里没有安卓安装包', 'The latest release has no Android package'));
+      });
+    }
+    function latestApk(i) {
+      var sources = i.mirror ? [fromMirror, fromGitHub] : [fromGitHub];
+      var p = Promise.reject(null);
+      sources.forEach(function (src) {
+        p = p.catch(function () {
+          return src(i);
+        });
+      });
+      return p;
+    }
+
+    // ---- 检查：返回 {version, notes, date, url?}，没有新版本返回 null
+    function findUpdate(i) {
+      if (i.inAppInstall) {
+        return invoke('update_check').then(function (r) {
+          return r && r.available ? { version: r.version, notes: r.notes || '', date: r.date || '' } : null;
+        });
+      }
+      return latestApk(i).then(function (rel) {
+        return compareVersions(rel.version, i.version) > 0 ? rel : null;
+      });
+    }
+
+    function check(manual) {
+      if (checking || document.getElementById('cd-update')) return Promise.resolve();
+      checking = true;
+      if (manual) say(L('正在检查更新…', 'Checking for updates…'));
+      return getInfo()
+        .then(function (i) {
+          return findUpdate(i).then(function (rel) {
+            if (!rel) {
+              if (manual) say(L('已经是最新版本（v' + i.version + '）', 'You are on the latest version (v' + i.version + ')'));
+              return;
+            }
+            if (!manual && laterVersion() === rel.version) return;
+            showPrompt(i, rel);
+          });
+        })
+        .catch(function (err) {
+          if (manual) say(L('检查更新失败：', 'Update check failed: ') + errText(err));
+          else console.warn('[工作台] 自动检查更新失败', err);
+        })
+        .then(function () {
+          checking = false;
+        });
+    }
+
+    // ---- 提示框
+    var CSS =
+      '#cd-update{position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(20,28,24,.42);padding:16px;font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}' +
+      '#cd-update .cdu-card{width:min(440px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#fff;color:#1d2621;' +
+      'border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.25);padding:20px 20px 16px}' +
+      '#cd-update h3{margin:0 0 4px;font-size:18px}' +
+      '#cd-update .cdu-sub{color:#66736b;font-size:13px;margin:0 0 12px}' +
+      '#cd-update .cdu-notes{white-space:pre-wrap;background:#f3f6f4;border-radius:10px;padding:10px 12px;font-size:13px;' +
+      'max-height:220px;overflow:auto;margin:0 0 12px;color:#2b3630}' +
+      '#cd-update .cdu-status{font-size:13px;color:#2b3630;margin:0 0 8px;min-height:1em}' +
+      '#cd-update .cdu-status.err{color:#b42318}' +
+      '#cd-update .cdu-bar{height:8px;background:#e5ebe7;border-radius:99px;overflow:hidden;margin:0 0 12px}' +
+      '#cd-update .cdu-bar i{display:block;height:100%;width:0;background:#2f7d5b;transition:width .2s}' +
+      '#cd-update .cdu-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}' +
+      '#cd-update button{min-height:40px;padding:0 18px;border-radius:10px;border:1px solid #cfd8d2;background:#fff;color:#1d2621;' +
+      'font:inherit;cursor:pointer}' +
+      '#cd-update button.cdu-primary{background:#2f7d5b;border-color:#2f7d5b;color:#fff;font-weight:600}' +
+      '#cd-update button:disabled{opacity:.55;cursor:default}' +
+      '#cd-update a{color:#2f7d5b;cursor:pointer;text-decoration:underline;font-size:13px}';
+
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function mb(n) {
+      return (n / 1048576).toFixed(1);
+    }
+
+    function showPrompt(i, rel) {
+      if (document.getElementById('cd-update')) return;
+      if (!document.getElementById('cd-update-css')) {
+        var st = el('style');
+        st.id = 'cd-update-css';
+        st.textContent = CSS;
+        (document.head || document.documentElement).appendChild(st);
+      }
+      var root = el('div');
+      root.id = 'cd-update';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      root.setAttribute('data-user-text', ''); // 不让网页的英文翻译器改写版本号和发布说明
+      var card = el('div', 'cdu-card');
+      card.appendChild(el('h3', '', L('发现新版本 v', 'New version v') + rel.version));
+      card.appendChild(el('p', 'cdu-sub', L('当前版本 v', 'Current version v') + i.version + (rel.date ? ' · ' + String(rel.date).slice(0, 10) : '')));
+      var notes = excerpt(rel.notes);
+      if (notes) card.appendChild(el('div', 'cdu-notes', notes));
+      var status = el('p', 'cdu-status');
+      var bar = el('div', 'cdu-bar');
+      var fill = el('i');
+      bar.appendChild(fill);
+      bar.style.display = 'none';
+      card.appendChild(status);
+      card.appendChild(bar);
+      var actions = el('div', 'cdu-actions');
+      var later = el('button', '', L('稍后', 'Later'));
+      var go = el('button', 'cdu-primary', i.inAppInstall ? L('立即更新', 'Update now') : L('下载新版本', 'Download'));
+      actions.appendChild(later);
+      actions.appendChild(go);
+      card.appendChild(actions);
+      root.appendChild(card);
+      document.body.appendChild(root);
+      go.focus();
+
+      var working = false;
+      function close() {
+        if (working) return;
+        document.removeEventListener('keydown', onKey, true);
+        root.remove();
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          snooze();
+        }
+      }
+      function snooze() {
+        if (working) return;
+        var s = store('sessionStorage');
+        if (s) s.setItem(LATER_KEY, rel.version);
+        close();
+      }
+      document.addEventListener('keydown', onKey, true);
+      later.onclick = snooze;
+      root.addEventListener('click', function (e) {
+        if (e.target === root) snooze();
+      });
+      function setStatus(text, isErr) {
+        status.textContent = text;
+        status.className = 'cdu-status' + (isErr ? ' err' : '');
+      }
+      function manualLink() {
+        var a = el('a', '', L('到 GitHub 手动下载', 'Download manually from GitHub'));
+        a.onclick = function () {
+          invoke('open_external', { url: rel.page || 'https://github.com/' + i.repo + '/releases/latest' }).catch(function () {});
+        };
+        status.appendChild(document.createTextNode(' '));
+        status.appendChild(a);
+      }
+
+      if (!i.inAppInstall) {
+        // 安卓：交给系统浏览器 / 下载管理器
+        go.onclick = function () {
+          invoke('open_external', { url: rel.url }).then(
+            function () {
+              setStatus(L('已在浏览器中开始下载。下载完成后点开安装包，选择「更新」覆盖安装即可，学习数据会保留。',
+                'The download has started in your browser. Open the APK when it finishes and choose Update; your data is kept.'));
+              go.style.display = 'none';
+              later.textContent = L('好的', 'OK');
+              later.onclick = close;
+            },
+            function (err) {
+              setStatus(L('打不开下载链接：', 'Could not open the link: ') + errText(err), true);
+            }
+          );
+        };
+        return;
+      }
+
+      // 电脑版：下载 → 校验签名 → 安装 → 重启
+      go.onclick = function () {
+        working = true;
+        go.disabled = later.disabled = true;
+        bar.style.display = '';
+        setStatus(L('正在下载…', 'Downloading…'));
+        var timer = setInterval(function () {
+          invoke('update_progress').then(function (p) {
+            if (!p) return;
+            if (p.phase === 'downloading' && p.downloaded) {
+              var pct = p.total ? Math.min(100, Math.round((p.downloaded / p.total) * 100)) : 0;
+              fill.style.width = (p.total ? pct : 30) + '%';
+              setStatus(L('正在下载 ', 'Downloading ') + mb(p.downloaded) + (p.total ? ' / ' + mb(p.total) + ' MB（' + pct + '%）' : ' MB'));
+            } else if (p.phase === 'installing') {
+              fill.style.width = '100%';
+              setStatus(L('下载完成，正在校验并安装…', 'Downloaded. Verifying and installing…'));
+            }
+          }, function () {});
+        }, 300);
+        invoke('update_install').then(
+          function () {
+            clearInterval(timer);
+            fill.style.width = '100%';
+            setStatus(L('更新完成，正在重启…', 'Updated. Restarting…'));
+            setTimeout(function () {
+              invoke('update_restart').catch(function () {
+                working = false;
+                setStatus(L('请手动关闭并重新打开 App', 'Please close and reopen the app'));
+              });
+            }, 900);
+          },
+          function (err) {
+            clearInterval(timer);
+            working = false;
+            bar.style.display = 'none';
+            setStatus(errText(err), true);
+            manualLink();
+            go.disabled = later.disabled = false;
+            go.textContent = L('重试', 'Retry');
+            later.textContent = L('关闭', 'Close');
+            later.onclick = close;
+          }
+        );
+      };
+    }
+
+    // ---- 设置页里的「检查更新」入口（两个网页的设置页结构不同，分别处理）
+    function entryButton(cls) {
+      var b = el('button', cls, L('检查更新', 'Check for updates'));
+      b.type = 'button';
+      b.setAttribute('data-cd-check-update', '');
+      b.onclick = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        check(true);
+      };
+      return b;
+    }
+    function addEntry() {
+      if (!info || document.getElementById('cd-update-entry')) return;
+      var label = L('当前版本 v', 'Version v') + info.version;
+      // 词斩：#view-settings 里的 .card（静态页面，加一次即可）
+      var czCard = document.querySelector('#view-settings .card');
+      if (czCard) {
+        var row = el('div', 'set-row');
+        row.id = 'cd-update-entry';
+        var lbl = el('div', 'lbl');
+        lbl.appendChild(el('b', '', L('App 更新', 'App updates')));
+        lbl.appendChild(el('span', '', label));
+        row.appendChild(lbl);
+        row.appendChild(entryButton('btn btn-ghost btn-small'));
+        czCard.appendChild(row);
+        return;
+      }
+      // 工作台：设置页由 render() 重新生成（#settingsForm 在场时追加一个面板）
+      var form = document.getElementById('settingsForm');
+      var content = document.getElementById('content');
+      if (form && content) {
+        var panel = el('section', 'panel');
+        panel.id = 'cd-update-entry';
+        panel.setAttribute('data-user-text', '');
+        panel.appendChild(el('h2', '', L('App 更新', 'App updates')));
+        panel.appendChild(el('p', '', label));
+        panel.appendChild(entryButton(''));
+        content.appendChild(panel);
+      }
+    }
+
+    bridge.checkUpdate = check;
+    bridge.showUpdatePrompt = function (rel) {
+      return getInfo().then(function (i) {
+        showPrompt(i, rel);
+      });
+    };
+
+    function start() {
+      getInfo().then(function (i) {
+        addEntry();
+        new MutationObserver(addEntry).observe(document.body, { childList: true, subtree: true });
+        var today = new Date().toISOString().slice(0, 10);
+        var ls = store('localStorage');
+        if (!i.inAppInstall) {
+          // 安卓：每天最多自动查一次（GitHub API 未登录每小时只有 60 次额度）
+          if (ls && ls.getItem(DAY_KEY) === today) return;
+          if (ls) ls.setItem(DAY_KEY, today);
+        }
+        setTimeout(function () {
+          check(false);
+        }, 4000);
+      }, function (err) {
+        console.warn('[工作台] 读取 App 版本失败', err);
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+  })();
 })();
