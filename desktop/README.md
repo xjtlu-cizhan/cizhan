@@ -107,6 +107,34 @@ npm run build    # 生成安装包，在 src-tauri/target/release/bundle/
 
 安卓还需要 Android Studio（SDK + NDK）和 Java 17，然后运行 `npx tauri android init`、`npx tauri android build --apk`。
 
+## iPhone 版（非 App Store，需要 Mac）
+
+同一套代码可以生成 iPhone 版。Xcode 工程由 `tauri ios init` 自动生成（在 `src-tauri/gen/apple/`，不进 git），不需要改代码。
+
+**一次性准备（Mac）**：安装 Xcode，然后
+```
+brew install xcodegen cocoapods
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cd desktop && npm install && npx tauri ios init --ci
+```
+
+**在模拟器里运行（不需要苹果账号）**：
+```
+npx tauri ios build --target aarch64-sim --debug
+xcrun simctl install booted "src-tauri/gen/apple/build/arm64-sim/Campus Desk.app"
+xcrun simctl launch booted com.cizhan.campusdesk
+```
+
+**装到自己的 iPhone**：在 Xcode → Settings → Accounts 登录 Apple ID，得到 Team ID 后
+```
+APPLE_DEVELOPMENT_TEAM=你的TeamID npx tauri ios build
+```
+用数据线连 iPhone，用 Xcode（Window → Devices and Simulators）或 `xcrun devicectl device install app` 安装。免费 Apple ID 装的 App **7 天后需要重新安装**，最多同时 3 个。
+
+**发给别人用**：需要苹果开发者账号（每年 99 美元），用 TestFlight（发邀请链接，每个版本 90 天有效）或 Ad Hoc（登记设备，每年最多 100 台）。不建议用「超级签 / 企业签」，违反苹果规定，随时会被吊销。
+
+iPhone 版没有自动更新（只有电脑版有），新版本通过 TestFlight 或重新安装获得。
+
 ## 已知情况
 
 - **导出**：电脑版存到「下载」文件夹；安卓版弹出系统的「保存到…」界面。已在真机（小米，安卓）上测过。
