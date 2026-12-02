@@ -19,13 +19,80 @@
    - `campus-desk-windows`：里面的 `.exe` 双击安装，**不需要管理员权限**；
    - `campus-desk-android`：`campus-desk-android-arm64.apk`，传到手机上点开安装（需要允许「安装未知来源应用」）；
    - `campus-desk-linux`（`.deb` / `.AppImage`）。
-3. 想发正式版本：先把版本号改好（`desktop/src-tauri/tauri.conf.json`、`desktop/package.json`、`desktop/src-tauri/Cargo.toml` 里的 `version`），合并到 master 后推送标签：
+3. 想发正式版本：
+   ```
+   node scripts/bump-version.mjs campus-desk 0.3.0   # 工作台；词斩用 cizhan，两个一起用 both
+   node scripts/bump-version.mjs                     # 只看当前版本号（三处不一致会提示）
+   ```
+   它会一起改好 `tauri.conf.json`、`package.json`（含 package-lock）、`Cargo.toml` 和 `Cargo.lock` 里的版本号。
+   **版本号必须比上一版大**，否则已安装的 App 收不到更新。提交、合并到 master 后推送标签：
    ```
    git tag v0.3.0 && git push origin v0.3.0
    ```
-   全部构建完后会自动生成一个草稿 Release（附带工作台和词斩的全部安装包 + SHA256SUMS.txt），到 GitHub → Releases 检查后点 Publish。
+   全部构建完后会自动生成一个**草稿** Release（附带工作台和词斩的全部安装包、SHA256SUMS.txt，以及自动更新清单
+   `campus-desk-latest.json` / `cizhan-latest.json`），到 GitHub → Releases 检查后点 **Publish release**。
+   草稿不再标记为「预发布（Pre-release）」：发布后它就是 **Latest**，已安装的 App 就会收到更新提示。
+   不想让大家马上更新的测试版，发布时手动勾上「Set as a pre-release」即可（App 只看 Latest）。
 
 Windows 10 / 11 都自带 WebView2，安装包里也带了它的安装器，不需要另外下载。
+
+## 自动更新
+
+- **电脑版（Windows / Linux）**：打开 App 几秒后在后台查一次新版本（不影响使用）。有新版本时弹出提示，显示版本号和更新说明，
+  点「立即更新」才会下载；下载完先校验签名，校验通过才安装，装好自动重启成新版本。点「稍后」这次打开期间不再提示。
+  也可以在「设置」页最下面的「App 更新 → 检查更新」手动检查。用的是 Tauri 官方的 updater 插件：
+  Windows 运行新的安装包（之前用 `-setup.exe` 装的就用新的 `-setup.exe`，用 `.msi` 装的就用 `.msi`），
+  Linux 的 AppImage 直接替换文件；`.deb` 版按插件的做法会弹出系统密码框（pkexec）安装（这一条还没实测）。
+- **安卓版**：Tauri 的更新插件不支持安卓，所以改成提示下载：每天最多自动查一次 GitHub 上最新的 APK，
+  有新版本时弹出提示，点「下载新版本」交给手机浏览器下载，下载完点开 APK 选「更新」覆盖安装（签名相同，数据保留）。
+- 没网、GitHub 连不上、查询太频繁时，自动检查不会弹任何错误；只有手动点「检查更新」才会提示失败原因。
+- 现在已经装着的 0.2.0（工作台）/ 0.1.0（词斩）还没有更新功能，需要手动装一次下一个版本，之后就能自动更新了。
+  另外之前的 v0.1.0、v0.2.0 都是「预发布」，GitHub 的 Latest 只认正式发布，所以要等第一个正式发布之后才会有更新提示。
+
+### 一次性设置：更新签名密钥
+
+电脑版的更新包必须用私钥签名，App 里内置对应的公钥，下载后对不上就拒绝安装（防止被篡改的安装包）。
+工作台和词斩**共用一把密钥**：两个 App 在同一个仓库、同一个工作流里构建，能拿到一个 Secret 的人也能拿到另一个，
+分开两把并不更安全，只会多一套要保管的东西。
+
+1. 生成密钥（在自己电脑上，只做一次；会让你设置一个密码）：
+   ```
+   cd desktop
+   npx tauri signer generate -w ~/.tauri/campusdesk-updater.key
+   ```
+   Windows PowerShell 里把路径写成 `$HOME\.tauri\campusdesk-updater.key`。
+   生成两个文件：`campusdesk-updater.key`（私钥，**绝对不要提交到仓库**）和 `campusdesk-updater.key.pub`（公钥）。
+   私钥和密码请另外备份（例如密码管理器）：**丢了就再也发不出能自动安装的更新**，只能让大家手动重装。
+2. 把公钥填进两个 App 的配置（替换 `plugins.updater.pubkey` 里的 `REPLACE_WITH_UPDATER_PUBLIC_KEY`）。在仓库根目录运行：
+   ```
+   node -e "const fs=require('fs'),k=fs.readFileSync(process.argv[1],'utf8').trim();for(const f of ['desktop/src-tauri/tauri.conf.json','desktop-cizhan/src-tauri/tauri.conf.json']){const c=JSON.parse(fs.readFileSync(f,'utf8'));c.plugins.updater.pubkey=k;fs.writeFileSync(f,JSON.stringify(c,null,2)+'\n')}" ~/.tauri/campusdesk-updater.key.pub
+   ```
+   （或者手动打开两个 `tauri.conf.json`，把 `.pub` 文件的全部内容粘贴进 `"pubkey": "..."`。）然后提交。
+3. 把私钥和密码存成仓库 Secrets（需要先 `gh auth login`）：
+   ```
+   gh secret set TAURI_SIGNING_PRIVATE_KEY --repo xjtlu-cizhan/cizhan < ~/.tauri/campusdesk-updater.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo xjtlu-cizhan/cizhan
+   ```
+   第二条会提示输入密码（生成时设的那个）。也可以在 GitHub → Settings → Secrets and variables → Actions 里手动添加。
+
+没配置 Secrets 时构建照样成功，只是不生成签名和 `*-latest.json`（构建日志里有黄色警告），这一版的用户收不到自动更新。
+配置了 Secrets 但忘了填公钥时，构建会直接报错提醒。
+
+### 国内镜像（可选）
+
+GitHub 在国内经常很慢。可以把每次发布的文件再放一份到国内能快速访问的地方，App 会**先查镜像，镜像连不上或出错再查 GitHub**：
+
+1. 准备一个公开可读、支持 https 的目录，例如阿里云 OSS / 腾讯云 COS 的存储桶（推荐，按流量计费，很便宜），
+   地址形如 `https://<bucket>.oss-cn-hangzhou.aliyuncs.com/releases`。
+   Gitee 的 Release 附件也能用，但单个文件有大小限制（AppImage 约 85 MB），而且地址里带版本号，不适合放固定的 `*-latest.json`。
+2. 设置仓库变量（不是 Secret），之后构建出来的 App 会内置这个地址：
+   ```
+   gh variable set UPDATE_MIRROR --repo xjtlu-cizhan/cizhan --body "https://<bucket>.oss-cn-hangzhou.aliyuncs.com/releases"
+   ```
+3. 以后每次发版，发布任务会多出一个 `mirror-upload` 构建产物（Actions 运行页面最下面），里面是全部安装包和下载地址指向镜像的
+   `campus-desk-latest.json` / `cizhan-latest.json`。在 GitHub 上点 Publish 的同时，把这些文件上传到镜像目录（覆盖旧的 `*-latest.json`）。
+
+注意：镜像里的 `*-latest.json` 只要能访问到，App 就以它为准；忘了更新镜像，国内用户就要等镜像更新后才会收到提示。
 
 ## 在自己电脑上构建（可选）
 
@@ -40,6 +107,34 @@ npm run build    # 生成安装包，在 src-tauri/target/release/bundle/
 
 安卓还需要 Android Studio（SDK + NDK）和 Java 17，然后运行 `npx tauri android init`、`npx tauri android build --apk`。
 
+## iPhone 版（非 App Store，需要 Mac）
+
+同一套代码可以生成 iPhone 版。Xcode 工程由 `tauri ios init` 自动生成（在 `src-tauri/gen/apple/`，不进 git），不需要改代码。
+
+**一次性准备（Mac）**：安装 Xcode，然后
+```
+brew install xcodegen cocoapods
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cd desktop && npm install && npx tauri ios init --ci
+```
+
+**在模拟器里运行（不需要苹果账号）**：
+```
+npx tauri ios build --target aarch64-sim --debug
+xcrun simctl install booted "src-tauri/gen/apple/build/arm64-sim/Campus Desk.app"
+xcrun simctl launch booted com.cizhan.campusdesk
+```
+
+**装到自己的 iPhone**：在 Xcode → Settings → Accounts 登录 Apple ID，得到 Team ID 后
+```
+APPLE_DEVELOPMENT_TEAM=你的TeamID npx tauri ios build
+```
+用数据线连 iPhone，用 Xcode（Window → Devices and Simulators）或 `xcrun devicectl device install app` 安装。免费 Apple ID 装的 App **7 天后需要重新安装**，最多同时 3 个。
+
+**发给别人用**：需要苹果开发者账号（每年 99 美元），用 TestFlight（发邀请链接，每个版本 90 天有效）或 Ad Hoc（登记设备，每年最多 100 台）。不建议用「超级签 / 企业签」，违反苹果规定，随时会被吊销。
+
+iPhone 版没有自动更新（只有电脑版有），新版本通过 TestFlight 或重新安装获得。
+
 ## 已知情况
 
 - **导出**：电脑版存到「下载」文件夹；安卓版弹出系统的「保存到…」界面。已在真机（小米，安卓）上测过。
@@ -49,4 +144,6 @@ npm run build    # 生成安装包，在 src-tauri/target/release/bundle/
 - **安卓签名**：用仓库 Secrets 里的固定签名，新版本可以直接覆盖安装、保留数据。签名文件请妥善保管，丢了以后的更新就无法覆盖安装。
 - **打印**：安卓 WebView 不支持打印，请到电脑版或浏览器里打印 / 另存为 PDF。
 - **Obsidian 同步**：依赖的本地启动器不在仓库里，暂时不可用。
+- **自动更新**：在 Linux 上用两个本地构建的版本（0.2.0 → 0.2.1）完整测过下载、签名校验、替换、重启；签名不对或安装包被改过时会拒绝安装。
+  Windows 的安装流程和安卓的下载提示还没在真机上试过。
 - **Mac / iPhone**：同一套代码可以构建，但目前没配置（Mac 版需要在构建配置里加回；iPhone 需要 Mac + Xcode + 苹果开发者账号）。

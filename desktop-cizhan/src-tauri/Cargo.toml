@@ -1,6 +1,6 @@
 [package]
 name = "cizhan"
-version = "0.1.0"
+version = "0.2.0"
 description = "词斩 CiZhan — 离线背单词（艾宾浩斯复习、雅思词库、拼写练习）"
 edition = "2021"
 
@@ -21,6 +21,11 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+
+# 自动更新（tauri-plugin-updater）只支持电脑版；安卓版改由网页里的「下载新版本」提示（见 mobile-bridge.js）
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
 
 [profile.release]
 codegen-units = 1

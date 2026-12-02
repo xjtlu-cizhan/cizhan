@@ -36,6 +36,6 @@ sw.js / server.py / start-server.bat / 打开工作台.bat   网页版离线缓�
 1. **改功能**：直接改对应的 `index.html`。工作台的新功能一般以文件末尾追加一个 `<script>` 块的方式加入（参考文件末尾已有的几个功能块），不要大段改动前面的代码。
 2. **提交**：新建分支 → 提交 → 开 Pull Request。PR 会自动构建 Windows / Linux / 安卓安装包，检查能否编译，安装包可以在这次运行的 Artifacts 里下载试用。
 3. **合并**到 `master`。
-4. **发版**：改好 App 版本号后推送标签（例如 `git tag v0.3.0 && git push origin v0.3.0`），自动生成包含全部安装包的草稿 Release，检查后点 Publish。详见 `desktop/README.md`。
+4. **发版**：用 `node scripts/bump-version.mjs campus-desk 0.3.0`（或 `cizhan` / `both`）改好 App 版本号，再推送标签（例如 `git tag v0.3.0 && git push origin v0.3.0`），自动生成包含全部安装包和自动更新清单的草稿 Release，检查后点 Publish；发布后已安装的 App 会收到更新提示。详见 `desktop/README.md`（含自动更新签名密钥的一次性设置）。
 
 安卓签名用仓库 Secrets（`ANDROID_KEYSTORE_*`）里的固定签名，保证新版本能覆盖安装、保留用户数据。
