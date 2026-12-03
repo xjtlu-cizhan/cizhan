@@ -78,6 +78,37 @@ Windows 10 / 11 都自带 WebView2，安装包里也带了它的安装器，不�
 没配置 Secrets 时构建照样成功，只是不生成签名和 `*-latest.json`（构建日志里有黄色警告），这一版的用户收不到自动更新。
 配置了 Secrets 但忘了填公钥时，构建会直接报错提醒。
 
+### 签名密钥在哪、怎么换成自己的
+
+现在两把签名密钥（安卓 APK 签名、电脑版更新签名）**只存在仓库 Secrets 里**，本地没有留副本。
+平时发版完全不用管它们：GitHub Actions 会自动用 Secrets 签名。Secrets 存进去之后谁都读不出来，只能覆盖。
+
+什么时候需要自己生成新密钥：想把签名完全换成自己的，或者 Secrets 被删了。按下面做**一次**，之后就一直用这一套，
+**不要每次发版都重新生成**（每生成一次就是一把新钥匙，已安装的 App 都认不出来）。
+
+1. **安卓签名**（在自己电脑上，需要装 JDK 17）：
+   ```
+   keytool -genkeypair -keystore campusdesk-release.jks -alias campusdesk \
+     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Campus Desk"
+   ```
+   会让你设一个密码（store 密码和 key 密码用同一个）。然后存进 Secrets：
+   ```
+   base64 -i campusdesk-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --repo xjtlu-cizhan/cizhan
+   gh secret set ANDROID_KEYSTORE_PASSWORD --repo xjtlu-cizhan/cizhan
+   gh secret set ANDROID_KEY_ALIAS --repo xjtlu-cizhan/cizhan --body campusdesk
+   ```
+   Windows PowerShell 里第一条改成：
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("campusdesk-release.jks")) | gh secret set ANDROID_KEYSTORE_BASE64 --repo xjtlu-cizhan/cizhan`
+2. **电脑版更新签名**：按上面「一次性设置：更新签名密钥」的 1–3 步做（生成、填公钥并提交、存 Secrets）。
+3. 发一个新版本（改版本号 → 合并 → 打标签 → Publish）。
+4. 换了密钥之后，**已经装了旧版的人要手动重装一次**：
+   - 安卓：签名变了，不能直接覆盖安装。先在 App 里导出备份（工作台：数据与备份 →「导出完整备份」），卸载旧版，装新版，再用「导入 / 恢复」导回来。
+   - Windows / Linux：旧版收不到这次的更新提示，手动下载新安装包装一次即可，数据会保留。
+   之后的版本又会正常自动提示更新。
+
+本地的 `.jks`、`.key` 文件和密码可以留一份备份（密码管理器里），也可以像现在这样只放在 Secrets 里；
+只放 Secrets 的代价是：哪天 Secrets 丢了，就要按上面换一次密钥、大家重装一次。
+
 ### 国内镜像（可选）
 
 GitHub 在国内经常很慢。可以把每次发布的文件再放一份到国内能快速访问的地方，App 会**先查镜像，镜像连不上或出错再查 GitHub**：
