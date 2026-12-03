@@ -1,0 +1,299 @@
+diff --git a/campus-desk/index.html b/campus-desk/index.html
+index 23dd856..e07d929 100644
+--- a/campus-desk/index.html
++++ b/campus-desk/index.html
+@@ -129,6 +129,40 @@
+ .study-mistake-list h3 {margin:0;font-size:1rem;overflow-wrap:anywhere}
+ .study-mistake-list > .record > .button-row {align-items:flex-start}
+ .study-mistake-list > .record > .button-row > details {flex:1;min-width:115px;margin:0}
++.notebook-workspace {max-width:880px;padding:clamp(16px,3vw,28px)}
++.notebook-header,.notebook-actions,.notebook-review,.notebook-redo,.notebook-view {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
++.notebook-header {justify-content:space-between;gap:12px;margin-bottom:18px}
++.notebook-header h2 {font-size:1.35rem;line-height:1.25;margin:0}
++.notebook-actions button,.notebook-review button {margin:0;padding:7px 12px}
++.notebook-search > label {flex:0 1 155px;min-width:0}
++.notebook-search select {width:100%}
++.notebook-workspace .notebook-filters {margin:6px 0 14px}
++.notebook-workspace .notebook-more {margin:0}
++.notebook-review {align-items:flex-start;justify-content:space-between;margin:12px 0 16px}
++.notebook-more > summary {padding:8px 0}
++.notebook-view {gap:3px;border-radius:10px;padding:3px;background:color-mix(in srgb,currentColor 6%,transparent)}
++.notebook-view button {border-color:transparent;background:transparent}
++.notebook-view button[aria-pressed=true] {background:color-mix(in srgb,currentColor 10%,transparent);font-weight:700}
++.notebook-item {border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
++.notebook-entry > summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;cursor:pointer;list-style:none;padding:13px 2px}
++.notebook-entry > summary::-webkit-details-marker {display:none}
++.notebook-entry > summary::after {content:'›';grid-column:2;grid-row:1 / span 2;font-size:1.35em;opacity:.65;transition:transform .15s}
++.notebook-entry[open] > summary::after {transform:rotate(90deg)}
++.notebook-entry-title {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
++.notebook-entry[open] .notebook-entry-title {white-space:pre-wrap;overflow-wrap:anywhere}
++.notebook-entry-body {padding:0 2px 14px}
++.notebook-pictures > .question-image {display:block;max-width:100%;max-height:65vh;object-fit:contain;object-position:left;margin:0 0 12px}
++.notebook-entry-body > .button-row {margin:0 0 10px}
++.study-capture-source {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
++.study-capture-source label {margin:0;flex:1 1 240px;min-width:0}
++.study-capture-source input {max-width:100%}
++@media (max-width:700px) {
++    .notebook-workspace.panel {padding:14px}
++    .notebook-workspace .notebook-search > label {flex:0 1 108px}
++    .notebook-search-form {flex:1 1 145px}
++    .notebook-header {margin-bottom:12px}
++    .notebook-entry > summary {min-height:62px}
++}
+ .study-word-session {padding:14px 0}
+ .study-workspace .word-module-tabs {margin-top:12px;gap:6px}
+ .study-workspace .word-prompt {padding:12px 6px}
+@@ -473,7 +507,7 @@ questionPanel=function(){
+     const p=practiceState(),qs=practiceQueue(),r=activeRound(),q=currentQuestion();
+     return `<section class="panel study-workspace">
+       <div class="study-bar"><div><h2>${p.source==='mistakes'?'错题重练':'刷题'}</h2><p class="study-status" role="status">${qs.length} 题 · 本轮 ${Math.min(r.index+1,r.ids.length)}/${r.ids.length}</p></div>
+-        <div class="button-row"><button data-open-notebook>错题本</button><button class="primary" data-shot="question" title="支持 JSON、PDF 和图片">导入题目</button></div>
++        <div class="button-row"><button data-open-notebook>错题本</button>${studyCameraButton('question')}<button class="${canTakeStudyPhoto()?'':'primary'}" data-shot="question" title="支持 JSON、PDF 和图片">导入题目</button></div>
+       </div>
+       ${filterControls(p)}
+       ${r.completed?roundCompletedHTML(r):practiceCard(q)}
+@@ -493,47 +527,86 @@ questionPanel=function(){
+ }
+ function roundCompletedHTML(r){let attempts=state.attempts.filter(a=>a.roundId===r.id);return `<section class="round-completed"><h2>本轮已完成</h2><p>已保存 ${attempts.length} 次作答 · 正确 ${attempts.filter(a=>a.result==='correct').length} · 错误 ${attempts.filter(a=>a.result==='wrong').length} · 待自评 ${attempts.filter(a=>a.result==='ungraded').length}</p><p>可以返回上一题核对记录，或进入错题本。</p><button data-open-notebook>打开错题本</button>${attempts.filter(a=>a.result==='ungraded').map(a=>`<p>${esc(a.questionId)} <button data-review-attempt="${esc(a.questionId)}">返回本题自评</button></p>`).join('')}</section>`}
+ function jumpQuestion(id){let value=currentAnswer(),r=structuredClone(activeRound()),p=practiceState();let index=r.ids.indexOf(id);if(index<0){r={id:uid(),ids:[id],index:0,completed:false,startedAt:Date.now()}}else{r.index=index;r.completed=false}if(commitStudy(d=>{recordDraft(d,value);d.practice={...p,round:r}}))render()}
++let mistakeView='list';
+ let notebookFilter={subject:'全部',type:'全部',mastery:'全部',query:'',sort:'recent'};
+ function recentMistakeCount(entry){return entry.errors.filter(attempt=>attempt.at>=Date.now()-30*86400000).length;}
+ function filteredMistakes(){return mistakeEntries().filter(({q})=>(notebookFilter.subject==='全部'||canonicalSubject(q.subject)===notebookFilter.subject)&&(notebookFilter.type==='全部'||q.type===notebookFilter.type)&&(notebookFilter.mastery==='全部'||(notebookFilter.mastery==='已掌握')===masteredQuestion(q))&&(!notebookFilter.query||[q.id,q.stem,...q.knowledge||[]].join(' ').toLowerCase().includes(notebookFilter.query.toLowerCase()))).sort((a,b)=>notebookFilter.sort==='recentErrors'?recentMistakeCount(b)-recentMistakeCount(a)||b.last.at-a.last.at:b.last.at-a.last.at)}
+-function notebookPanel(){
+-    const entries=filteredMistakes(),filter=notebookFilter;
+-    const select=(id,label,options,selected)=>`<label>${label}<select id="${id}">${options.map(([value,name])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
++function notebookPanel(review='',grouped=null){
++    const entries=filteredMistakes(),filter=notebookFilter,total=mistakeEntries().length;
++    const select=(id,label,options,selected)=>`<label><span>${label}</span><select id="${id}">${options.map(([value,name])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
+     const list=values=>values.map(value=>[value,value]);
+     const count=Number(filter.type!=='全部')+Number(filter.mastery!=='全部')+Number(filter.sort==='recentErrors');
+-    return `<section class="panel study-workspace">
+-      <div class="study-bar"><div><h2>错题本</h2><p class="study-status">${entries.length} / ${mistakeEntries().length} 题</p></div>
+-        <div class="button-row"><button data-shot="mistake" title="支持 JSON、PDF 和图片">导入错题</button><button id="studyPdf">导出</button></div>
+-      </div>
+-      <div class="study-search">
++    const rows=grouped===null?entries.map(({q,errors,last})=>`<article class="notebook-item">
++        <details class="notebook-entry" data-notebook-question="${esc(q.id)}">
++          <summary>
++            <span class="notebook-entry-title" data-user-text>${esc(q.stem)}</span>
++            <span class="study-status">${esc(practiceSubjectName(canonicalSubject(q.subject)))} · ${esc(q.type)} · 错 ${errors.length} 次${masteredQuestion(q)?' · 已掌握':''}</span>
++          </summary>
++          <div class="notebook-entry-body">
++            ${bankImages(q).length?'<div class="notebook-pictures"></div>':''}
++            <div class="button-row">
++              <button class="primary" data-review-mistake="${esc(q.id)}">重练本题</button>
++              <button data-master-practice="${esc(q.id)}">${masteredQuestion(q)?'取消掌握':'标为已掌握'}</button>
++              <button data-edit-mistake-tags="${esc(q.id)}">编辑考点</button>
++            </div>
++            <p class="study-status">${esc(q.id)} · ${esc((q.knowledge||[]).join('、')||'无考点标签')}</p>
++            <p class="study-status">最近做错 ${new Date(last.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>
++            ${last.answer?.length?`<pre>最近错误作答：${esc(last.answer.join('\n'))}</pre>`:''}
++            ${supportHTML(q)}
++          </div>
++        </details>
++      </article>`).join(''):'';
++    return `<section class="panel study-workspace notebook-workspace">
++      <header class="notebook-header">
++        <div><h2>错题本</h2><p class="study-status">${entries.length} / ${total} 题</p></div>
++        <div class="notebook-actions">
++          ${studyCameraButton('mistake')}
++          <button class="${canTakeStudyPhoto()?'':'primary'}" data-shot="mistake">导入错题</button>
++          <button id="studyPdf" ${total?'':'disabled'}>导出</button>
++        </div>
++      </header>
++      <div class="study-search notebook-search">
+         ${select('nbSubject','科目',['全部',...PRACTICE_SUBJECTS].map(value=>[value,practiceSubjectName(value)]),filter.subject)}
+-        <div class="study-search-form"><input id="nbQuery" aria-label="搜索考点、题号或题干" placeholder="搜索考点、题号或题干" value="${esc(filter.query)}"><button data-filter-notebook>搜索</button></div>
++        <div class="study-search-form"><input id="nbQuery" type="search" aria-label="搜索考点、题号或题干" placeholder="搜索考点、题号或题干" value="${esc(filter.query)}"><button data-filter-notebook>搜索</button></div>
+       </div>
+-      <details class="study-disclosure" data-study-filters><summary>筛选与排序${count?' · '+count+' 项':''}</summary>
++      <details class="study-disclosure notebook-filters" data-study-filters>
++        <summary>筛选与排序${count?' · '+count+' 项':''}</summary>
+         <div class="study-filter-fields">
+           ${select('nbType','题型',list(['全部','单选','多选','判断','填空','简答','计算','代码']),filter.type)}
+           ${select('nbMastery','掌握',list(['全部','尚未掌握','已掌握']),filter.mastery)}
+           ${select('nbSort','排序',[['recent','最近做错'],['recentErrors','近30天错得最多']],filter.sort)}
+         </div>
+       </details>
+-      <div class="study-review-actions button-row"><button class="primary" data-retry-mistakes ${entries.length?'':'disabled'}>开始重练</button><button data-retry-weak ${entries.length?'':'disabled'}>薄弱题组卷</button><button data-return-practice>返回刷题</button></div>
+-      <div class="study-mistake-list">${entries.map(({q,errors,last})=>`<article class="record">
+-        <h3 data-user-text>${esc(q.stem.slice(0,100))}</h3>
+-        <p class="study-status">${esc(practiceSubjectName(canonicalSubject(q.subject)))} · ${esc(q.type)} · 错 ${errors.length} 次${masteredQuestion(q)?' · 已掌握':''}</p>
+-        <div class="button-row"><button data-review-mistake="${esc(q.id)}">重练本题</button>
+-          <details class="study-disclosure"><summary>详情</summary>
+-            <p>${esc(q.id)} · ${esc((q.knowledge||[]).join('、')||'无考点标签')}</p>
+-            <p>最近做错 ${new Date(last.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>
+-            <pre>最近错误作答：${esc((last.answer||[]).join('\n'))}</pre>
+-            <button data-edit-mistake-tags="${esc(q.id)}">编辑考点</button>
+-            <button data-master-practice="${esc(q.id)}">${masteredQuestion(q)?'取消掌握':'标为已掌握'}</button>
+-            ${supportHTML(q)}
+-          </details>
+-        </div>
+-      </article>`).join('')||'<div class="empty">暂无符合条件的错题。</div>'}</div>
++      <div class="notebook-review">
++        ${review}
++        <details class="study-disclosure notebook-more"><summary>${studyText('练习选项','Practice options')}</summary>
++          <div class="button-row">
++            <button data-retry-mistakes ${entries.length?'':'disabled'}>开始重练</button>
++            <button data-retry-weak ${entries.length?'':'disabled'}>薄弱题组卷</button>
++            <button data-return-practice>返回刷题</button>
++          </div>
++        </details>
++      </div>
++      ${grouped??('<div class="study-mistake-list">'+(rows||'<div class="empty">'+(total?'暂无符合条件的错题。':studyText('还没有错题，导入一题开始记录。','No mistakes yet. Import a question to get started.'))+'</div>')+'</div>')}
+     </section>`;
+ }
+ 
++document.addEventListener('toggle',event=>{
++    const entry=event.target;
++    if(!entry.open||!entry.matches('details[data-notebook-question]'))return;
++    const pictures=entry.querySelector('.notebook-pictures');
++    if(!pictures||pictures.childElementCount)return;
++    const q=state.questions.find(question=>question.id===entry.dataset.notebookQuestion);
++    if(!q)return;
++    for(const src of bankImages(q)){
++        const image=document.createElement('img');
++        image.className='question-image';
++        image.alt=studyText('题图','Question image');
++        image.src=src;
++        pictures.append(image);
++    }
++},true);
++
+ function exportMistakes(all=false){let rows=all?mistakeEntries():filteredMistakes();let payload={format:'wbshare.mistakes.v1',exportedAt:new Date().toISOString(),filters:all?{scope:'all'}:notebookFilter,modelConnected:false,questions:rows.map(({q,errors,last})=>({...structuredClone(q),images:bankImages(q),guidance:questionGuidance(q),errorCount:errors.length,lastWrongAt:last.at,mastered:masteredQuestion(q),attempts:state.attempts.filter(a=>a.questionId===q.id),draft:state.questionDrafts?.[q.id]||null}))};download('工作台错题_'+(all?'全部':'筛选')+'_'+today()+'.json',JSON.stringify(payload,null,2),'application/json')}
+ function printDocument(rows,answers){return `<h1>工作台 · 错题练习</h1><p>${today()} · 共${rows.length}题 · ${answers?'答案与解析集中于文末':'练习版，无答案'}</p>${rows.map(({q},i)=>`<section class="print-question"><h2>${i+1}. ${esc(q.id)} · ${esc(practiceSubjectName(canonicalSubject(q.subject)))} · ${esc(q.type)}</h2><div class="printed-stem" data-user-text>${esc(q.stem)}</div>${q.runtimeContext?`<p>运行环境：${esc(q.runtimeContext)}</p>`:''}${bankImages(q).map(src=>`<img src="${src}" alt="原题配图">`).join('')}${q.code?`<pre>${esc(q.code)}</pre>`:''}${(q.options||[]).map(o=>`<pre>${esc(o.id)}. ${esc(o.text)}</pre>`).join('')}<div class="answer-space">答题区</div></section>`).join('')}${answers?`<section class="print-answers"><h1>答案与解析</h1>${rows.map(({q,errors},i)=>{let g=questionGuidance(q);return `<section class="print-solution"><h2>${i+1}. ${esc(q.id)} · ${masteredQuestion(q)?'已掌握':'尚未掌握'}</h2><p>答案（${esc(q.status)}）：${esc(q.answer?.join('；')||'待核对，未提供确定答案')}</p><p>解析（${esc(g.status)}）：</p><pre>${esc(substantiveExplanation(g.explanation)?g.explanation:'尚无完整解析，不能补造标准推导。')}</pre><p>错误${errors.length}次；最近错误作答：</p><pre>${esc((errors.at(-1).answer||[]).join('\n'))}</pre></section>`}).join('')}</section>`:''}`}
+ async function openMistakePrint(answers,all=false){let rows=all?mistakeEntries():filteredMistakes();if(!rows.length)return toast('当前没有可打印错题。');if(!saveCurrentDraft())return;let surface=document.createElement('section');surface.id='mistakePrint';surface.innerHTML=`<div class="print-controls"><button id="runMistakePrint">浏览器打印 / 另存PDF</button><button id="closeMistakePrint">返回工作台</button><p>请在打印对话框选择A4纸。此预览只在本机展示，没有发送给GPT。</p></div><div class="print-pages">${printDocument(rows,answers)}</div>`;document.querySelector('#mistakePrint')?.remove();document.body.append(surface);document.body.classList.add('printing-mistakes');$('#closeMistakePrint').onclick=()=>{document.body.classList.remove('printing-mistakes');surface.remove()};$('#runMistakePrint').onclick=async()=>{await Promise.all([...surface.querySelectorAll('img')].map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})));await document.fonts?.ready;window.print()};window.scrollTo?.(0,0)}
+@@ -3936,16 +4009,40 @@ function openStudyImport(mode){
+         toast('请选择 JSON、PDF 或图片文件');
+     });
+ }
+-function screenshotImport(mode,initialFile){
++function studyText(zh,en){
++    return typeof workbenchLocale!=='undefined'&&workbenchLocale.language==='en'?en:zh;
++}
++function canTakeStudyPhoto(){
++    return /Android/i.test(navigator.userAgent);
++}
++function studyCameraButton(mode){
++    return canTakeStudyPhoto()?`<button class="primary" data-study-camera="${mode}">${studyText('拍照录入','Take photo')}</button>`:'';
++}
++function chooseStudyPhoto(onPhoto){
++    const input=document.createElement('input');
++    input.type='file';
++    input.accept='image/*';
++    input.setAttribute('capture','environment');
++    input.onchange=()=>{const photo=input.files[0];if(photo)onPhoto(photo);};
++    input.click();
++}
++function screenshotImport(mode,initialFile,fromCamera=false){
+  const dg=document.createElement('dialog');
+  const existing=mode==='analysis'?currentQuestion():null;
+  if(mode==='analysis'&&!existing)return toast('请先选择需要添加解析的题目');
++ dg.className='study-capture';
+  dg.style.width='min(840px,94vw)';
+- dg.innerHTML='<h2>'+({question:'截图导入题库',mistake:'截图导入错题',analysis:'给当前题添加解析'}[mode])+'</h2><label>选择 PDF 或图片<input type="file" accept=".pdf,image/*"></label><div class="button-row"><button data-prev>上一页</button><span data-page></span><label data-page-jump hidden>跳转页码<input type="number" min="1" step="1" data-page-number style="width:6em"></label><button data-next>下一页</button></div><p>拖动框选要保存的区域，或直接使用整页。可换文件继续添加解析。</p><div style="position:relative;width:fit-content;max-width:100%"><canvas style="display:block;max-width:100%;height:auto;touch-action:none"></canvas><i style="position:absolute;pointer-events:none;border:2px solid #277b79;background:#328d8426;display:none"></i></div><div class="button-row">'+(existing?'':'<button data-cut="images">添加为题图</button>')+'<button data-cut="answerImages">添加为解析图</button></div><div data-thumbs></div>'+(existing?'':'<label>题目名称<input data-title placeholder="可填写便于搜索的题名"></label><label>科目<select>'+PRACTICE_SUBJECTS.map(s=>'<option value="'+esc(s)+'">'+esc(practiceSubjectName(s))+'</option>').join('')+'</select></label>')+'<p role="status"></p><button class="primary" data-save>保存</button> '+(existing?'':'<button data-save-next>保存并继续</button> ')+'<button data-close>关闭</button>';
++ dg.innerHTML='<h2>'+(fromCamera?studyText(mode==='mistake'?'拍照录入错题':'拍照录入题库',mode==='mistake'?'Add a mistake from camera':'Add a question from camera'):({question:'截图导入题库',mistake:'截图导入错题',analysis:'给当前题添加解析'}[mode]))+'</h2><div class="study-capture-source"><label>选择 PDF 或图片<input type="file" accept=".pdf,image/*"></label>'+(canTakeStudyPhoto()?'<button data-camera-source>'+studyText('再拍一张','Take another photo')+'</button>':'')+'</div><div class="button-row"><button data-prev>上一页</button><span data-page></span><label data-page-jump hidden>跳转页码<input type="number" min="1" step="1" data-page-number style="width:6em"></label><button data-next>下一页</button></div><p>拖动框选要保存的区域，或直接使用整页。可换文件继续添加解析。</p><div style="position:relative;width:fit-content;max-width:100%"><canvas style="display:block;max-width:100%;height:auto;touch-action:none"></canvas><i style="position:absolute;pointer-events:none;border:2px solid #277b79;background:#328d8426;display:none"></i></div><div class="button-row">'+(existing?'':'<button data-cut="images">添加为题图</button>')+'<button data-cut="answerImages">添加为解析图</button></div><div data-thumbs></div>'+(existing?'':'<label>题目名称<input data-title placeholder="可填写便于搜索的题名"></label><label>科目<select>'+PRACTICE_SUBJECTS.map(s=>'<option value="'+esc(s)+'">'+esc(practiceSubjectName(s))+'</option>').join('')+'</select></label>')+'<p role="status"></p><button class="primary" data-save>保存</button> '+(existing?'':'<button data-save-next>保存并继续</button> ')+'<button data-close>关闭</button>';
+  document.body.append(dg);dg.showModal();
+  const el=s=>dg.querySelector(s),canvas=el('canvas'),box=el('i'),note=t=>el('[role=status]').textContent=t;
+  let pdf=null,img=null,page=1,ready=false,busy=false,rect=null,start=null,name='',groups={images:[],answerImages:[]};
+- function controls(){el('[data-prev]').disabled=busy||page<=1;el('[data-next]').disabled=busy||!pdf||page>=pdf.numPages;el('input[type=file]').disabled=busy;el('[data-page]').textContent=pdf?page+' / '+pdf.numPages:'';const input=el('[data-page-number]');el('[data-page-jump]').hidden=!pdf;input.disabled=busy||!pdf;input.max=pdf?.numPages||1;input.value=page;}
++ if(!existing){
++     const subject=mode==='mistake'?notebookFilter.subject:practiceState().subject;
++     if(PRACTICE_SUBJECTS.includes(subject))el('select').value=subject;
++ }
++ const cameraSource=el('[data-camera-source]');
++ if(cameraSource)cameraSource.onclick=()=>chooseStudyPhoto(openSource);
++ function controls(){el('[data-prev]').disabled=busy||page<=1;el('[data-next]').disabled=busy||!pdf||page>=pdf.numPages;el('input[type=file]').disabled=busy;if(cameraSource)cameraSource.disabled=busy;el('[data-page]').textContent=pdf?page+' / '+pdf.numPages:'';const input=el('[data-page-number]');el('[data-page-jump]').hidden=!pdf;input.disabled=busy||!pdf;input.max=pdf?.numPages||1;input.value=page;}
+  async function draw(){ready=false;rect=start=null;box.style.display='none';busy=true;controls();
+  try{if(pdf){const p=await pdf.getPage(page),base=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(2.5,2200/Math.max(base.width,base.height))});canvas.width=v.width;canvas.height=v.height;await p.render({canvasContext:canvas.getContext('2d'),viewport:v}).promise;}
+  else{let scale=Math.min(1,2200/Math.max(img.width,img.height));canvas.width=Math.max(1,img.width*scale);canvas.height=Math.max(1,img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);}ready=true;note('');}catch(e){note('页面读取失败：'+e.message);}finally{busy=false;controls();}}
+@@ -3964,10 +4061,17 @@ function screenshotImport(mode,initialFile){
+  if(b.dataset.cut){if(!ready)return note('请先打开 PDF 或图片');let [x,y,w,h]=rect||[0,0,1,1];const c=document.createElement('canvas');c.width=canvas.width*w;c.height=canvas.height*h;if(c.width<4||c.height<4)return note('请重新框选更大的区域');const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(canvas,x*canvas.width,y*canvas.height,w*canvas.width,h*canvas.height,0,0,c.width,c.height);groups[b.dataset.cut].push(c.toDataURL('image/jpeg',.88));thumbs();note('截图已加入，点击缩略图可移除');}
+  };
+  dg.onclose=()=>{pdf?.destroy();dg.remove();};el('[data-close]').onclick=()=>dg.close();
+- function saveCapture(keepOpen){if(!(existing?groups.answerImages:groups.images).length)return note(existing?'请先添加解析图':'请先添加题图');
++ function saveCapture(keepOpen){if(busy)return;if(!(existing?groups.answerImages:groups.images).length)return note(existing?'请先添加解析图':'请先添加题图');
+  const id=existing?.id||uid();if(!commitStudy(d=>{if(existing){let q=d.questions.find(q=>q.id===id);q.answerImages=[...solutionPictures(q),...groups.answerImages];delete q.bankAnswerId;}
+- else{d.questions.push({id,subject:el('select').value,type:'简答',stem:el('[data-title]').value.trim()||name+' · 第 '+(d.questions.length+1)+' 题',options:[],answer:[],status:'待核对',knowledge:[],...groups});if(mode==='mistake')d.attempts.push({id:uid(),questionId:id,answer:[],result:'wrong',manual:true,at:Date.now()});}}))return;
+- if (!keepOpen) {dg.close();render();toast('已保存');return;}
++ else{d.questions.push({id,subject:el('select').value,type:'简答',stem:el('[data-title]').value.trim()||(fromCamera?studyText('拍照录入','Camera capture'):name)+' · 第 '+(d.questions.length+1)+' 题',options:[],answer:[],status:'待核对',knowledge:[],...groups});if(mode==='mistake')d.attempts.push({id:uid(),questionId:id,answer:[],result:'wrong',manual:true,at:Date.now()});}}))return;
++ if(mode==='mistake'&&fromCamera){
++     if(notebookFilter.subject!=='全部')notebookFilter.subject=el('select').value;
++     if(!filteredMistakes().some(row=>row.q.id===id)){
++         notebookFilter={...notebookFilter,type:'全部',mastery:'全部',query:''};
++     }
++     mistakeView='list';
++ }
++ if(!keepOpen){dg.close();render();toast('已保存');return;}
+  groups={images:[],answerImages:[]};rect=start=null;box.style.display='none';
+  el('[data-title]').value='';thumbs();render();note('已保存，继续框选下一题');
+  }
+@@ -4079,9 +4183,13 @@ function startWeakMistakeRound(){
+ }
+ 
+ document.addEventListener('click',event=>{
+-    const button=event.target.closest('[data-shot],#lookupExamples,#lookupReferenceOnly,#manageReferenceWords,#studyPdf,#inspectWordBook,#inspectLookup,[data-retry-weak],[data-edit-mistake-tags]');
++    const button=event.target.closest('[data-study-camera],[data-shot],#lookupExamples,#lookupReferenceOnly,#manageReferenceWords,#studyPdf,#inspectWordBook,#inspectLookup,[data-retry-weak],[data-edit-mistake-tags]');
+     if (!button) return;
+-    if (button.dataset.shot) openStudyImport(button.dataset.shot);
++    if (button.dataset.studyCamera) {
++        const mode=button.dataset.studyCamera;
++        chooseStudyPhoto(photo=>screenshotImport(mode,photo,true));
++    }
++    else if (button.dataset.shot) openStudyImport(button.dataset.shot);
+     else if (button.id==='manageReferenceWords') openReferenceVocabulary();
+     else if (button.id==='lookupExamples'||button.id==='lookupReferenceOnly') lookupVocabulary(button.id==='lookupReferenceOnly');
+     else if (button.id==='inspectWordBook'||button.id==='inspectLookup') showVocabularyList(button.id==='inspectLookup');
+@@ -4626,7 +4734,6 @@ function openCalendarImport() {
+ 
+ /* ---------- 二、错题按遗忘规律重做 + 按考点归类 ---------- */
+ const REDO_DAYS = [1, 3, 7, 14, 30]; // 做错后 1 天重做；每做对一次，间隔拉长；连续做对 5 次完成周期
+-let mistakeView = 'list';
+ 
+ // 完全由作答记录推算，不新增存储：导入、合并备份后自动一致
+ function redoInfo(q) {
+@@ -4657,17 +4764,14 @@ function startMistakeRound(ids) {
+ }
+ 
+ function redoBanner() {
+-    const { due, later, done } = redoQueue();
+-    const next = later[0];
+-    const nextCount = next ? later.filter(x => x.info.dueDay === next.info.dueDay).length : 0;
+-    const title = L(`今日待重做 ${due.length} 题`, `${due.length} due for redo today`);
+-    const rule = L('做错后 1 天重做；每做对一次，间隔拉长到 3 / 7 / 14 / 30 天；做错就从头开始。', 'Redo 1 day after a miss; each correct redo stretches the gap to 3 / 7 / 14 / 30 days; a miss starts over. ');
+-    const nextText = next ? L(`下一批：${next.info.dueDay.slice(5)} · ${nextCount} 题。`, `Next: ${next.info.dueDay.slice(5)} · ${nextCount}. `) : '';
+-    const doneText = done.length ? L(`已有 ${done.length} 题连续做对 5 次，可标为已掌握。`, `${done.length} correct 5 times in a row — ready to mark mastered.`) : '';
+-    return `<div class="redo-banner"><div data-user-text><b>${title}</b>
+-        <p class="muted">${rule}${nextText}${doneText}</p></div>
+-        <button class="primary" data-redo-today ${due.length ? '' : 'disabled'}>开始今日重做</button></div>
+-        <div class="tabs redo-view"><button data-mistake-view="list" class="${mistakeView === 'list' ? 'active' : ''}">按题目</button><button data-mistake-view="tags" class="${mistakeView === 'tags' ? 'active' : ''}">按考点</button></div>`;
++    const { due } = redoQueue();
++    return `<div class="notebook-redo">
++        <button class="primary" data-redo-today ${due.length?'':'disabled'}>${L(`今日重做 · ${due.length} 题`,`Redo today · ${due.length}`)}</button>
++        <div class="notebook-view" role="group" aria-label="${L('错题显示方式','Notebook view')}">
++          <button data-mistake-view="list" aria-pressed="${mistakeView==='list'}">${L('按题目','Questions')}</button>
++          <button data-mistake-view="tags" aria-pressed="${mistakeView==='tags'}">${L('按考点','Topics')}</button>
++        </div>
++      </div>`;
+ }
+ 
+ function tagGroupsHTML() {
+@@ -4692,15 +4796,10 @@ function tagGroupsHTML() {
+ 
+ const upgradePriorNotebook = notebookPanel;
+ notebookPanel = function () {
+-    let html = upgradePriorNotebook();
+-    html = html.replace('<div class="study-search">', redoBanner() + '<div class="study-search">');
+-    if (mistakeView === 'tags') {
+-        const start = html.indexOf('<div class="study-mistake-list">'), end = html.lastIndexOf('</section>');
+-        if (start > 0 && end > start) html = html.slice(0, start) + tagGroupsHTML() + html.slice(end);
+-    }
+-    return html;
++    return upgradePriorNotebook(redoBanner(),mistakeView==='tags'?tagGroupsHTML():null);
+ };
+ 
++
+ function annotateMistakeList() {
+     for (const btn of document.querySelectorAll('.study-mistake-list [data-review-mistake]')) {
+         const q = state.questions.find(x => x.id === btn.dataset.reviewMistake), line = btn.closest('article')?.querySelector('.study-status');
