@@ -1,0 +1,32 @@
+page.on('dialog',lambda d:d.accept())
+seed()
+ev("""window.campusDesk={fetch:async(url,{method,headers,body})=>{
+ if(!url.startsWith("https://unit.invalid/")) throw Error('unexpected URL');
+ if(method=='MKCOL')return new Response('',{status:405});
+ if(method=='GET')return remoteTest?new Response(remoteTest,{headers:tagTest?{'ETag':'"v1"'}:{}}):new Response('',{status:404});
+ if(method=='PUT'){window.putTest.push(headers);if(window.retryTest){window.retryTest=false;return new Response('',{status:412})}window.remoteTest=body;return new Response('',{status:201})}
+ throw Error(method)}};
+ window.putTest=[];window.remoteTest=null;window.tagTest=true;
+ campusDeskSync.setCreds({url:'https://unit.invalid/',user:'test',pass:'demoplaceholder',auto:false})
+ state.questions[0].images=['data:image/png;base64,AA=='];state.errorLogs=[{id:'test1',reasons:['计算错误'],at:Date.now()}];state.studyCards=[{id:'card',front:'topic',back:'study',at:Date.now()}];state.mockReports=[{id:'report',title:'report',ids:[],at:Date.now()}];
+ """)
+print('upload',ev("campusDeskSync.syncNow()"))
+print(ev('putTest.map(x=>x["If-None-Match"])'))
+assert ev("!!JSON.parse(remoteTest).state.questions[0].images.length && !remoteTest.includes('demoplaceholder')")
+ev("""const rem=JSON.parse(remoteTest);rem.state.questions.push({...rem.state.questions[1],id:'qrem'});window.remoteTest=JSON.stringify(rem);window.retryTest=true;commitStudy(d=>d.questions[2].favorite=true)""")
+print('merge',ev("campusDeskSync.syncNow()"))
+print('merged',ev('state.questions.length'),ev('putTest.map(x=>x["If-Match"])'))
+assert ev('state.questions.some(q=>q.id==="qrem")&&JSON.parse(remoteTest).state.questions.find(q=>q.id==="q2").favorite&&state.errorLogs.length&&state.studyCards.length&&state.mockReports.length')
+ev('window.tagTest=false;commitStudy(d=>d.questions[4].favorite=true)')
+assert '版本标记' in ev("campusDeskSync.syncNow().then(()=>'').catch(e=>e.message)")
+ev("campusDeskSync.setCreds({url:'http://unit.invalid/'})")
+assert 'HTTPS' in ev("campusDeskSync.syncNow().then(()=>'').catch(e=>e.message)")
+print('sync ok')
+ev("window.campusDeskAI={configured:()=>true,providerLabel:()=>'mock',request:async opts=>({content:JSON.stringify([{stem:'Which is the largest?',options:['A. 4','B. 6'],answer:'B',explanation:'6 > 4'}])})}")
+x('guide');x('materials')
+page.fill('#lessonText','Sample material')
+x('lessonQuiz')
+click('[data-verified]');x('saveItems')
+print('quiz test',ev("state.questions.at(-1).stem"))
+assert ev("state.questions.at(-1).stem.includes('largest')")
+print('PASSED')

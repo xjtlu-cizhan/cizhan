@@ -1,0 +1,18 @@
+page.set_default_timeout(14000)
+page.on('dialog',lambda d:d.accept()) if not ev("state.questions.some(q=>q.id==='legacyQ')") else None
+assert ev("""commitStudy(d=>{d.clips50=[{id:'big',name:'Test',text:'A'.repeat(6300000)}];d.inkPages=[{id:'ink1',pages:[[['#000',3,[[3,3],[42,42]]]]]}]})""")
+page.wait_for_function('!deskDB.pending&&!deskDB.failed')
+page.reload()
+page.wait_for_function("typeof state!=='undefined' && !!document.querySelector('.xplan')")
+assert ev('state.clips50[0].text.length===6300000')
+print('IndexedDB persisted',ev('deskDB.read(KEY).length'))
+x('guide');x('privacy')
+with page.expect_download() as f:x('backup')
+raw=f.value.path().read_bytes()
+ev('state.clips50=[];state.inkPages=[]')
+with page.expect_file_chooser() as info:x('restore')
+info.value.set_files([dict(name='new.json',mimeType='application/json',buffer=raw)])
+page.wait_for_function('!!state.inkPages.length&&!!state.clips50.length&&!deskDB.pending')
+assert ev("state.inkPages[0].id==='ink1'&&state.clips50[0].text.length===6300000")
+print("RESTORE PASS")
+

@@ -1,0 +1,23 @@
+page.set_default_timeout(35000)
+page.on('dialog',lambda d:d.accept())
+x('guide');x('materials')
+p=ev("""async()=>{const c=document.createElement('canvas');c.width=850;c.height=250;
+const ct=c.getContext('2d');ct.fillStyle='white';ct.fillRect(0,0,850,250);ct.font='36px sans-serif';ct.fillStyle='black';ct.fillText('1. Evaluate the integral of x.',60,95);ct.fillText('2. Find the derivative of x.',60,156);return c.toDataURL().split(',')[1]}""")
+from base64 import b64decode
+page.set_input_files('#lessonFile',dict(name='fromImage.png',mimeType='image/png',buffer=b64decode(p)))
+page.wait_for_function("document.querySelector('#lessonStatus').innerText.match(/字符|未能完整/)")
+print(ev("document.querySelector('#lessonStatus').innerText"))
+print(ev("document.querySelector('#lessonText').value"))
+x('exit');x('guide');x('scan')
+with page.expect_file_chooser() as info:x('capture')
+assert info.value.element.get_attribute('capture')=='environment'
+info.value.set_files(dict(name='photo.png',mimeType='image/png',buffer=b64decode(p)))
+x('resetCorners');page.uncheck('#doSplit');x('addPhoto');x('reviewScan');shot('rawphoto');x('ocr')
+page.wait_for_timeout(900)
+page.wait_for_function("document.querySelector('[data-x=ocr]').disabled===false")
+print(ev("document.querySelector('[data-stem]').value"))
+print(ev("document.querySelector('.xalert')?.innerText"))
+print('PASSED')
+assert 'integral' in ev("document.querySelector('[data-stem]').value")
+page.fill('[data-stem]','');x('batchRead');page.wait_for_function("document.querySelector('[data-stem]').value.includes('integral')")
+print('BATCH OCR PASS')

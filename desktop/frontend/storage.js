@@ -1,0 +1,40 @@
+// Keep single-threaded state access in the UI, commit snapshots atomically in IndexedDB.
+(async()=>{
+const banner=document.createElement('div');banner.id='save50';document.body.append(banner);
+function message(t){banner.hidden=!t;banner.textContent=t}
+message('正在打开本机学习库…');
+try{
+ const db=await new Promise((resolve,reject)=>{
+ const req=indexedDB.open('campus-study-50',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('app');
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ req.onblocked=()=>message('请先关闭其他工作台窗口，再重新打开。')
+ });
+ const cache=new Map();
+ await new Promise((ok,fail)=>{const tx=db.transaction('app'),r=tx.objectStore('app').openCursor();
+ r.onsuccess=()=>{const c=r.result;if(c){cache.set(c.key,c.value);c.continue()}};
+ tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)});
+ let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
+ const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
+ function flush(){
+ if(failed||busy||!dirty.size)return;
+ busy=true;const batch=dirty;dirty=new Map();
+ try{
+ const tx=db.transaction('app','readwrite'),store=tx.objectStore('app'),check=store.get('_revision');
+ check.onsuccess=()=>{if((check.result||0)!==rev){tx.abort();return}for(const [k,v] of batch)store.put(v,k);store.put(rev+1,'_revision')};
+ tx.oncomplete=()=>{rev++;busy=false;if(dirty.size)flush();else{clearTimeout(timer);timer=0;message('')}};
+ tx.onabort=fail
+ }catch{fail()}
+ }
+ window.deskDB={read:k=>cache.has(k)?cache.get(k):localStorage.getItem(k),
+ write(k,v){if(failed)throw Error('本机数据库写入失败');if(cache.get(k)===v)return;cache.set(k,v);dirty.set(k,v);if(!timer)timer=setTimeout(()=>{if(!failed)message('正在保存到本机…')},320);flush()},
+ get pending(){return busy||dirty.size>0},get failed(){return failed}};
+ window.addEventListener('beforeunload',e=>{if(deskDB.pending||failed){e.preventDefault();e.returnValue=''}});
+ message('');
+ for(const node of document.querySelectorAll('script[type="text/desk"]')){
+ const script=document.createElement('script');if(node.dataset.layer)script.dataset.layer=node.dataset.layer;
+ script.textContent=node.textContent;node.replaceWith(script)
+ }
+ document.dispatchEvent(new Event('deskready'));
+}catch(e){message('学习库打开失败，未覆盖已有记录。请检查设备存储并重新打开。'+e.message)}
+})();
