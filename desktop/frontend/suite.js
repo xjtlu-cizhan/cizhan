@@ -708,7 +708,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.5.0 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.5.1 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -717,7 +717,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.5.0 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.5.1 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -738,7 +738,7 @@ function guide(){
  panel('学习工具',`<section class="xbox"><h3>从今天开始</h3>${hint('先设每天的目标。导入题目或课件后即可练习，答错的题会出现在错题本。')}${row(primary('prefs','调整目标与主题'),xn('nextTask','今日任务'))}</section>
  <div class="xgrid xlinks">${[['find50','全局搜索'],['clips50','学习资料'],['bin50','回收站'],['restore','导入校验备份（含 0.4）'],['materials','课件学习'],['scan','拍照切题'],['wordTools','单词训练'],['paper','组卷模考'],['sprint','考前冲刺'],['stats','学习统计'],['account','账号与同步'],['privacy','备份与反馈']].map(([a,t])=>xn(a,t)).join('')}</div>
  ${hint('电脑按 A–D 或 1–4 选答案，F 进入沉浸模式，Esc 退出。手机左右滑动切题，双击题图放大。')}
- <p class="xsub">Campus Desk · 0.5.0 Preview</p>`)
+ <p class="xsub">Campus Desk · 0.5.1 Preview</p>`)
 }
 acts.guide=guide;
 acts.focus=()=>{document.body.classList.toggle('ximmersive');window.scrollTo(0,0)};

@@ -40,5 +40,10 @@ page.wait_for_function("document.querySelector('#xqueue').innerText.includes('å‰
 print(page.inner_text('#xqueue'))
 assert page.locator('#xqueue img').count()==4
 x('undoScan');page.wait_for_selector('#corners');x('exit')
+tab('practice');x('manage51')
+assert page.locator('#rows51 img').count()>=4
+click('[data-pick51="0"]');x('delete51')
+assert ev('state.questions.filter(q=>q.binAt).length===1')
+x('bin50');x('recover50');x('exit')
 print("SCAN PASS")
 

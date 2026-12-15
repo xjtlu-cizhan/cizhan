@@ -1,4 +1,4 @@
-# Campus Desk 0.5.0 开发说明
+# Campus Desk 0.5.1 开发说明
 
 在 desktop 目录使用 Node.js 22+、Python 3.10+ 执行 npm run web。生成的 dist/index.html 不入库。frontend/build.py 按顺序拼接 shell、math、reader、planner、study 五个 HTML 片段，再嵌入脚本、样式和字体。vendor/offline 中的资源按编号拼接。全部六项资源均按 checksums.json 校验 SHA-256。
 
