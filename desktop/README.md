@@ -1,10 +1,22 @@
-# Campus Desk 0.5.2 开发说明
+# Campus Desk 0.6.0 开发说明
 
 在 desktop 目录使用 Node.js 22+、Python 3.10+ 执行 npm run web。生成的 dist/index.html 不入库。frontend/build.py 按顺序拼接 shell、math、reader、planner、study 五个 HTML 片段，再嵌入脚本、样式和字体。vendor/offline 中的资源按编号拼接。全部六项资源均按 checksums.json 校验 SHA-256。
 
 首次构建需要联网获取 Tesseract.js Core 5.1.1 的 LSTM 引擎和 PDF.js 4.10.38 Worker。离线构建可提前将 build.py 中两个固定链接的原始文件保存到 desktop/node_modules/.cache/campus-desk/ocr-core.bin 和 pdf-worker.bin。npm ci 会清理 node_modules，请在安装依赖后准备缓存。生成页面运行时无需下载这两项资源。
 
-内置 926 条通用词条和五个分类词本，不含个人学习进度和题库。页面 SHA-256 为 95577c1153153fdcbe6bfd38a8ec5bf47bd23e6d52ffa44e96698c4205a4de20。
+## 0.6.0 预览版
+
+- 在刷题页打开「我的试卷」，添加示例卷或导入自己的试卷。「管理」中可编辑、排序、拆卷、复制、打印、共享与匹配答案。智能切题识别出的题号和分值需要核对，尤其是双栏、手写和非连续编号。可以在编辑页手动修改原题号、分值和考点。重复题号、已有答案默认不写入。题组按已答题计分，限时考试统计未答题。历史记录从 0.6.0 起收集。
+- 「PDF 阅读」支持翻页、框选录题、摘词、手写、高亮与读书笔记。新导入的原件保存在独立的本机 IndexedDB 中，按 SHA-256 去重。题库备份和分享不包含原 PDF 和批注，请另存批注 PDF。删除原件会同时清除本机批注，已保存题图仍保留。旧题没有原文件和可靠页码时不显示原文链接。
+- 「错题本 → 今日复习」每天选至多十道到期题。连错计数使用已判练习，忽略手工记错。知识点地图计算已判作答正确率。学科时间仅使用实际计时的已判记录。按需使用的 AI 服务需自行配置，图像任务需要支持图片的模型。发送前会提示内容与费用。
+- Ctrl+Shift+P、Ctrl+Shift+M、Ctrl+Shift+L 分别打开试卷、考点地图和 PDF 书架。工具菜单提供示例题、学习月报、备份和空间管理。
+- 题组 JSON 只包含试题、题库解析、题图和答案。分享前请核对内容及授权。接收的题组需重新核对答案才能确定性判分。
+
+## 构建数据
+
+请保留仓库根目录的 index.html。构建从其中词斩的 dict-data 和 sent-data 读取词典与双语例句，不运行该网页脚本。共 11,247 条释义、6,864 个带例句的词条、21 个可选词本，词本间存在重叠。词斩原有双语语料标注为 Tatoeba (https://tatoeba.org，CC BY 2.0 FR，https://creativecommons.org/licenses/by/2.0/fr/)。另有本次新增的学科释义、例句和短文。原语料未附逐句作者清单，商店发行前应复核署名和再分发授权。
+
+考试分类 vendor/levels.json 根据 https://github.com/skywind3000/ECDICT 的 ecdict.csv 提取 gk、cet4、cet6、ky、ielts、toefl 标签，与本仓库词典交叉筛选。按 frq 或 bnc 词频排序后分为两档，仅供学习，非官方全量大纲。许可证见 vendor/EDICT-LICENSE。源 CSV SHA-256 为 d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc。
 
 原生构建使用 Rust stable 和 Tauri 2 平台依赖。执行 npm ci，随后 npm run dev 或 npm run build。安卓还需要 Android SDK、NDK 和 JDK。原生桥接位于 src-tauri/src。
 

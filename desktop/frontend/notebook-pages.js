@@ -27,7 +27,7 @@
    <p class="muted">${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(q.notebookProject||'')} ${tag((q.knowledge||[]).join(' · '))}</p>
    <article><h3>题目</h3><p class="nb-stem">${tag(q.stem)}</p>${bankImages(q).map(src=>`<img class="question-image" src="${tag(src)}" alt="原题">`).join('')}
    ${q.code?`<pre>${tag(q.code)}</pre>`:''}${(q.options||[]).map(o=>`<p>${tag(o.id)}　${tag(o.text)}</p>`).join('')}</article>
-   <article><h3>我的作答</h3><p>${tag((last.answer||[]).join('、')||last.responseText||(last.ink50?'已提交手写答案':'尚未记录作答'))}</p></article>
+   <details class="nb-card"><summary>我的作答 · 点击查看</summary><p>${tag((last.answer||[]).join('、')||last.responseText||(last.ink50?'已提交手写答案':'尚未记录作答'))}</p></details>
    <details class="nb-card"><summary>正确答案与解析</summary>${supportHTML(q)}${button('nb-analysis',q.id,'添加解析图片或 PDF')}</details>
    <article><h3>掌握度 · L${window.levelShown50(q)}</h3><div class="nb-rates">${['不会','看懂','独立','熟练','稳定'].map((v,i)=>button('nb-rate',i+1,'L'+(i+1)+' '+v)).join('')}</div>
    ${review?`<p class="muted">下次复习 · ${tag(review.day)}</p>${button('nb-next','','复习下一题')}`:''}</article>

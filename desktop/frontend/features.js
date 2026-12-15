@@ -350,7 +350,7 @@ const expired50=binRows50().filter(r=>now()-r.t>=30*dayMs);
 if(expired50.length)storeData(d=>expired50.forEach(r=>purgeRecord(d,JSON.stringify([r.k,r.id]))));
 function lookup50(k,qid){
  const w=wordV2(k),word=lex(k),q=queryQ(qid);
- const d=dialog50('随手查词',`<div class="fcard"><h2>${E(k)}</h2><small>${E(w?.phonetic||word?.[1])}</small><button id="listen50">▷ 发音</button></div><label>释义<input id="meaning50" placeholder="离线词库未收录，可手动填写" value="${E(w&&wordGloss(w)||word?.[0])}"></label>${q?'<p>'+E(q.stem.slice(0,360))+'</p>':''}<button class="primary" id="collect50">加入「题目生词」</button><p id="collectMsg"></p>`);
+ const d=dialog50('随手查词',`<div class="fcard"><h2>${E(k)}</h2>${sentences[k]?'<p>'+E(sentences[k])+'</p>':''}<small>${E(w?.phonetic||word?.[1])}</small><button id="listen50">▷ 发音</button></div><label>释义<input id="meaning50" placeholder="离线词库未收录，可手动填写" value="${E(w&&wordGloss(w)||word?.[0])}"></label>${q?'<p>'+E(q.stem.slice(0,360))+'</p>':''}<button class="primary" id="collect50">加入「题目生词」</button><p id="collectMsg"></p>`);
  $('#listen50',d).onclick=()=>{if(!window.speechSynthesis){$('#collectMsg',d).textContent='请启用系统英语语音包';return}const u=new SpeechSynthesisUtterance(k);u.lang='en-US';speechSynthesis.speak(u)};
  $('#collect50',d).onclick=()=>{
  const meaning=$('#meaning50',d).value.trim();if(!meaning)return $('#collectMsg',d).textContent='请先填写释义';
@@ -455,26 +455,31 @@ acts.match50=()=>{
 };
 async function withScan50(fn){
  const seq=pageSeq,progress=$('#scanProgress'),btn=all('#sx button:not([data-x=exit])');
- const locked=()=>{if(seq!==pageSeq)throw Error();for(const b of all('#sx button:not([data-x=exit])'))b.disabled=true};
- try{locked();await fn(t=>{locked();progress.textContent=t},()=>seq===pageSeq)}
+ const locked=()=>{if(seq!==pageSeq)throw Error();for(const b of all('#sx button:not([data-x=exit])'))if(!control.contains(b))b.disabled=true};
+ let paused=false,cancel=false;
+ const control=document.createElement('div');control.innerHTML='<button>暂停</button> <button>停止任务</button>';progress.after(control);
+ control.firstChild.onclick=e=>{paused=!paused;e.target.textContent=paused?'继续':'暂停'};
+ control.lastChild.onclick=()=>{cancel=true;paused=false};
+ const gate=async()=>{while(paused&&seq===pageSeq)await new Promise(r=>setTimeout(r,120));if(cancel||seq!==pageSeq)throw Error('任务已停止')};
+ try{locked();await fn(t=>{locked();progress.textContent=t},()=>seq===pageSeq&&!cancel,gate)}
  catch(e){if(seq===pageSeq)note(e.message||'处理失败，请检查文件')}
- finally{if(seq===pageSeq){progress.textContent='';for(const b of all('#sx button'))b.disabled=false}}
+ finally{control.remove();if(seq===pageSeq){progress.textContent='';for(const b of all('#sx button'))b.disabled=false}}
 }
 acts.pdfScan50=()=>{
  const seq=pageSeq;
- chooseStudyFile('.pdf',f=>{if(seq!==pageSeq)return;return withScan50(async(update,alive)=>{
+ chooseStudyFile('.pdf',f=>{if(seq!==pageSeq)return;return withScan50(async(update,alive,gate)=>{
  scanFile52=f.name;update('正在打开 PDF…');
  const lib=await loadStudyPdf(),pdf=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
  try{
  let start=1,end=pdf.numPages;
  if(end>12){const part=prompt('共 '+end+' 页。为节省内存，每批最多处理 30 页，输入页码范围。','1-'+Math.min(end,12));if(!part)return;
  const m=part.match(/^\s*(\d+)\s*[-–至]\s*(\d+)\s*$/);if(!m||+m[1]<1||+m[2]>end||+m[2]<+m[1]||+m[2]-m[1]>=30)throw Error('请填写有效页码，例如 1-12');start=+m[1];end=+m[2]}
- const files=[];
+ const sourceID60=await savePDF60(f),files=[];
  for(let i=start;i<=end;i++){
- update('正在读取第 '+i+' / '+end+' 页');
+ await gate(); update('正在读取第 '+i+' / '+end+' 页');
  const pg=await pdf.getPage(i),v=pg.getViewport({scale:1}),view=pg.getViewport({scale:1800/Math.max(v.width,v.height)}),c=canvas(view.width,view.height);
  await pg.render({canvasContext:c.getContext('2d'),viewport:view}).promise;
- const blob=await new Promise(done=>c.toBlob(done,'image/jpeg',.94));if(!blob)throw Error('页面转换失败');files.push(blob);
+ const blob=await new Promise(done=>c.toBlob(done,'image/jpeg',.94));if(!blob)throw Error('页面转换失败');blob.origin60={id:sourceID60,name:f.name,page:i};files.push(blob);
  pg.cleanup();c.width=0
  }
  if(!alive())return;photoQueue.push(...files);if(!src)await loadPhoto();else updateScan();
@@ -499,9 +504,10 @@ function cleanPage50(){
  }
  ctx.putImageData(p,0,0);return c
 }
-acts.allScan50=()=>withScan50(async(update,alive)=>{
+acts.allScan50=()=>withScan50(async(update,alive,gate)=>{
  const flags=['cleanInk','light50','doSplit'].map(id=>[id,$('#'+id).checked]);
  while(src&&alive()){
+ await gate();
  update('正在处理第 '+(atPhoto+1)+' / '+photoQueue.length+' 页');
  for(const [id,val] of flags)$('#'+id).checked=val;
  await acts.addPhoto();await new Promise(r=>setTimeout(r,30))
@@ -528,7 +534,7 @@ acts.adjust50=()=>{
  $('#boxUndo',ui).onclick=()=>{ops.pop();paint()};$('#boxReset',ui).onclick=()=>{ops=[];paint()};
  $('#boxSave',ui).onclick=async()=>{
  const imgs=boxes().length?boxes().map(o=>{const [x,y,l,t]=area(o),p=canvas(l,t);p.getContext('2d').drawImage(base,x,y,l,t,0,0,l,t);return p}):segments(base,$('#doSplit').checked);
- bound.push([drafts.length,atPhoto]);drafts.push(...imgs.map(i=>({image:i.toDataURL('image/jpeg',.9),stem:''})));ui.close();await acts.skipPhoto()
+ bound.push([drafts.length,atPhoto]);drafts.push(...imgs.map(i=>({image:i.toDataURL('image/jpeg',.9),stem:'',origin60:photoQueue[atPhoto]?.origin60})));ui.close();await acts.skipPhoto()
  };paint()
 };
 

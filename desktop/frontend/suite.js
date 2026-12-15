@@ -188,7 +188,7 @@ acts.startMock=()=>{
  if(get('run'))return note('请先继续或放弃未完成的模考。');
  if(!sheet.length||!saveCurrentDraft())return;
  const min=Number($('#xlimit').value);if(!Number.isInteger(min)||min<1||min>360)return note('请设置 1 至 360 分钟');
- const start=now();put('run',{id:uid(),ids:sheet.map(q=>q.id),points:weights50,sections:sectionNames,title:$('#fname').value.trim()||(spec.sub==='全部'?'综合':spec.sub)+' · '+spec.type,start,end:start+min*60000,i:0,spent:sheet.map(()=>0),a:sheet.map(()=>[]),flags:[]});examOpen()
+ const start=now();put('run',{id:uid(),set60:mode==='timed60'?sheet[0]?.set52?.id:null,ids:sheet.map(q=>q.id),points:weights50,sections:sectionNames,title:$('#fname').value.trim()||(spec.sub==='全部'?'综合':spec.sub)+' · '+spec.type,start,end:start+min*60000,i:0,spent:sheet.map(()=>0),a:sheet.map(()=>[]),flags:[]});examOpen()
 };
 let run,started,examTimer,submitting=false;
 const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
@@ -242,7 +242,7 @@ function submitMock(timeout=false){
   d.mockReports??=[];if(d.mockReports.some(m=>m.id===run.id))return;
   const ids=run.ids.map((qid,i)=>{
     const q=byQuestion.get(qid),answer=run.a[i],grading=answer.length?gradeFinalAnswer(q,answer):isFilled(run,i)?{result:'ungraded',basis:'手写答案请自评'}:{result:'blank',basis:'未作答'},id=uid();
-    d.attempts.push({id,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock'});
+    d.attempts.push({id,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i]});
     window.stampAttempt50(d,d.attempts.at(-1),run.id);if( grading.result==='wrong')(d.questionReview??={})[qid]='待复习';
     return id
   });
@@ -284,7 +284,7 @@ function addWords(entries,title,choose=true){
  })){if(choose)showIn('words');else note('已加入「'+title+'」')}
 }
 function library(){
- panel('词库中心',`${hint('先选词本，再用卡片认识新词或直接测试。精选词表供专项训练，不代表官方完整考纲。')}
+ panel('词库中心',row(primary('train60','语境训练'),xn('source60','词库说明'))+`${hint('先选词本，再用卡片认识新词或直接测试。精选词表供专项训练，不代表官方完整考纲。')}
  <h3>我的词本</h3>${(state.wordBooks||[]).map(b=>`<div class="xline"><span>${E(b.name)} · ${b.wordIds.length}</span>${xn('book','选用',b.id)}</div>`).join('')}
  <h3>可添加的离线词本</h3>${Object.entries(catalog).map(([n,a])=>`<div class="xline"><span>${E(n)} · ${a.length}</span>${xn('addBook','加入',n)}</div>`).join('')}
  ${row(xn('saved','我的收藏'),xn('mix','易混词'),xn('importBook','导入词本'))}
@@ -417,7 +417,7 @@ function stats(){
  const allTime=(state.sessions||[]).filter(s=>ok(s.date)&&s.studyMs>0),subj=set(allTime.map(s=>s.subject||'其他')).map(k=>[k,Math.round(allTime.filter(s=>(s.subject||'其他')===k).reduce((s,x)=>s+x.studyMs/60000,0))]);
  const tip=distribution.length?advice[reasons.indexOf(distribution[0][0])]:topics.length?'下次先练习「'+topics[0].t+'」，再回看错因。':'先完成一次练习，统计将根据实际作答更新。';
  const summary=`近 ${statsSpan} 天 · 专注 ${sum(4)} 分钟，新学 ${sum(0)} 词，刷题 ${sum(2)} 次。已判分正确率 ${avg(a.filter(x=>x.result==='correct').length,a.length)}。${tip}`;
- panel('学习统计',`${row(...[[1,'今天'],[7,'近七天'],[30,'近 30 天']].map(([n,l])=>xn('span',l,n,n===statsSpan?'primary':'')),xn('scores','成绩与排名'),xn('go','周报','weekly'))}
+ panel('学习统计',row(xn('report60','学习月报'),xn('map60','知识点地图'))+`${row(...[[1,'今天'],[7,'近七天'],[30,'近 30 天']].map(([n,l])=>xn('span',l,n,n===statsSpan?'primary':'')),xn('scores','成绩与排名'),xn('go','周报','weekly'))}
  <div class="xbox"><b>${studyText(`连续学习 ${streak} 天`,`${streak} day${streak===1?'':'s'} in a row`)}</b><div class="xheat">${Array.from({length:112},(_,i)=>{const d=shiftDay(today(),i-111),v=m.get(d)?.reduce((a,b)=>a+b,0)||0;return `<i title="${d} · ${v}" style="opacity:${v?Math.min(1,.32+v/70):.08}"></i>`}).join('')}</div>${hint('近 16 周 · 颜色越深，学习活动越多。')}
 
 <p>${E(summary)}</p>${row(xn('aiPlan','分析与建议'),xn('weeklyText','导出周报'))}</div>
@@ -438,7 +438,7 @@ acts.weeklyText=()=>{const m=daily();download('学习周报-'+today()+'.txt','�
 let docText='',docName='',drafts=[],cardList=[],cardIndex=0,subjectIndex='',attachToNotes=false;
 const subjectSelect=()=>`<label>学科<select id="xsubject">${options(PRACTICE_SUBJECTS,subjectIndex||($('#practiceSubject')?.value!=='全部'&&$('#practiceSubject')?.value)||notebookFilter.subject)}</select></label>`;
 function materials(){
- panel('课件学习',`<div class="xbox"><b>导入课件、试卷或笔记</b>${hint('PDF、PPTX、TXT、图片。文字在本机提取，扫描页尝试 OCR。旧版 PPT 请先转 PDF。')}<input type="file" id="lessonFile" accept=".pdf,.pptx,.txt,.md,image/*"><p id="lessonStatus" class="xsub">${E(docName)}</p></div>
+ panel('课件学习',row(primary('docs60','PDF 阅读与批注'))+`<div class="xbox"><b>导入课件、试卷或笔记</b>${hint('PDF、PPTX、TXT、图片。文字在本机提取，扫描页尝试 OCR。旧版 PPT 请先转 PDF。')}<input type="file" id="lessonFile" accept=".pdf,.pptx,.txt,.md,image/*"><p id="lessonStatus" class="xsub">${E(docName)}</p></div>
  ${subjectSelect()}<label>核对内容<textarea rows="7" id="lessonText" placeholder="也可以粘贴材料。题号、选项和答案各占一行。">${E(docText)}</textarea></label>
  ${row(primary('split','拆分题目'),xn('takeWords','提取英文词汇'),xn('makeCards','提取要点与卡片'),xn('cards','复习卡片 · '+(state.studyCards?.length||0)))}
  ${row(xn('saveClip50','保存文字资料'),xn('clips50','资料列表'),xn('newClip50','新建笔记'))}<h3>按需使用 AI</h3>${hint('仅在确认后把所选文本发至你配置的服务，可能产生费用。生成内容请先核对。')}<input id="askLesson" placeholder="提问或限定出题范围、题型、数量">${row(xn('lessonAsk','根据课件回答'),xn('lessonQuiz','生成专项测试'),xn('translateDoc','翻译材料'))}`,'materials');
@@ -484,10 +484,10 @@ function parseItems(text){
  return blocks.map(raw=>{
   const parts=raw.replace(/^\s*(?:(?:Q(?:uestion)?\s*)?\d+\s*[.、)．:：]|第\s*\d+\s*题)\s*/i,'').split(/(?:^|\n)\s*(?:参考答案|答案|Answer)\s*[:：]\s*/i);
   const [stem,...opts]=parts[0].split(/(?:\n| +)(?=[A-F][.．、)）]\s*)/),ans=(parts[1]||'').split(/\n|解析[:：]/)[0].trim();
-  return {stem:stem.trim(),options:opts.map(x=>x[0]+'. '+x.slice(2).trim()),answer:ans,explanation:parts[1]?.split(/解析[:：]/)[1]||''}
+  return {number60:num60({stem:raw}),stem:stem.trim(),options:opts.map(x=>x[0]+'. '+x.slice(2).trim()),answer:ans,explanation:parts[1]?.split(/解析[:：]/)[1]||''}
  }).filter(q=>q.stem)
 }
-function item52(q,i){return `<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题</label>
+function item52(q,i){return `<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题${q.origin60?' · 原文第 '+q.origin60.page+' 页':''}</label>
  ${q.image?`<img src="${q.image}" alt="题图">${row(xn('ocr','识别题干',i),xn('formula','AI 识别公式',i))}`:''}
  <textarea rows="3" data-stem placeholder="题干 · 公式用 $…$ 包围">${E(q.stem)}</textarea><div class="mathlive" aria-live="polite"></div>
  <textarea data-opts placeholder="选项（可选）">${E(q.options?.join('\n'))}</textarea>
@@ -506,13 +506,15 @@ acts.append52=()=>{
 };
 function editor(title='确认录入'){
  if(!drafts.length)return note('请先提供材料或输入题目');
- panel(title,`${subjectSelect()}${window.deskSets.fields(title.includes("图片")?scanFile52:"")}<label class="xcheck"><input type="checkbox" id="toNotes" ${attachToNotes?'checked':''}>同时加入错题本</label>
+ panel(title,`${subjectSelect()}${window.deskSets.fields(title.includes("图片")?scanFile52:docName&&title.startsWith('拆分结果')?docName:'')}<label class="xcheck"><input type="checkbox" id="toNotes" ${attachToNotes?'checked':''}>同时加入错题本</label>
  ${hint('取消勾选可跳过某题。重复题干会跳过；原题图不同可分别保存。选择题请每行填写一个选项，答案填 A 或 AC。')}
  <details><summary>项目与分类（选填）</summary><label>项目名称<input id="xproject" placeholder="如 期末复习 · 第 2 章"></label></details>
  ${drafts.some(d=>d.image)?row(xn('batchRead','批量识别空白题干'),xn('stopRead','停止识别')):''}
  ${drafts.length>1?'<details><summary>批量匹配答案</summary><textarea id="keys50" placeholder="例　1.A  2.B  3.AC　或每行一题，写题号和答案"></textarea>'+row(xn("match50","按序号填入空白答案"))+hint("按此页编号匹配，核对选项和答案后再启用自动判分。")+'</details>':''}
  <div id="batch">${drafts.map((q,i)=>`${item52(q,i)}`).join('')}</div>
- <div class="xsticky">${row(xn('append52','＋ 再加一题'),primary('saveItems','保存入库'),xn('materials','回到材料'))}</div>`,'items');for(const box of all('#batch [data-item]'))bindItem52(box)
+ <div class="xsticky">${row(xn('append52','＋ 再加一题'),primary('saveItems','保存入库'),xn('materials','回到材料'))}</div>`,'items');
+ if(drafts.length>1&&(title.includes('图片')&&scanFile52||title.startsWith('拆分结果'))) $('[data-set-mode]',dlg).value='+';
+ for(const box of all('#batch [data-item]'))bindItem52(box)
 }
 acts.split=()=>{if(!ensureText())return;drafts=parseItems(docText);attachToNotes=false;editor('拆分结果 · '+drafts.length+' 题')};
 acts.editQ=()=>{attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};
@@ -528,12 +530,12 @@ acts.saveItems=()=>{
   const answer=opts.length?set(val('ans').toUpperCase().replace(/[\s,，、]/g,'').split('')):val('ans')?[val('ans')]:[];
   if(opts.length===1||answer.some(a=>opts.length&&!opts.some(o=>o.id===a)))return note('请检查第 '+(i+1)+' 题的选项和答案字母');
   const verified=$('[data-verified]',box).checked&&answer.length;
-  const q={id:uid(),set52,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||'拍照题目 · '+(i+1),images:photo?[photo]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对'};
+  const q={id:uid(),set52,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||(drafts[i].origin60?.name||'拍照题目')+' · 第 '+(i+1)+' 题',images:photo?[photo]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对',origin60:drafts[i].origin60,number60:drafts[i].number60||num60({stem})||i+1};
   const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
  }
- if(!rows.length)return note(skipped?'题目已存在，未重复添加':'至少选择一道题');
+ if(!rows.length)return note(skipped?'题目已存在，未重复添加。可检查回收站或合并已有题目。':'至少选择一道题');
  if(storeData(d=>{
-   d.questions.push(...rows);if(wrong)for(const q of rows)d.attempts.push({id:uid(),questionId:q.id,answer:[],result:'wrong',manual:true,at:now()})
+   for(const q of rows)infer60(q);d.questions.push(...rows);if(wrong)for(const q of rows)d.attempts.push({id:uid(),questionId:q.id,answer:[],result:'wrong',manual:true,at:now()})
  })){
   drafts=[];document.dispatchEvent(new Event(wrong?'desk-notebook-home':'desk-practice-home'));
   showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题')
@@ -677,7 +679,7 @@ function drawCorners(){
 }
 acts.resetCorners=()=>{points4=defaults(src);drawCorners()};acts.autoCorners=()=>{points4=edges(src);drawCorners()};
 function updateScan(){$('#xqueue').innerHTML=hint('剩余 '+(photoQueue.length-atPhoto)+' 张 · 已切 '+drafts.length+' 题')+drafts.map(q=>'<img class="xthumb" src="'+q.image+'">').join('')+(drafts.length?row(xn('undoScan','撤销上次切题'),primary('reviewScan','核对并录入')):'')}
-acts.addPhoto=async()=>{if(!src)return;const c=cleanPage50();bound.push([drafts.length,atPhoto]);drafts.push(...segments(c,$('#doSplit').checked).map(img=>({image:img.toDataURL('image/jpeg',.85),stem:''})));await acts.skipPhoto()};
+acts.addPhoto=async()=>{if(!src)return;const c=cleanPage50();bound.push([drafts.length,atPhoto]);drafts.push(...segments(c,$('#doSplit').checked).map(img=>({image:img.toDataURL('image/jpeg',.85),stem:'',origin60:photoQueue[atPhoto]?.origin60})));await acts.skipPhoto()};
 acts.skipPhoto=async()=>{atPhoto++;await loadPhoto()};
 acts.undoScan=async()=>{const x=bound.pop();if(x){drafts.length=x[0];atPhoto=x[1];await loadPhoto()}};
 acts.reviewScan=()=>{if(src&&!confirm('还有尚未切题的照片，先录入已切好的部分？'))return;editor('核对图片与题干')};
@@ -722,7 +724,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.5.2 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.6.0 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -731,7 +733,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.5.2 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.6.0 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -750,9 +752,9 @@ acts.restore=()=>chooseStudyFile('.json',async file=>{
 });
 function guide(){
  panel('学习工具',`<section class="xbox"><h3>从今天开始</h3>${hint('先设每天的目标。导入题目或课件后即可练习，答错的题会出现在错题本。')}${row(primary('prefs','调整目标与主题'),xn('nextTask','今日任务'))}</section>
- <div class="xgrid xlinks">${[['find50','全局搜索'],['clips50','学习资料'],['bin50','回收站'],['restore','导入校验备份（含 0.4）'],['materials','课件学习'],['scan','拍照切题'],['wordTools','单词训练'],['paper','组卷模考'],['sprint','考前冲刺'],['stats','学习统计'],['account','账号与同步'],['privacy','备份与反馈']].map(([a,t])=>xn(a,t)).join('')}</div>
- ${hint('电脑按 A–D 或 1–4 选答案，F 进入沉浸模式，Esc 退出。手机左右滑动切题，双击题图放大。')}
- <p class="xsub">Campus Desk · 0.5.2 Preview</p>`)
+ <div class="xgrid xlinks">${[['shelf60','我的试卷'],['docs60','PDF 阅读'],['map60','知识点地图'],['review60','错题复习'],['train60','语境训练'],['report60','学习月报'],['space60','空间与备份'],['demo60','导入示例题'],['find50','全局搜索'],['clips50','学习资料'],['bin50','回收站'],['restore','导入校验备份（含 0.4）'],['materials','课件学习'],['scan','拍照切题'],['wordTools','单词训练'],['paper','组卷模考'],['sprint','考前冲刺'],['stats','学习统计'],['account','账号与同步'],['privacy','备份与反馈']].map(([a,t])=>xn(a,t)).join('')}</div>
+ ${hint('Ctrl+Shift+P 试卷、M 考点、L 书架。电脑按 A–D 或 1–4 选答案，F 进入沉浸模式，Esc 退出。手机左右滑动切题，双击题图放大。')}
+ <p class="xsub">Campus Desk · 0.6.0 Preview</p>`)
 }
 acts.guide=guide;
 acts.focus=()=>{document.body.classList.toggle('ximmersive');window.scrollTo(0,0)};
@@ -836,7 +838,7 @@ function enhance(){
  if(!$('.xfocus'))document.body.classList.remove('ximmersive');
  if(screen==='settings')tools($('.cd-settings-search'),xn('prefs','外观与目标')+xn('privacy','数据与隐私')+xn('updates','检查更新'));
  if(screen==='chart')tools($('.cd-studynav'),primary('stats','学习统计')+xn('scores','成绩与排名')+xn('sprint','考前冲刺'));
- featureEnhance(main);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
+ featureEnhance(main);enhance60(pb,nb,word,screen);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
 }
 acts.dismiss=()=>{put('guided',1);$('.xwelcome')?.remove()};
 const prevSubmit=submitPractice;submitPractice=function(...p){const ok=prevSubmit(...p);if(ok){const a=state.attempts.at(-1);if(['correct','wrong'].includes(a.result))feedback(a.result==='correct')}return ok};
@@ -844,6 +846,10 @@ const prevAnswer=answerWordChoice;answerWordChoice=function(...p){const v=prevAn
 render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@features.js@@
 @@sets.js@@
+@@papers.js@@
+@@library60.js@@
+@@trainer.js@@
+@@insights.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();

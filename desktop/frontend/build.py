@@ -34,10 +34,22 @@ def resource(name):
 def embed(match):
     return base64.b64encode(resource(match.group(1))).decode('ascii')
 html=re.sub(r'@@offline:([a-z-]+)@@',embed,html)
-for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js'):
+for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css'):
  key='@@'+n+'@@'
  assert html.count(key)==1,n
  html=html.replace(key,read(n))
+# Reuse the word dictionary and bilingual examples already distributed with 词斩.
+origin=read('../../index.html')
+def dataset(key):
+    return json.JSONDecoder().raw_decode(origin.split('id="'+key+'-data">',1)[1].lstrip())[0]
+dictionary=dataset('dict')
+sentences=dataset('sent')
+books=json.loads(read('vendor/levels.json'))
+keys=sorted(set(w for words in books.values() for w in words))
+data=[books,{w:[dictionary[w]['t'].replace(r'\r','').replace(r'\n','；')[:125],dictionary[w].get('p','')] for w in keys},
+      {w:v['en']+'\n'+v['zh'] for w,v in sentences.items() if w in keys and v.get('en') and v.get('zh')},
+      read('vendor/EDICT-LICENSE')]
+html=html.replace('@@extraWords@@',json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<',r'\u003c'))
 math=read('vendor/Temml-Local.css').replace('Temml.woff2\')','data:font/woff2;base64,'+base64.b64encode((root/'vendor/Temml.woff2').read_bytes()).decode()+"')")
 html=html.replace('@@mathcss@@',math).replace('<script type="text/desk">/* MIT License','<script type="text/desk">/* Temml 0.11.11\n'+read('vendor/Temml-LICENSE')+'*/\n'+read('vendor/temml.min.js')+'\n</script><script type="text/desk">/* MIT License')
 assert 'var temml=' in html
