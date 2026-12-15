@@ -1,6 +1,18 @@
-# 工作台 · 电脑版和手机版
+# Campus Desk 0.5.0 开发说明
 
-网页版 `campus-desk/index.html` 仍然是唯一的源文件。下面这些版本都是把它原样装进不同的「外壳」，改一处，处处生效。
+在 desktop 目录使用 Node.js 22+、Python 3.10+ 执行 npm run web。生成的 dist/index.html 不入库。frontend/build.py 按顺序拼接 shell、math、reader、planner、study 五个 HTML 片段，再嵌入脚本、样式和字体。vendor/offline 中的资源按编号拼接。全部六项资源均按 checksums.json 校验 SHA-256。
+
+首次构建需要联网获取 Tesseract.js Core 5.1.1 的 LSTM 引擎和 PDF.js 4.10.38 Worker。离线构建可提前将 build.py 中两个固定链接的原始文件保存到 desktop/node_modules/.cache/campus-desk/ocr-core.bin 和 pdf-worker.bin。npm ci 会清理 node_modules，请在安装依赖后准备缓存。生成页面运行时无需下载这两项资源。
+
+内置 926 条通用词条和五个分类词本，不含个人学习进度和题库。页面 SHA-256 为 95577c1153153fdcbe6bfd38a8ec5bf47bd23e6d52ffa44e96698c4205a4de20。
+
+原生构建使用 Rust stable 和 Tauri 2 平台依赖。执行 npm ci，随后 npm run dev 或 npm run build。安卓还需要 Android SDK、NDK 和 JDK。原生桥接位于 src-tauri/src。
+
+从仓库根目录执行 python -m pip install playwright pymupdf 和 python -m playwright install chromium，再执行 python desktop/frontend/qa/run.py。测试使用隔离浏览器与合成数据。
+
+## 原有平台说明
+
+下文保留旧版平台说明。涉及旧网页复制、构建入口和版本的说明以本文上半部分为准。
 
 ## 选哪一种
 

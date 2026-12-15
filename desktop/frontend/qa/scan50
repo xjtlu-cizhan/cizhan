@@ -1,0 +1,44 @@
+import fitz,json
+page.on('dialog',lambda d:d.accept())
+page.set_default_timeout(12500)
+with fitz.open() as doc:
+ for i in (1,2):
+  p=doc.new_page()
+  p.insert_text((40,48),str(i)+'. What is a vector?',fontsize=18)
+  p.insert_text((40,227),str(i+2)+'. What is a matrix?',fontsize=18)
+  p.draw_line((50,65),(90,55),color=[1,0,0],width=3)
+ doc.save(str(work/'qs.pdf'))
+x('guide');x('scan')
+with page.expect_file_chooser() as f:x('pdfScan50')
+f.value.set_files(str(work/'qs.pdf'))
+page.wait_for_selector('#manual50,#corners');page.check('#light50');page.check('#cleanInk')
+x('adjust50')
+def box(x1,y1,x2,y2):
+ r=page.locator('#manual50').bounding_box()
+ page.mouse.move(r['x']+r['width']*x1,r['y']+r['height']*y1)
+ page.mouse.down();page.mouse.move(r['x']+r['width']*x2,r['y']+r['height']*y2,steps=8);page.mouse.up()
+box(.01,.02,.8,.12);box(.01,.18,.8,.38)
+assert '2 题' in page.inner_text('#boxSave')
+page.select_option('#boxMode','细橡皮');box(.23,.07,.7,.08);click('#boxUndo')
+click('#boxSave')
+page.wait_for_function("document.querySelector('#xqueue').innerText.includes('已切 2 题')")
+x('resetCorners');x('addPhoto')
+print(page.inner_text('#xqueue'))
+x('reviewScan');click('#sx details:has(#keys50) summary');page.fill('#keys50','1.A  2.B  3.AC  4.D');x('match50')
+vals=ev("Array.from(document.querySelectorAll('[data-ans]')).map(i=>i.value)")
+assert vals==['A','B','AC','D'],vals
+page.locator('[data-stem]').first.fill('Test $x^2$')
+assert page.locator('.mathlive math').count()==1
+x('saveItems');page.wait_for_timeout(320)
+print('added',ev("state.questions.filter(x=>x.images?.length).length"))
+assert ev('state.questions.filter(x=>x.images?.length).length>=4')
+x('guide');x('scan')
+with page.expect_file_chooser() as f:x('pdfScan50')
+f.value.set_files(str(work/'qs.pdf'))
+page.wait_for_selector('#corners');x('allScan50')
+page.wait_for_function("document.querySelector('#xqueue').innerText.includes('剩余 0')")
+print(page.inner_text('#xqueue'))
+assert page.locator('#xqueue img').count()==4
+x('undoScan');page.wait_for_selector('#corners');x('exit')
+print("SCAN PASS")
+

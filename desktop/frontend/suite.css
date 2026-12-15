@@ -1,0 +1,137 @@
+/* Shared study tools */
+.desk36 .sx{--edge2:var(--edge);color:var(--ink);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+body.desk36 #content>.xhidden{display:none!important}
+.desk36 :is(.sx .xrow,.sx.xrow){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.desk36 .sx .xrow:empty{display:none}
+.desk36 .sx :is(h2,h3,p){color:var(--ink);margin:8px 0;white-space:pre-wrap}
+.desk36 .sx :is(h2,h3){font-weight:680;line-height:1.5}
+.desk36 .sx .xsub,.desk36 .sx small{color:var(--sub);font-size:13px;line-height:1.65}
+.desk36 .sx .xline,.desk36 .sx.xline,.desk36 .sx .xtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.desk36 .sx .xline{padding:10px 0;border-bottom:1px solid var(--edge)}
+.desk36 .sx .xline>*{min-width:0}
+.desk36 .sx .xgrow,.desk36 .sx .xline>input,.desk36 .sx .xline>progress{flex:1}
+.desk36 .sx .xline .xrow{margin:0}
+.desk36 .sx .xgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.desk36 .sx .xgrid>*{min-width:0;margin:0}
+.desk36 .xhub{background:var(--mint);border:0;color:var(--pine);font-weight:650;min-height:36px}
+.desk36 .xwelcome{margin-bottom:12px;background:var(--mint);padding:0 16px;border-radius:14px}
+.desk36 .xwelcome button,.desk36 .xtools button:not(.primary),.desk36 .xplan .xrow button{background:transparent;color:var(--pine);border:0;min-height:36px;padding:6px 10px;font-size:14px}
+.desk36 .xtools button:not(.primary){background:var(--paper);border:1px solid var(--edge)}
+.desk36 .xplan .xline{border:none;padding:0}
+.desk36 .xplan h2{margin:0}
+.desk36 .xplan .xtasks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:16px 0 6px}
+.desk36 .sx .xtasks button{display:grid;gap:3px;padding:12px 16px;min-width:0;text-align:left;border:0;background:var(--soft);border-radius:12px}
+.desk36 .sx .xtasks button strong{font-size:20px;color:var(--ink)}
+.desk36 .sx .xtasks button small{font-weight:480}
+.desk36 .sx progress{display:block;width:100%;max-width:100%;height:6px;appearance:none;border:none;border-radius:12px;overflow:hidden;margin:5px 0;background:var(--edge)}
+.desk36 .sx progress::-webkit-progress-bar{background:var(--edge)}
+.desk36 .sx progress::-webkit-progress-value{background:var(--main);border-radius:12px}
+.desk36 .xplan .xrow{margin:5px 0 -8px;justify-content:space-between;gap:4px}
+.desk36 .xring{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:conic-gradient(var(--main) var(--done),var(--edge) 0)}
+.desk36 .xring b{width:45px;height:45px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:var(--paper);color:var(--pine)}
+.desk36 dialog#sx{padding:0!important;width:min(92vw,780px)!important;max-width:100vw!important;max-height:90dvh;overflow:auto;overscroll-behavior:contain;background:var(--soft);border-radius:20px}
+.desk36 #sx .xtop{position:sticky;top:0;background:var(--paper);padding:14px 22px;border-bottom:1px solid var(--edge);z-index:8}
+.desk36 #sx .xtop h2{margin:0;font-size:19px}
+.desk36 #sx .xbody{padding:14px 22px 24px;display:block}
+.desk36 #sx .xbody>h3{margin:20px 0 10px}
+.desk36 #sx .xbox,.desk36 #sx details{background:var(--paper);padding:14px 16px;border:1px solid var(--edge);border-radius:14px;margin:12px 0;min-width:0}
+.desk36 #sx .xbox h3{margin-top:0}
+.desk36 #sx :is(input:not([type=checkbox],[type=radio]),select,textarea){display:block;max-width:100%;width:100%;min-width:0;margin:5px 0 10px;border-radius:10px;font-size:15px;padding:10px;color:var(--ink);background:var(--paper)}
+.desk36 #sx :is(.xcheck,.xchoice){display:flex;align-items:center;gap:9px;min-height:42px;font-size:15px;margin:0}
+.desk36 #sx .xchoice{padding:12px 14px;border:1px solid var(--edge);background:var(--paper);border-radius:12px;margin:10px 0;font-size:var(--xsz)}
+.desk36 #sx .xchoice:has(input:checked){background:var(--mint);border-color:var(--main)}
+.desk36 #sx :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;min-height:0;flex:none;margin:0}
+.desk36 #sx label{display:block;margin:10px 0;color:var(--ink);font-size:14px}
+.desk36 #sx :is(button,summary){white-space:normal;overflow-wrap:anywhere;min-height:40px}
+.desk36 #sx .xlinks button{min-height:56px;font-size:16px}
+.desk36 #sx summary{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.desk36 #sx summary:before{content:"›";color:var(--pine);font-size:20px}
+.desk36 #sx details[open] summary:before{transform:rotate(90deg)}
+.desk36 #sx .xsticky{position:sticky;bottom:-1px;padding:8px;background:var(--soft);z-index:2}
+.desk36 #sx .xalert{position:sticky;top:68px;z-index:9;padding:12px 22px;color:var(--pine);background:var(--mint);font-size:14px}
+.desk36 #sx :is(img,canvas){display:block;max-width:100%;height:auto;margin:10px auto;border-radius:8px}
+.desk36 #sx #corners{width:auto;max-height:43vh;touch-action:none;cursor:crosshair}
+.desk36 #sx img.xthumb{display:inline-block;width:110px;height:70px;object-fit:contain;margin:2px}
+.desk36 #sx pre{white-space:pre-wrap}
+.desk36 #sx .xword{text-align:center;margin:24px 0}
+.desk36 #sx .xword h2{font-size:32px}
+.desk36 #sx .xword .xrow{justify-content:center}
+.desk36 #sx .xanswers{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px}
+.desk36 #sx .xanswers button{padding:5px 2px;font-size:14px}
+.desk36 #sx .xanswers .current{outline:2px solid var(--main);outline-offset:0}
+.desk36 #sx .xanswers .done{background:var(--mint);color:var(--pine)}
+.desk36 #sx #timeLeft{font-size:24px;font-variant-numeric:tabular-nums;color:var(--pine)}
+.desk36 dialog#sx.sx-exam{width:100vw!important;height:100dvh!important;max-height:100dvh!important;max-width:none!important;border:0;border-radius:0}
+.desk36 #sx.sx-exam .xbody{max-width:1150px;margin:auto}
+.desk36 #sx .xexam{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,32%);gap:26px;align-items:start;margin-top:14px}
+.desk36 #sx .xexam .xbox{margin:0}
+.desk36 #sx .xexam h3{font-size:calc(var(--xsz) + 2px);line-height:1.75}
+.desk36 #sx .xbars{display:flex;justify-content:space-between;gap:5px;overflow:auto;align-items:flex-end}
+.desk36 #sx .xbars>div{display:grid;justify-items:center;flex:auto;gap:4px}
+.desk36 #sx .xbars small{white-space:nowrap;font-size:11px}
+.desk36 #sx .xbars i{width:14px;border-radius:5px 5px 2px 2px}
+.desk36 #sx .xradar{width:220px;margin:auto}
+.desk36 #sx .xheat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:4px;max-width:420px;margin:12px auto}
+.desk36 #sx .xheat i{aspect-ratio:1;background:var(--main);border-radius:3px}
+.desk36 #sx #trans{white-space:pre-wrap;background:var(--mint);border-radius:8px}
+.desk36 #sx #trans:not(:empty){padding:14px}
+.desk36 dialog.xzoom{width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;padding:14px!important;border:0;border-radius:0;background:#132127}
+.desk36 .xzoom>div{overflow:auto;height:90%}
+.desk36 .xzoom img{width:100%;max-width:none;touch-action:pan-x pan-y}
+.desk36.ximmersive>:is(aside),.desk36.ximmersive main>header,.desk36.ximmersive .word-learning>details,.desk36.ximmersive .word-module-tabs,.desk36.ximmersive #content>.cd-fold{display:none!important}
+body.desk36.ximmersive{--rail:0px;--bottom:0px}
+.desk36.ximmersive>main{padding:18px 16px!important}
+.desk36.ximmersive .xfocus{font-size:0!important}
+.desk36.ximmersive .xfocus:after{content:'退出沉浸';font-size:14px}
+.desk36.xlarge #content :is(.option,.word-options b,.nb-stem,.pb-row strong,.nb-row span,.nb-page article p,.pb-feedback p,#activeQuestion h3){font-size:var(--xsz)!important}
+@keyframes deskUp{from{transform:translateY(5px);opacity:.65}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:no-preference){.desk36.xmotion #sx[open] .xbody{animation:deskUp .14s ease-out}}
+body.desk36.xnight{color-scheme:dark;--paper:#202b34;--ink:#edf3f7;--sub:#bac8d1;--edge:#394956;--soft:#141e27;--pine:#88e6cc;--mint:#174738;--muted:var(--sub)}
+.desk36.xnight :is(.panel,aside,dialog,.cd-list footer,.cd-fold,.cd-list .nb-row,.cd-list .pb-row,.nb-page article,.nb-page .nb-card,.study-word-session,.cd-reading.pb-page,.word-learning>details,.option,.pb-navigation,.cd-empty,.cd-settings-search,.cd-reading details,.cd-list header summary,.cd-books summary,.xwelcome,.word-module-tabs button[aria-selected=true],.cd-pref,.ws-block,.callout,.empty,.record,.attempt,.cd-account,.cd-status,.settingrow,.studycard,.task,.stat,.tt-next,.week-report,.ai-assist){background:var(--paper)!important;color:var(--ink)!important;border-color:var(--edge)!important}
+.desk36.xnight :is(.pb-page,.word-learning,.nb-page){background:none!important}
+.desk36.xnight :is(.word-module-tabs,.datebar,.tabs,.noise-box,.formgrid,.cd-dial,.focusbox,.toolbar,.cd-example,.word-options button span,.cd-sheet button.cd-tab,.ai-hint-note){background:var(--soft)!important;color:var(--ink)!important}
+.desk36.xnight :is(h1,h2,h3,h4,summary,label,.option span,.pb-row strong,.nb-row span,.nb-counts strong,.cd-tab,.cd-right .ws-mini-stats b,.cd-right .tt-card-label,.word-prompt,.cd-dial b,.focusbox strong,.cd-right .miniweek button,.subject-manager b,.cd-list .nb-row small,.study-status,.nb-counts button,.cd-settings-list summary,.ws-stat b){color:var(--ink)!important}
+.desk36.xnight :is(input,textarea,select,button):not(.primary,.cd-tile,.active,.selected,.word-correct,.word-wrong,[aria-pressed=true],.cd-tab,.link,[data-nb-rate]){color:var(--ink);background:var(--paper);border-color:var(--edge)}
+.desk36.xnight :is(.cd-tile,.nb-rates button,.word-correct,.word-wrong){--ink:#182a30;color:var(--ink)!important}
+.desk36.xnight #activeQuestion .option:has(input:checked),.desk36.xnight .nb-counts button[aria-pressed=true],.desk36.xnight .cd-tab[aria-current]{background:var(--mint)!important;color:var(--pine)!important}
+@media(max-width:780px){.desk36 #sx .xexam{grid-template-columns:1fr;gap:14px}.desk36 .sx .xtasks button{padding:10px 6px}}
+@media(max-width:700px){
+.desk36 .xhub{padding:6px 8px;font-size:12px}
+.desk36 .xwelcome{padding:0 10px;font-size:13px;gap:5px!important}
+.desk36 .xwelcome .xrow{margin:4px 0;gap:2px}
+.desk36 .xwelcome button,.desk36 .xtools button:not(.primary),.desk36 .xplan .xrow button,.desk36 .xtools button.primary{font-size:13px;padding:6px 8px}
+.desk36 .xplan{padding:12px}
+.desk36 .xplan .xtasks{gap:5px;margin:12px 0 2px}
+.desk36 .xplan .xtasks button{padding:8px 3px;text-align:center}
+.desk36 .xplan .xtasks small{font-size:10.5px}
+.desk36 .xplan .xtasks strong{font-size:15px}
+.desk36 .xplan .xtasks progress{height:4px}
+.desk36 .xplan .xrow button{font-size:12px;padding:4px}
+.desk36 .xring{width:49px;height:49px}.desk36 .xring b{width:40px;height:40px;font-size:12px}
+.desk36 .sx.xtools{gap:6px;margin:0 0 12px}
+.desk36 .sx.xtools button{flex:1 1 auto;min-height:39px}
+.desk36 dialog#sx{width:100vw!important;max-width:100vw!important;max-height:94dvh!important;margin:auto 0 0!important;border-radius:18px 18px 0 0}
+.desk36 dialog#sx.sx-exam{max-height:100dvh!important}
+.desk36 #sx .xtop{padding:12px 15px}
+.desk36 #sx .xbody{padding:6px 14px calc(18px + env(safe-area-inset-bottom))}
+.desk36 #sx .xgrid:has(.xbars){grid-template-columns:1fr}
+.desk36 #sx .xbox{padding:12px}
+.desk36 #sx .xrow{gap:6px}
+.desk36 #sx .xrow button{padding:7px 9px}
+.desk36 #sx .xalert{top:64px}
+.desk36 #sx .xline>label.xcheck{max-width:47%}
+}
+@media(max-width:370px){.desk36 .workbench-header-actions #workbenchLanguage{max-width:52px;padding:4px!important;font-size:11px!important}.desk36 .xwelcome button{padding:4px}.desk36 .xplan .xtasks small{font-size:10px}}
+
+
+.desk36 dialog#sx[open]{display:block!important}
+.desk36 dialog#sx:not([open]){display:none!important}
+.desk36 #sx .xbody{min-width:0}
+.desk36 #sx .xbars>div{min-width:0}
+.desk36 #sx .xheat i{max-width:19px}
+.desk36 .xtasks button{font-variant-numeric:tabular-nums}
+@media(max-width:380px){.desk36 #sx .xbars small{font-size:10px}.desk36 #sx .xbars{gap:1px}}
+
+.desk36 #cd-update-entry>p:after{content:'（原生组件） · 学习界面 0.5.0 Preview'}
+html[lang=en] .desk36 #cd-update-entry>p:after{content:' (native) · Learning UI 0.5.0 Preview'}
+.desk36 #sx .xbars.xlong>div{min-width:35px}

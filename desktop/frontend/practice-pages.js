@@ -1,0 +1,74 @@
+(() => {
+ let screen='list', feedback='', limit=30, filterKey='';
+ const t=studyText;document.addEventListener('desk-practice-home',()=>{screen='list';feedback='';limit=30});
+ const oldOpen=openPractice;
+ openPractice=function(){screen='question';feedback='';return oldOpen()};
+ const oldSubmit=submitPractice;
+ submitPractice=function(id){
+   const ok=oldSubmit(id);
+   if(ok && page==='study' && studyTab==='题库'){feedback=id;screen='feedback';render()}
+   return ok;
+ };
+ function listPanel(){
+   const p=practiceState(), items=practiceQueue(p), signature=JSON.stringify([p.subject,p.source,p.type,p.mode,p.mastery,p.query]);
+   if(filterKey!==signature){filterKey=signature;limit=30}
+   const history=new Map();for(const a of state.attempts)history.set(a.questionId,a);
+   const choices=items.slice(0,limit).map(q=>{
+     const a=history.get(q.id),status=masteredQuestion(q)?t('已掌握','Mastered'):!a?t('未练','New'):a.result==='wrong'?t('上次答错','Missed'):a.result==='correct'?t('已答对','Correct'):t('待自评','Self-check');
+     return `<button class="pb-row" data-pb-id="${esc(q.id)}"><strong>${esc(q.stem.slice(0,100)||q.id)}</strong><small>${esc(practiceSubjectName(canonicalSubject(q.subject)))} · ${esc(q.type)} · ${status}</small></button>`;
+   }).join('');
+   return `<section class="panel pb-page"><header><h2>${t('刷题','Practice')}</h2><details><summary>${t('更多','More')}</summary><button data-open-notebook>错题本</button><button data-edit-practice-subjects>编辑科目名称</button><button data-template="questions">下载题库模板</button></details></header>
+    ${filterControls(p)}<div class="pb-tools"><span>${items.length} ${t('题','questions')}</span>
+    ${items.length||p.round?.ids.length?`<button class="primary" data-pb-start>${p.round&&!p.round.completed?t('继续本轮','Resume'):t('开始练习','Start practice')}</button>`:''}</div>
+    ${choices||'<p>当前筛选下没有题目，可调整筛选或导入题库。</p>'}${items.length>limit?'<button data-pb-more>显示更多题目</button>':''}
+    <footer>${studyCameraButton('question')}<button data-shot="question">导入题库</button></footer></section>`;
+ }
+ function feedbackCard(q){
+   const a=latestAttempt(q.id);
+   return `<article class="pb-feedback" data-question50="${esc(q.id)}"><h3>${a?.result==='correct'?t('回答正确','Correct'):a?.result==='wrong'?t('回答有误','Incorrect'):t('作答已保存，请自评','Saved · self-check')}</h3><p>${esc(q.stem)}</p>
+    ${bankImages(q).map(src=>`<img class="question-image" src="${esc(src)}" alt="题图">`).join('')}
+    <p>我的作答 · ${esc((a?.answer||[]).join('、')||a?.responseText||'见作答记录')}</p>
+    <p>参考答案 · ${esc((q.answer||[]).join('、')||'见解析或自行核对')}</p>
+    ${a?.result==='ungraded'?`<div class="cd-mark"><button data-assess="${esc(a.id)}" data-result="wrong">${t('答错了，加入错题本','Missed · Add to notebook')}</button><button data-assess="${esc(a.id)}" data-result="correct">${t('我答对了','I got it right')}</button></div>`:''}
+    ${supportHTML(q)}${attemptHistoryHTML(q)}
+    <button class="primary" data-pb-next>${activeRound().completed?t('查看本轮结果','Round summary'):t('继续下一题','Next question')}</button></article>`;
+ }
+ function cleanCard(q){
+   const host=document.createElement('template');host.innerHTML=practiceCard(q);
+   const card=host.content.querySelector('#activeQuestion');if(!card)return host.innerHTML;
+   const menu=document.createElement('details');menu.innerHTML='<summary>'+t('更多操作','More actions')+'</summary>';
+   card.querySelectorAll('.desktop-operation-row button:not([data-submit-practice]):not([data-round-move]),.title-favorite').forEach(el=>menu.append(el));
+   const row=card.querySelector('.desktop-operation-row');if(row){row.classList.add('pb-navigation');row.after(menu)}
+   const meta=card.querySelector('.meta');if(meta)meta.textContent=practiceSubjectName(canonicalSubject(q.subject))+' · '+q.type;
+   return host.innerHTML;
+ }
+ questionPanel=function(){
+   if(screen==='list')return listPanel();
+   const r=activeRound(),q=currentQuestion(),prev=feedback&&state.questions.find(x=>x.id===feedback);
+   const undo=[...(state.masteryEvents||[])].reverse().find(e=>e.roundId===r.id&&!e.undoneAt);
+   return `<section class="panel pb-page"><header><button data-pb-back>‹ ${t('题目列表','Questions')}</button><strong>${screen==='feedback'?t('核对作答','Review answer'):t('本轮练习','Practice round')}</strong><small>${Math.min(r.index+(screen==='feedback'?0:1),r.ids.length)} / ${r.ids.length}</small></header>
+     ${screen==='feedback'&&prev?feedbackCard(prev):r.completed?roundCompletedHTML(r):cleanCard(q)}
+     ${undo?`<button data-undo-slay="${esc(undo.id)}">撤销上次斩</button>`:''}</section>`;
+ };
+ document.addEventListener('click',e=>{
+   const b=e.target.closest('.pb-page button');if(!b)return;
+   const d=b.dataset;
+   if('pbBack'in d){if(!saveCurrentDraft())return;screen='list';feedback=''}
+   else if('pbMore'in d)limit+=30;
+   else if('pbNext'in d){screen='question';feedback=''}
+   else if('pbId'in d || 'pbStart'in d){
+      const p=practiceState(),items=practiceQueue(p);
+      const resume='pbStart'in d&&p.round?.ids.length&&!p.round.completed;
+      if(!resume){
+        const ids=items.map(q=>q.id),index='pbId'in d?ids.indexOf(d.pbId):0;
+        if(index<0||!ids.length)return;
+        if(!commitStudy(s=>{s.practice={...p,round:{id:uid(),ids,index,startedAt:Date.now(),completed:false}}}))return;
+      }
+      screen='question';feedback='';
+   }else return;
+   render();
+ });
+ const style=document.createElement('style');
+ style.textContent='.pb-page{padding:16px}.pb-page header,.pb-tools,.pb-page footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.pb-page header h2{margin:0}.pb-page .pb-row{display:grid;gap:6px;width:100%;text-align:left;margin:8px 0;padding:12px 16px;border-radius:12px}.pb-row strong{font-size:16px;line-height:1.45}.pb-row small,.pb-tools span{color:var(--muted,#586663)}.pb-page footer{position:sticky;bottom:0;background:var(--panel,#fafaf7);padding:8px;justify-content:center}.pb-page .pb-navigation{display:flex!important;flex-wrap:wrap;gap:8px}.pb-feedback{display:grid;gap:12px}.pb-feedback p{white-space:pre-wrap}.pb-page header small{white-space:nowrap}';
+ document.head.append(style);render();
+})();
