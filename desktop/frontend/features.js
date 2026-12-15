@@ -248,13 +248,58 @@ async function createPdf50(keyOnly){
 const archived50=(q)=>q.binAt||(q.notebookArchived&&q.notebookArchived>=Math.max(0,...state.attempts.filter(a=>a.questionId===q.id&&wasWrongAttempt(a)).map(a=>a.at))?q.notebookArchived:0);
 const live50=q=>!q.binAt&&!q.referenceOnly;
 const dayMs=86400000;
-function toBin50(id){
- if(get('run')?.ids.includes(id))return note('进行中的试卷包含这道题，交卷后再移除。');
- if(!confirm('移入回收站？30 天内可恢复，期间题目不会参与组卷。'))return;
- if(storeData(d=>{const q=d.questions.find(q=>q.id===id);q.binAt=now();if(d.practice?.round?.ids.includes(id))d.practice.round=null})){
- document.dispatchEvent(new Event('desk-practice-home'));document.dispatchEvent(new Event('desk-notebook-home'));leave()
- }}
-acts.toBin50=toBin50;
+function removeQuestions51(ids){
+ const selected=new Set(ids);
+ const targets=state.questions.filter(q=>!q.binAt&&selected.has(q.id));
+ if(!targets.length)return note('请先选择题目');
+ if(get('run')?.ids.some(id=>selected.has(id)))return note('所选题目中有正在考试的题目，请先交卷或取消选择。');
+ const title=targets.length===1?'「'+targets[0].stem.slice(0,45)+'」':targets.length+' 道题';
+ if(!confirm('删除'+title+'？题目会从题库、错题本和当前练习中移除。保留作答统计，30 天内可从回收站恢复。'))return;
+ const stamp=now();
+ if(!storeData(d=>{
+  for(const q of d.questions)if(!q.binAt&&selected.has(q.id))q.binAt=stamp;
+  const r=d.practice?.round;
+  if(!r?.ids.some(id=>selected.has(id)))return;
+  const before=r.ids.slice(0,r.index).filter(id=>!selected.has(id)).length;
+  r.ids=r.ids.filter(id=>!selected.has(id));
+  if(!r.ids.length)d.practice.round=null;
+  else r.index=r.completed?r.ids.length:Math.min(before,r.ids.length-1);
+ }))return;
+ document.dispatchEvent(new Event('desk-practice-home'));
+ document.dispatchEvent(new Event('desk-notebook-home'));
+ leave();toast('已移入回收站 · '+targets.length+' 题')
+}
+acts.toBin50=id=>removeQuestions51([id]);
+acts.manage51=()=>{
+ const questions=practiceQueue().slice().reverse();
+ panel('批量删除',hint('当前筛选范围 · 最近入库的排在前面。点题图可展开查看。')+
+ '<input id="search51" type="search" placeholder="搜索题干、项目、知识点" aria-label="搜索待删除题目"><div id="rows51"></div>'+
+ '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),xn('delete51','删除所选','','fremove'))+'</div>','manage51');
+ const picks=new Set(), list=$('#rows51'),search=$('#search51'),del=$('[data-x=delete51]');
+ let start=0,visible=[];
+ function count(){del.disabled=!picks.size;del.textContent='删除所选 ('+picks.size+')'}
+ function draw(){
+  const needle=search.value.trim().toLowerCase();
+  const matches=questions.filter(q=>[q.stem,q.notebookProject,...topics(q)].join(' ').toLowerCase().includes(needle));
+  visible=matches.slice(start,start+20);
+  list.innerHTML=hint('共 '+matches.length+' 题'+(matches.length?' · 第 '+(start/20+1)+' / '+Math.ceil(matches.length/20)+' 页':''))+
+   visible.map((q,i)=>{
+    const src=bankImages(q)[0];
+    return '<article class="xbox"><label class="xcheck"><input type="checkbox" data-pick51="'+i+'" '+(picks.has(q.id)?'checked':'')+'><span>'+E(q.stem.slice(0,180))+'<br><small>'+E([q.subject,q.notebookProject,...(q.knowledge||[])].filter(Boolean).join(' · '))+'</small></span></label>'+
+     (src?'<details><summary><img loading="lazy" style="max-height:86px;max-width:90%;object-fit:contain" src="'+E(src)+'" alt="题图预览"></summary><img style="width:100%" src="'+E(src)+'" alt="完整题图"></details>':'')+'</article>'
+   }).join('')+row(start?xn('prev51','上一页'):'',start+20<matches.length?xn('next51','下一页'):'');
+  count()
+ }
+ list.onchange=e=>{const q=visible[e.target.dataset.pick51];if(q){if(e.target.checked)picks.add(q.id);else picks.delete(q.id);count()}};
+ search.oninput=()=>{start=0;picks.clear();draw()};
+ acts.next51=()=>{start+=20;draw();dlg.scrollTop=0};
+ acts.prev51=()=>{start-=20;draw();dlg.scrollTop=0};
+ acts.select51=()=>{visible.forEach(q=>picks.add(q.id));draw()};
+ acts.clear51=()=>{picks.clear();draw()};
+ acts.delete51=()=>removeQuestions51(picks);
+ onClose=()=>{for(const key of ['next51','prev51','select51','clear51','delete51'])delete acts[key]};
+ draw()
+};
 function purgeRecord(d,key){
  const [kind,id]=JSON.parse(key);
  if(kind==='note'){const q=d.questions.find(q=>q.id===id);if(q)q.notebookPurged=q.notebookArchived;return}
@@ -364,7 +409,16 @@ function featureEnhance(root){
  const menu=$('.pb-page .pb-navigation + details')||$('.nb-page header details');
  if(menu)menu.insertAdjacentHTML('beforeend',xn('toBin50','从题库移入回收站',id,'fremove'));
  }
- if($('.pb-page.cd-list')){const dif=difficulty50();for(const b of all('.pb-row[data-pb-id]')){const q=queryQ(b.dataset.pbId);if(q&&$('small',b))$('small',b).textContent+=' · '+dif(q)}}
+ if($('.pb-page.cd-list')){
+ const bar=$('.pb-tools');
+ if(bar&&!$('.manage51')){
+  bar.insertAdjacentHTML('afterend','<div class="manage51">'+xn('manage51','批量删除')+xn('bin50','回收站')+'</div>');
+  for(const b of all('.pb-row[data-pb-id]')){
+   const wrap=document.createElement('div');wrap.className='question51';
+   b.before(wrap);wrap.append(b);wrap.insertAdjacentHTML('beforeend',xn('toBin50','删除',b.dataset.pbId,'fremove'));
+  }
+ }
+ const dif=difficulty50();for(const b of all('.pb-row[data-pb-id]')){const q=queryQ(b.dataset.pbId);if(q&&$('small',b))$('small',b).textContent+=' · '+dif(q)}}
  typeset50($('.pb-page,.nb-page',root))
 }
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')){e.preventDefault();search50()}})
