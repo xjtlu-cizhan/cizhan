@@ -13,7 +13,7 @@ function merge52(ids,group){
   document.dispatchEvent(new Event('desk-practice-home'));leave();toast('已加入题组 · '+ids.size+' 题')
  }
 }
-const members52=id=>state.questions.filter(q=>q.set52?.id===id&&live50(q));
+const members52=id=>state.questions.filter(q=>q.set52?.id===id&&live50(q)).sort((a,b)=>(a.order60??Infinity)-(b.order60??Infinity));
 const draftKey52=id=>'groupAnswer52.'+id;
 const written52=id=>hasLines(inkAnswer(id,'group52'));
 function answer52(box){
@@ -47,13 +47,13 @@ function task52(q,i){
  <h3>${tex50(q.stem)}</h3>${q.code?'<pre>'+E(q.code)+'</pre>':''}${images52(bankImages(q))}
  ${choice?opts.map(o=>`<label class="xchoice"><input name="choice52-${i}" type="${q.type==='多选'?'checkbox':'radio'}" value="${E(o.id)}" ${a.includes(String(o.id))?'checked':''}>${E(o.id)}　${tex50(o.text)}</label>`).join(''):
  `<textarea aria-label="第 ${i+1} 题答案" rows="2" placeholder="输入答案或手写作答">${E(a[0])}</textarea>`}
- ${inkButtons(q.id,'group52')}</article>`
+ ${q.origin60?.id?xn('origin60','原文 · 第 '+q.origin60.page+' 页',q.id):''}${inkButtons(q.id,'group52')}</article>`
 }
 acts.openSet52=id=>{
  const qs=members52(id);if(!qs.length)return;
  panel(qs[0].set52.name,
   '<div class="setHead52">'+hint('整组 '+qs.length+' 题 · 包含组内已掌握题目，答案自动暂存于本机。')+
-  row(xn('drill52','逐题练习',id),xn('rename52','重命名',id),xn('split52','解散题组',id))+'</div>'+
+  row(primary('manage60','管理试卷',id),xn('drill52','逐题练习',id),xn('rename52','重命名',id),xn('split52','解散题组',id))+'</div>'+
   '<div class="xanswers">'+qs.map((q,i)=>'<button id="jump52-'+i+'" data-x="jump52" data-id="'+i+'">'+(i+1)+'</button>').join('')+'</div>'+
   qs.map(task52).join('')+
   '<div class="xsticky setBottom52"><b id="count52"></b>'+xn('blank52','找未答')+primary('submit52','整组交卷',id)+'</div>','set52','暂离');
@@ -85,7 +85,7 @@ acts.submit52=id=>{
   const keys=new Set();
   for(const r of done){
    const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
-   const a={id:uid(),questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice'};
+   const a={id:uid(),questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1};
    window.stampAttempt50(d,a,'group52');d.attempts.push(a);r.attempt=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';
    keys.add(inkKey(q.id,'答题','group52'))
@@ -100,7 +100,7 @@ function results52(id,rows){
  const tally=k=>rows.filter(r=>attempts.get(r.attempt)?.result===k).length;
  const wrong=rows.filter(r=>attempts.get(r.attempt)?.result==='wrong');
  const y=mode==='result52'?dlg.scrollTop:0;
- panel('题组复盘',hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
+ panel('题组复盘',row(xn('history60','历次成绩',id))+hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
  row(primary('openSet52','再练整组',id),wrong.length?xn('retry52','只练错题'):'')+
  rows.map(({q,i,attempt})=>{
   const a=attempts.get(attempt);

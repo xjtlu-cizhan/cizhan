@@ -1,0 +1,32 @@
+import fitz
+page.set_default_timeout(9000)
+page.on('dialog',lambda d:d.accept())
+with fitz.open() as doc:
+ for i in range(2):
+  p=doc.new_page()
+  p.insert_text((35,80),'The matrix has rank two.',fontsize=18)
+ doc.save(str(work/'m.pdf'))
+tab('practice')
+x('docs60')
+with page.expect_file_chooser() as f:x('pick60')
+f.value.set_files(str(work/'m.pdf'))
+page.wait_for_selector('#tokens60 button')
+assert ev("document.querySelector('#sx').scrollWidth<=document.querySelector('#sx').clientWidth+1")
+page.fill('#memo60','微积分')
+def draw():
+ c=page.locator('#page60');c.scroll_into_view_if_needed();r=c.bounding_box()
+ X=r['x']+10;Y=r['y']+25
+ page.mouse.move(X,Y);page.mouse.down();page.mouse.move(X+165,Y+60,steps=6);page.mouse.up()
+page.select_option('#tool60','荧光笔');draw()
+page.select_option('#tool60','截题');draw()
+click('#take60')
+assert ev('state.questions.at(-1).origin60.page===1')
+click('#next60');page.wait_for_function("document.querySelector('#pg60').value==='2' && !document.querySelector('#memo60').disabled")
+click('#prev60');page.wait_for_function("document.querySelector('#memo60').value==='微积分'")
+with page.expect_download() as d:x('exportDoc60')
+d.value.save_as(work/'out.pdf')
+with fitz.open(work/'out.pdf') as doc: assert len(doc)==3 and doc[0].get_images()
+x('exit')
+click('[data-pb-id]');x('origin60')
+page.wait_for_selector('#tokens60 button')
+print('DOCS PASS')
