@@ -2275,6 +2275,7 @@ function openImportDialog(type, file, src, options = {}) {
     const title = mistakes ? L('导入错题 · 预览', 'Import mistakes · preview') : L('导入' + label + ' · 预览', 'Import ' + label + ' · preview');
     dialog.innerHTML = `<div class="imp-head"><h2>${esc(title)}</h2><button type="button" class="imp-x" data-imp-cancel aria-label="${esc(L('关闭', 'Close'))}">×</button></div>
       <p class="imp-file muted"><span data-user-text>${esc(file.name || '')}</span> · ${esc(src.info)} · ${esc(L('共 ' + src.rows.length + ' 行', src.rows.length + ' rows'))}</p>
+      ${type==='questions'?window.deskSets.fields(file.name||''):''}
       <p class="imp-summary" role="status" data-imp-summary></p>
       ${type === 'words' ? `<label class="imp-wide">${esc(L('词书名称', 'Word book name'))}<input data-imp-book data-user-text></label>` : ''}
       <details class="imp-mapping" ${src.json || (guess.header && guess.map[REQUIRED[type]] != null && matchMedia('(max-width: 700px)').matches) ? '' : 'open'}><summary>${esc(L('列对应关系（自动识别，可修改）', 'Column mapping (auto-detected, editable)'))}</summary>
@@ -2371,7 +2372,8 @@ function openImportDialog(type, file, src, options = {}) {
         } else if (type === 'questions') {
             ok = commitStudy(draft => {
                 const ids = new Set(draft.questions.map(x => x.id));
-                for (const item of items) if (!ids.has(item.id)) { draft.questions.push(item); ids.add(item.id); }
+                const set52=window.deskSets.read(dialog);
+                for (const item of items) if (!ids.has(item.id)) { draft.questions.push({...item,set52}); ids.add(item.id); }
                 if (mistakes) for (const item of items) if (!draft.attempts.some(a => a.questionId === item.id && wasWrongAttempt(a))) draft.attempts.push({id: uid(), questionId: item.id, manual: true, result: 'wrong', answer: [], at: Number(item.lastWrongAt) || Date.now()});
             }, KEY + '-previous');
             const bySubject = [...new Set(items.map(x => practiceSubjectName(x.subject)))].join('、');

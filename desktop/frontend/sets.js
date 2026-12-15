@@ -1,0 +1,121 @@
+// Included inside the study tools closure. A group references original questions in bank order.
+const file52=q=>q.stem.match(/^(.+?\.pdf)\s*[·•]\s*第\s*\d+\s*题/i)?.[1]||'';
+function sourcePicker52(qs){
+ const files=new Map();
+ for(const q of qs){const f=file52(q);if(f)files.set(f,(files.get(f)||0)+1)}
+ return '<label>按 PDF 选题<select id="source52"><option value="">全部来源 · 手动选择</option>'+
+  [...files].map(([f,n])=>'<option value="'+E(f)+'">'+E(f)+' · '+n+' 题</option>').join('')+'</select></label>'
+}
+function merge52(ids,group){
+ if(!group||(!state.questions.some(q=>q.set52?.id===group.id)&&ids.size<2))return note('新建题组请至少选择两题');
+ if(state.questions.some(q=>ids.has(q.id)&&q.set52&&q.set52.id!==group.id)&&!confirm('已分组的题目将移到这个题组，继续吗？'))return;
+ if(storeData(d=>{for(const q of d.questions)if(ids.has(q.id)&&!q.binAt)q.set52=group})){
+  document.dispatchEvent(new Event('desk-practice-home'));leave();toast('已加入题组 · '+ids.size+' 题')
+ }
+}
+const members52=id=>state.questions.filter(q=>q.set52?.id===id&&live50(q));
+const draftKey52=id=>'groupAnswer52.'+id;
+const written52=id=>hasLines(inkAnswer(id,'group52'));
+function answer52(box){
+ const field=$('textarea',box);
+ return field?(field.value.trim()?[field.value.trim()]:[]):all('input:checked',box).map(c=>c.value)
+}
+function progress52(){
+ if(mode!=='set52')return;
+ let count=0;
+ for(const box of all('[data-task52]',dlg)){
+  const filled=!!answer52(box).length||written52(box.dataset.task52);
+  const i=box.dataset.index;
+  $('#jump52-'+i,dlg).classList.toggle('done',!!filled);
+  const pen=$('[data-x=answerInk]',box);
+  pen.textContent=written52(box.dataset.task52)?'已手写 ✓':'手写答题';
+  if(filled)count++
+ }
+ $('#count52').textContent='已答 '+count+' / '+all('[data-task52]',dlg).length
+}
+dlg.addEventListener('input',e=>{
+ const box=e.target.closest('[data-task52]');if(!box||mode!=='set52')return;
+ try{put(draftKey52(box.dataset.task52),answer52(box))}catch{note('暂存失败，请在退出前交卷')}
+ progress52()
+});
+const images52=srcs=>srcs.map(src=>'<img loading="lazy" class="question-image" src="'+E(src)+'" alt="题图">').join('');
+function task52(q,i){
+ const a=get(draftKey52(q.id),[]),choice=['单选','多选','判断'].includes(q.type);
+ const opts=q.options?.length?q.options:[{id:'对',text:'正确'},{id:'错',text:'错误'}];
+ return `<article class="xbox" data-task52="${E(q.id)}" data-index="${i}">
+ <small>第 ${i+1} 题　·　${E(q.subject)}　·　${E(q.type)}</small>
+ <h3>${tex50(q.stem)}</h3>${q.code?'<pre>'+E(q.code)+'</pre>':''}${images52(bankImages(q))}
+ ${choice?opts.map(o=>`<label class="xchoice"><input name="choice52-${i}" type="${q.type==='多选'?'checkbox':'radio'}" value="${E(o.id)}" ${a.includes(String(o.id))?'checked':''}>${E(o.id)}　${tex50(o.text)}</label>`).join(''):
+ `<textarea aria-label="第 ${i+1} 题答案" rows="2" placeholder="输入答案或手写作答">${E(a[0])}</textarea>`}
+ ${inkButtons(q.id,'group52')}</article>`
+}
+acts.openSet52=id=>{
+ const qs=members52(id);if(!qs.length)return;
+ panel(qs[0].set52.name,
+  '<div class="setHead52">'+hint('整组 '+qs.length+' 题 · 包含组内已掌握题目，答案自动暂存于本机。')+
+  row(xn('drill52','逐题练习',id),xn('rename52','重命名',id),xn('split52','解散题组',id))+'</div>'+
+  '<div class="xanswers">'+qs.map((q,i)=>'<button id="jump52-'+i+'" data-x="jump52" data-id="'+i+'">'+(i+1)+'</button>').join('')+'</div>'+
+  qs.map(task52).join('')+
+  '<div class="xsticky setBottom52"><b id="count52"></b>'+xn('blank52','找未答')+primary('submit52','整组交卷',id)+'</div>','set52','暂离');
+ progress52()
+};
+acts.jump52=i=>all('[data-task52]',dlg)[+i]?.scrollIntoView({block:'start'});
+acts.blank52=()=>{
+ const b=$('.xanswers button:not(.done)',dlg);
+ if(b)acts.jump52(b.dataset.id);else note('全部题目已作答')
+};
+acts.drill52=id=>{spec={};drill(members52(id))};
+acts.rename52=id=>{
+ const value=prompt('题组名称',members52(id)[0].set52.name)?.trim().slice(0,64);
+ if(value&&storeData(d=>{for(const q of d.questions)if(q.set52?.id===id)q.set52.name=value})){render();acts.openSet52(id)}
+};
+acts.split52=id=>{
+ if(confirm('恢复为独立题目？所有题目和练习记录都会保留。')&&
+ storeData(d=>{for(const q of d.questions)if(q.set52?.id===id)delete q.set52}))leave()
+};
+acts.submit52=id=>{
+ if(mode!=='set52')return;
+ const boxes=all('[data-task52]',dlg),rows=boxes.map((box,i)=>({i,q:queryQ(box.dataset.task52),answer:answer52(box)}));
+ if(rows.some(r=>!r.q||r.q.binAt||r.q.set52?.id!==id))return note('题组已变化，请重新打开。');
+ const done=rows.filter(r=>r.answer.length||written52(r.q.id));
+ if(!done.length)return note('请先作答，或用手写答题记录答案');
+ if(!confirm('提交 '+done.length+' 题？剩余 '+(rows.length-done.length)+' 题不计入记录。'))return;
+ const roundId=uid(),t=now();
+ if(!storeData(d=>{
+  const keys=new Set();
+  for(const r of done){
+   const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
+   const a={id:uid(),questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice'};
+   window.stampAttempt50(d,a,'group52');d.attempts.push(a);r.attempt=a.id;
+   if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';
+   keys.add(inkKey(q.id,'答题','group52'))
+  }
+  d.inkPages=(d.inkPages||[]).filter(p=>!keys.has(p.id))
+ }))return;
+ for(const {q} of done)put(draftKey52(q.id),null);
+ render();results52(id,rows)
+};
+function results52(id,rows){
+ const attempts=new Map(state.attempts.map(a=>[a.id,a]));
+ const tally=k=>rows.filter(r=>attempts.get(r.attempt)?.result===k).length;
+ const wrong=rows.filter(r=>attempts.get(r.attempt)?.result==='wrong');
+ const y=mode==='result52'?dlg.scrollTop:0;
+ panel('题组复盘',hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
+ row(primary('openSet52','再练整组',id),wrong.length?xn('retry52','只练错题'):'')+
+ rows.map(({q,i,attempt})=>{
+  const a=attempts.get(attempt);
+  if(!a)return hint('第 '+(i+1)+' 题 · 未作答');
+  const result=({correct:'答对',wrong:'答错',ungraded:'待自评'})[a.result];
+  return `<article class="xbox"><small>第 ${i+1} 题 · ${result}</small><h3>${tex50(q.stem)}</h3>${images52(bankImages(q))}
+   ${(q.options||[]).map(o=>'<p>'+E(o.id)+'　'+tex50(o.text)+'</p>').join('')}
+   <p>我的答案　${tex50(a.answer.join('、'))}</p>${a.ink50?xn('pastInk','查看手写答案',a.id):''}
+   <p>参考答案　${tex50(q.answer?.join('、')||'未录入')}</p>${images52(solutionPictures(q))}
+   <p>${tex50(questionGuidance(q).explanation)}</p>
+   ${a.result==='ungraded'?row(xn('right52','我答对了',i),xn('wrong52','答错了，加入错题本',i)):''}</article>`
+ }).join(''),'result52');
+ dlg.scrollTop=y;
+ const rate=(i,k)=>{assessAttempt(rows[i].attempt,k);results52(id,rows)};
+ acts.right52=i=>rate(i,'correct');acts.wrong52=i=>rate(i,'wrong');
+ acts.retry52=()=>{spec={type:'错题重练'};drill(wrong.map(r=>r.q))};
+ onClose=()=>{delete acts.right52;delete acts.wrong52;delete acts.retry52}
+}
