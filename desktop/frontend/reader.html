@@ -441,6 +441,7 @@ function screenshotImport(mode,initialFile,fromCamera=false,target=null){
  const el=s=>dg.querySelector(s),canvas=el('canvas'),box=el('i'),note=t=>el('[role=status]').textContent=t;
  let pdf=null,img=null,page=1,ready=false,busy=false,rect=null,start=null,name='',groups={images:[],answerImages:[]};
  if(!existing){
+     el('[role=status]').insertAdjacentHTML('beforebegin',window.deskSets.fields(initialFile?.name||''));
      const subject=mode==='mistake'?notebookFilter.subject:practiceState().subject;
      if(PRACTICE_SUBJECTS.includes(subject))el('select').value=subject;
  }
@@ -472,8 +473,12 @@ function screenshotImport(mode,initialFile,fromCamera=false,target=null){
  dg.onclose=()=>{pdf?.destroy();dg.remove();};el('[data-close]').onclick=()=>dg.close();
  function saveCapture(keepOpen){if(busy)return;
  if(!existing && !groups.images.length && ready)el('[data-cut="images"]').click();if(!(existing?groups.answerImages:groups.images).length)return note(existing?'请先添加解析图':'请先添加题图');
+ const set52=window.deskSets.read(dg);
  const id=existing?.id||uid();if(!commitStudy(d=>{if(existing){let q=d.questions.find(q=>q.id===id);q.answerImages=[...solutionPictures(q),...groups.answerImages];delete q.bankAnswerId;}
- else{d.questions.push({id,subject:el('select').value,type:'简答',stem:el('[data-title]').value.trim()||(fromCamera?studyText('拍照录入','Camera capture'):name)+' · 第 '+(d.questions.length+1)+' 题',options:[],answer:el('[data-key]').value.trim()?[el('[data-key]').value.trim()]:[],status:'待核对',knowledge:[],...groups});if(mode==='mistake')d.attempts.push({id:uid(),questionId:id,answer:[],result:'wrong',manual:true,at:Date.now()});}}))return;
+ else{d.questions.push({id,set52,subject:el('select').value,type:'简答',stem:el('[data-title]').value.trim()||(fromCamera?studyText('拍照录入','Camera capture'):name)+' · 第 '+(d.questions.length+1)+' 题',options:[],answer:el('[data-key]').value.trim()?[el('[data-key]').value.trim()]:[],status:'待核对',knowledge:[],...groups});if(mode==='mistake')d.attempts.push({id:uid(),questionId:id,answer:[],result:'wrong',manual:true,at:Date.now()});}}))return;
+ if(set52&&el('[data-set-mode]').value==='+'){
+    el('[data-set-mode]').add(new Option('加入 · '+set52.name,set52.id,true,true));
+ }
  if(mode==='mistake'&&fromCamera){
      if(notebookFilter.subject!=='全部')notebookFilter.subject=el('select').value;
      if(!filteredMistakes().some(row=>row.q.id===id)){
@@ -481,7 +486,7 @@ function screenshotImport(mode,initialFile,fromCamera=false,target=null){
      }
      mistakeView='list';
  }
- if(!keepOpen){dg.close();render();toast('已保存');return;}
+ if(!keepOpen){dg.close();if(set52)document.dispatchEvent(new Event('desk-practice-home'));render();toast(set52?'已加入题组':'已保存');return;}
  recognitionId++;groups={images:[],answerImages:[]};rect=start=null;box.style.display='none';
  el('[data-title]').value='';el('[data-key]').value='';thumbs();render();note('已保存，继续框选下一题');
  }

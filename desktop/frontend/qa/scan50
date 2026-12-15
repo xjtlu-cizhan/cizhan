@@ -29,6 +29,8 @@ vals=ev("Array.from(document.querySelectorAll('[data-ans]')).map(i=>i.value)")
 assert vals==['A','B','AC','D'],vals
 page.locator('[data-stem]').first.fill('Test $x^2$')
 assert page.locator('.mathlive math').count()==1
+page.select_option('#sx [data-set-mode]','+')
+assert page.input_value('#sx [data-set-name]')=='qs'
 x('saveItems');page.wait_for_timeout(320)
 print('added',ev("state.questions.filter(x=>x.images?.length).length"))
 assert ev('state.questions.filter(x=>x.images?.length).length>=4')
@@ -45,5 +47,19 @@ assert page.locator('#rows51 img').count()>=4
 click('[data-pick51="0"]');x('delete51')
 assert ev('state.questions.filter(q=>q.binAt).length===1')
 x('bin50');x('recover50');x('exit')
+x('openSet52')
+assert page.locator('[data-task52] img').count()>=4
+x('exit')
+ev("screenshotImport('question')")
+page.set_input_files('.study-capture input[type=file]',str(work/'qs.pdf'))
+page.wait_for_function("document.querySelector('.study-capture [data-next]').disabled===false")
+page.select_option('.study-capture [data-set-mode]','+')
+page.fill('.study-capture [data-set-name]','手工切题')
+click('.study-capture [data-save-next]')
+click('.study-capture [data-next]')
+page.wait_for_function("document.querySelector('.study-capture [data-prev]').disabled===false")
+click('.study-capture [data-save]')
+assert ev("state.questions.slice(-2).every(q=>q.set52.name==='手工切题' && q.set52.id===state.questions.at(-1).set52.id)")
+assert page.locator('.setCard').count()==2
 print("SCAN PASS")
 

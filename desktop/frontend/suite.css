@@ -132,8 +132,8 @@ body.desk36.xnight{color-scheme:dark;--paper:#202b34;--ink:#edf3f7;--sub:#bac8d1
 .desk36 .xtasks button{font-variant-numeric:tabular-nums}
 @media(max-width:380px){.desk36 #sx .xbars small{font-size:10px}.desk36 #sx .xbars{gap:1px}}
 
-.desk36 #cd-update-entry>p:after{content:'（原生组件） · 学习界面 0.5.1 Preview'}
-html[lang=en] .desk36 #cd-update-entry>p:after{content:' (native) · Learning UI 0.5.1 Preview'}
+.desk36 #cd-update-entry>p:after{content:'（原生组件） · 学习界面 0.5.2 Preview'}
+html[lang=en] .desk36 #cd-update-entry>p:after{content:' (native) · Learning UI 0.5.2 Preview'}
 .desk36 #sx .xbars.xlong>div{min-width:35px}
 
 .desk36 .manage51{display:flex;gap:8px;justify-content:flex-end;margin:8px 0 12px}
@@ -142,3 +142,19 @@ html[lang=en] .desk36 #cd-update-entry>p:after{content:' (native) · Learning UI
 .desk36 .question51 .fremove,#sx .fremove{color:#b03434;min-height:44px}
 #rows51 .xcheck{min-height:44px;cursor:pointer}
 #rows51 details summary{cursor:zoom-in}
+.setFields{padding:12px;border-radius:12px;background:var(--mint,#e9f5f1);margin:12px 0;display:grid;gap:8px}
+.setFields label{display:grid;gap:6px;min-width:0}
+.setFields :is(select,input){width:100%;min-width:0;max-width:100%;min-height:42px}
+.setFields:not(:has([data-set-mode] option[value="+"]:checked)) label+label{display:none}
+.desk36 .manage51{flex-wrap:wrap;justify-content:flex-start}
+.desk36 .setCard strong{overflow-wrap:anywhere}
+.desk36 .cd-list .pb-row.setCard{border-left:4px solid var(--pine);background:var(--mint)}
+.desk36 #sx .setBottom52{display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid var(--edge)}
+.desk36 #sx [data-task52]{scroll-margin-top:100px}
+.desk36 #sx:is(.sx-set52,.sx-result52) .question-image{display:block;max-width:100%;max-height:none;height:auto;object-fit:contain}
+.desk36 #sx.sx-set52 .xtop h2{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.desk36 #sx.sx-set52 .xtop button{flex-shrink:0}
+@media(max-width:500px){.desk36 .manage51 button,.desk36 #sx .setBottom52 button{padding:8px 10px;font-size:14px;min-height:42px}}
+
+.desk36 .manage51 button{flex:0 0 auto}
+@media(max-width:500px){.desk36 .manage51{gap:5px}.desk36 .manage51 button{font-size:13px;padding:7px;flex:1 0 auto}}

@@ -12,7 +12,7 @@ if(typeof workbenchLocale==='object')Object.assign(workbenchLocale.words,{
  '今日计划':'Today’s plan','收起':'Dismiss','学习工具':'Study tools','工具':'Tools','我的答案':'My answer','开始学习':'Start','查看成果':'Results','继续上次':'Resume','考前冲刺':'Exam sprint','学习统计':'Insights','自定义':'Customize','初次使用？':'New here?','查看学习工具':'Explore tools','新学词':'New','复习词':'Review','复习错题':'Mistakes','专注分钟':'Focus (min)','调整目标与主题':'Goals & theme','今日任务':'Today’s tasks','从今天开始':'Get started','继续模考':'Resume exam','学习偏好':'Preferences','每天的目标':'Daily goals','首页顺序':'Home layout','显示与交互':'Appearance','强调色':'Accent','跟随系统':'System','浅色':'Light','深色':'Dark','标准':'Default','大号':'Large','特大':'Larger','松绿':'Pine','玫红':'Rose','靛蓝':'Indigo','答题振动':'Haptic feedback','左右滑动切题':'Swipe to navigate','页面动效':'Animations','保存设置':'Save settings','使用指南':'Guide','学习入口':'Shortcuts','冲刺倒计时':'Countdown','待办与周报':'Tasks & summary','学习卡片':'Flashcards','听音辨词':'Listening','听写':'Dictation','连续听词':'Audio loop','词库中心':'Word lists','我的词本':'My books','先学词卡':'Flashcards','更多训练':'More drills','背词训练':'Word practice','单词训练':'Vocabulary','补充例句与词组':'Edit examples','易混词':'Confusable words','复习收藏':'Review saved words','记得':'Good','轻松':'Easy','忘记':'Again','困难':'Hard','到期复习':'Due now','收藏夹':'Saved words','沉浸模式':'Focus mode','练习与模考':'Practice & exams','组卷与练习':'Build a session','组卷模考':'Mock exam','练习模式':'Practice mode','顺序练习':'In order','随机练习':'Random','专项练习':'By topic','模拟考试':'Mock exam','错题重练':'Retry mistakes','收藏练习':'Favorites','近七天错题':'Recent mistakes','高频错题':'Frequent mistakes','薄弱专项':'Weak topics','考前重点':'Exam priorities','随机错题':'Mixed mistakes','题量':'Questions','限时（分钟）':'Minutes','预览题目':'Preview','试题 PDF':'Paper PDF','附答案 PDF':'PDF with key','开始模考':'Start exam','交卷':'Submit','暂离':'Leave','标疑':'Flag','已标疑':'Flagged','考试报告':'Exam report','错题组卷':'Retry mistakes','错因分析':'Analyze mistakes','记录错因':'Error log','智能切题':'Scan','拍照切题':'Scan pages','选择图片':'Select photos','连续拍照':'Camera','手工录题':'New question','＋ 录题':'+ Add','课件学习':'Materials','拍照与批量切题':'Scan pages','核对内容':'Check text','拆分题目':'Split questions','保存入库':'Save questions','提取英文词汇':'Extract terms','提取要点与卡片':'Create cards','翻译材料':'Translate','双语与变式':'Study aids','翻译原题':'Translate question','生成变式':'Similar questions','今天':'Today','近七天':'7 days','近 30 天':'30 days','成绩与排名':'Scores & ranks','错因分布':'Causes','周报':'Weekly','导出周报':'Export week','分析与建议':'AI suggestions','弱项组卷':'Practice weak topics','新学单词':'New words','复习与掌握':'Retention','刷题正确率':'Accuracy','单词复习答对率':'Recall','数据与隐私':'Privacy','账号与同步':'Account & sync','备份与反馈':'Backup & feedback','上移':'Up','下移':'Down','检查更新':'Check updates','外观与目标':'Appearance & goals'
 });
 learningFields.word.push('questionLinks','memoryCard','savedWord');
-learningFields.question.push('level50','levelAt50','binAt','notebookReviews','notebookArchived','notebookProject');
+learningFields.question.push('set52','level50','levelAt50','binAt','notebookReviews','notebookArchived','notebookProject');
 const acts={},dlg=document.createElement('dialog');
 dlg.id='sx';document.body.append(dlg);
 let mode='',onClose=null, pageSeq=0;
@@ -487,26 +487,38 @@ function parseItems(text){
   return {stem:stem.trim(),options:opts.map(x=>x[0]+'. '+x.slice(2).trim()),answer:ans,explanation:parts[1]?.split(/解析[:：]/)[1]||''}
  }).filter(q=>q.stem)
 }
-function editor(title='确认录入'){
- if(!drafts.length)return note('请先提供材料或输入题目');
- panel(title,`${subjectSelect()}<label class="xcheck"><input type="checkbox" id="toNotes" ${attachToNotes?'checked':''}>同时加入错题本</label>
- ${hint('取消勾选可跳过某题。重复题干会跳过；原题图不同可分别保存。选择题请每行填写一个选项，答案填 A 或 AC。')}
- <details><summary>项目与分类（选填）</summary><label>项目名称<input id="xproject" placeholder="如 期末复习 · 第 2 章"></label></details>
- ${drafts.some(d=>d.image)?row(xn('batchRead','批量识别空白题干'),xn('stopRead','停止识别')):''}
- ${drafts.length>1?'<details><summary>批量匹配答案</summary><textarea id="keys50" placeholder="例　1.A  2.B  3.AC　或每行一题，写题号和答案"></textarea>'+row(xn("match50","按序号填入空白答案"))+hint("按此页编号匹配，核对选项和答案后再启用自动判分。")+'</details>':''}
- <div id="batch">${drafts.map((q,i)=>`<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题</label>
+function item52(q,i){return `<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题</label>
  ${q.image?`<img src="${q.image}" alt="题图">${row(xn('ocr','识别题干',i),xn('formula','AI 识别公式',i))}`:''}
  <textarea rows="3" data-stem placeholder="题干 · 公式用 $…$ 包围">${E(q.stem)}</textarea><div class="mathlive" aria-live="polite"></div>
  <textarea data-opts placeholder="选项（可选）">${E(q.options?.join('\n'))}</textarea>
  <input data-ans value="${E(q.answer)}" placeholder="参考答案（可选）"><label class="xcheck"><input data-verified type="checkbox">已核对答案，启用客观题自动判分</label>
- <label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></div>`).join('')}</div>
- <div class="xsticky">${row(primary('saveItems','保存入库'),xn('materials','回到材料'))}</div>`,'items');for(const box of all('#batch [data-item]')){const f=$('[data-stem]',box);f.oninput=()=>$('.mathlive',box).innerHTML=/[$]|\\[([]/.test(f.value)?tex50(f.value):'';f.oninput()}
+ <label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></div>`}
+function bindItem52(box){
+ const f=$('[data-stem]',box);
+ f.oninput=()=>$('.mathlive',box).innerHTML=/[$]|\\[([]/.test(f.value)?tex50(f.value):'';
+ f.oninput()
+}
+acts.append52=()=>{
+ const i=drafts.length;drafts.push({stem:''});
+ $('#batch').insertAdjacentHTML('beforeend',item52(drafts[i],i));
+ const box=$('#batch').lastElementChild;
+ bindItem52(box);$('[data-stem]',box).focus()
+};
+function editor(title='确认录入'){
+ if(!drafts.length)return note('请先提供材料或输入题目');
+ panel(title,`${subjectSelect()}${window.deskSets.fields(title.includes("图片")?scanFile52:"")}<label class="xcheck"><input type="checkbox" id="toNotes" ${attachToNotes?'checked':''}>同时加入错题本</label>
+ ${hint('取消勾选可跳过某题。重复题干会跳过；原题图不同可分别保存。选择题请每行填写一个选项，答案填 A 或 AC。')}
+ <details><summary>项目与分类（选填）</summary><label>项目名称<input id="xproject" placeholder="如 期末复习 · 第 2 章"></label></details>
+ ${drafts.some(d=>d.image)?row(xn('batchRead','批量识别空白题干'),xn('stopRead','停止识别')):''}
+ ${drafts.length>1?'<details><summary>批量匹配答案</summary><textarea id="keys50" placeholder="例　1.A  2.B  3.AC　或每行一题，写题号和答案"></textarea>'+row(xn("match50","按序号填入空白答案"))+hint("按此页编号匹配，核对选项和答案后再启用自动判分。")+'</details>':''}
+ <div id="batch">${drafts.map((q,i)=>`${item52(q,i)}`).join('')}</div>
+ <div class="xsticky">${row(xn('append52','＋ 再加一题'),primary('saveItems','保存入库'),xn('materials','回到材料'))}</div>`,'items');for(const box of all('#batch [data-item]'))bindItem52(box)
 }
 acts.split=()=>{if(!ensureText())return;drafts=parseItems(docText);attachToNotes=false;editor('拆分结果 · '+drafts.length+' 题')};
 acts.editQ=()=>{attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};
 function signature(q){return q.images?.length?'i'+wordHash(q.images.join('|')):'t'+norm(q.stem)+norm((q.options||[]).map(o=>o.text).join('|'))}
 acts.saveItems=()=>{
- const rows=[],seen=new Set(state.questions.map(signature));let skipped=0;
+ const set52=window.deskSets.read(dlg),rows=[],seen=new Set(state.questions.map(signature));let skipped=0;
  const sub=$('#xsubject').value,wrong=$('#toNotes').checked,project=$('#xproject').value.trim();
  for(const box of all('#batch [data-item]')){
   if(!$('[data-use]',box).checked)continue;
@@ -516,7 +528,7 @@ acts.saveItems=()=>{
   const answer=opts.length?set(val('ans').toUpperCase().replace(/[\s,，、]/g,'').split('')):val('ans')?[val('ans')]:[];
   if(opts.length===1||answer.some(a=>opts.length&&!opts.some(o=>o.id===a)))return note('请检查第 '+(i+1)+' 题的选项和答案字母');
   const verified=$('[data-verified]',box).checked&&answer.length;
-  const q={id:uid(),subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||'拍照题目 · '+(i+1),images:photo?[photo]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对'};
+  const q={id:uid(),set52,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||'拍照题目 · '+(i+1),images:photo?[photo]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对'};
   const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
  }
  if(!rows.length)return note(skipped?'题目已存在，未重复添加':'至少选择一道题');
@@ -634,7 +646,9 @@ function segments(c,split){
  const x=Math.max(0,left-16),width=Math.min(w,right+16)-x,cuts=[Math.max(0,top-16),...(split?gaps.slice(0,29):[]),Math.min(h,bottom+16)];
  return cuts.slice(1).map((end,i)=>{const height=end-cuts[i],p=canvas(width,height);p.getContext('2d').drawImage(c,x,cuts[i],width,height,0,0,width,height);return p})
 }
+let scanFile52='';
 function scan(){
+ scanFile52='';
  attachToNotes=!!$('.nb-page');photoQueue=[];atPhoto=0;drafts=[];bound=[];src=null;
  panel('拍照与批量切题',`${row(canTakeStudyPhoto()?primary('capture','连续拍照'):'',xn('pickPhotos','选择图片'),xn('pdfScan50','整卷 PDF'))}<div id='scanProgress' role='status'></div>
  <div id="xscan"></div>${hint('先识别纸张边缘。拖动四角微调透视，蓝红笔迹可选淡化。请保留原图，彩色图表也可能被去除。')}
@@ -708,7 +722,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.5.1 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.5.2 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -717,7 +731,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.5.1 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.5.2 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -738,7 +752,7 @@ function guide(){
  panel('学习工具',`<section class="xbox"><h3>从今天开始</h3>${hint('先设每天的目标。导入题目或课件后即可练习，答错的题会出现在错题本。')}${row(primary('prefs','调整目标与主题'),xn('nextTask','今日任务'))}</section>
  <div class="xgrid xlinks">${[['find50','全局搜索'],['clips50','学习资料'],['bin50','回收站'],['restore','导入校验备份（含 0.4）'],['materials','课件学习'],['scan','拍照切题'],['wordTools','单词训练'],['paper','组卷模考'],['sprint','考前冲刺'],['stats','学习统计'],['account','账号与同步'],['privacy','备份与反馈']].map(([a,t])=>xn(a,t)).join('')}</div>
  ${hint('电脑按 A–D 或 1–4 选答案，F 进入沉浸模式，Esc 退出。手机左右滑动切题，双击题图放大。')}
- <p class="xsub">Campus Desk · 0.5.1 Preview</p>`)
+ <p class="xsub">Campus Desk · 0.5.2 Preview</p>`)
 }
 acts.guide=guide;
 acts.focus=()=>{document.body.classList.toggle('ximmersive');window.scrollTo(0,0)};
@@ -829,6 +843,7 @@ const prevSubmit=submitPractice;submitPractice=function(...p){const ok=prevSubmi
 const prevAnswer=answerWordChoice;answerWordChoice=function(...p){const v=prevAnswer(...p);if(v)feedback(state.wordPracticeEvents.at(-1)?.outcome==='correct');return v};
 render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@features.js@@
+@@sets.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
