@@ -10,6 +10,7 @@ function quickButton70(action,icon,title,subtitle,id=''){
 }
 acts.quick70=()=>{
  panel('快捷录入','<div class="choices70">'+
+ quickButton70('pair80','stack','试卷与答案配对','多份 PDF、双栏切题、按题号匹配解析')+
  quickButton70('pdf61','pdf','导入试卷','PDF 自动切题或按题号提取')+
  (canTakeStudyPhoto()?quickButton70('camera70','camera','拍照录入','用后置相机拍题'):'')+
  quickButton70('photos70','upload','导入图片','相册、截图或扫描件，可多选')+

@@ -3,6 +3,8 @@ const ico61=(...args)=>window.deskIcon61(...args);
 const catalog61=[
  ['刷题与录入','Practice & import',[
   ['quick70','快捷录入','Quick add','upload','图片 拖入 粘贴 试卷'],
+  ['pair80','试卷配对','Paper pairs','pdf','sjpd 双栏 解析 答案 批量 PDF 试卷导入'],
+  ['inbox80','待核对','Review queue','list','dhd 纠错 存疑 草稿'],
   ['shelf60','我的试卷','Papers','notes','管理题组 整组作答 限时考试 答案 打印'],
   ['pdf61','导入 PDF','Add PDF','pdf','整卷 上传 文件 试题 录入 切题'],
   ['scan','图片切题','Scan','camera','相册 拍照 拍题 识别 裁剪 OCR'],
@@ -15,6 +17,7 @@ const catalog61=[
   ['demo60','导入示例卷','Sample','notes','试用 体验 示例题']
  ]],
  ['错题与复习','Review',[
+  ['know80','知识库','Knowledge','notes','zsk gssh 定理 反例 公式手册 笔记'],
   ['weak70','错题复习卷','Weak areas','target','错题 消灭计划 薄弱 组卷 一键'],
   ['archive70','已归档','Archive','notes','错题消灭 恢复 自动归档'],
   ['review60','今日复习','Due today','schedule','错题复习 到期 顽固 连错'],
@@ -23,6 +26,8 @@ const catalog61=[
   ['sprint','考前冲刺','Sprint','target','倒计时 考试 计划']
  ]],
  ['单词与阅读','Words & reading',[
+  ['read80','资料中心','Files','stack','zlzx 对照 文档 书签 笔记 课件'],
+  ['word80','词汇训练营','Spelling','words','chxl 词汇测试 发音 拼写 听力 派生词'],
   ['flip70','双向闪卡','Recall','stack','中英 单词自评 记得 忘记'],
   ['audio70','后台听词','Audio','sound','锁屏 听单词 连续听词'],
   ['library','选择词库','Word lists','words','词本 单词书 词库中心 雅思 四级 六级'],
@@ -36,6 +41,8 @@ const catalog61=[
   ['clips50','学习资料','Resources','stack','素材 收集 课件']
  ]],
  ['计划与统计','Progress',[
+  ['goals80','目标成绩','Target grades','target','mbcj 分数计算器 加权成绩 期末'],
+  ['insight80','学习诊断','Diagnostics','chart','xxzd 正确率 复发率 错因'],
   ['day70','学习日历','Calendar','schedule','打卡 成就 进度 热力图 学习总结'],
   ['widget70','桌面组件','Widget','more','桌面小组件 悬浮窗'],
   ['focus61','专注计时','Focus','clock','番茄钟 定时器 专注时间'],
@@ -50,6 +57,9 @@ const catalog61=[
  ['设置与数据','Settings & data',[
   ['near70','局域网互传','Transfer','upload','分享 接收 传文件 wifi 试卷 词本'],
   ['prefs','目标与主题','Preferences','settings','设置 外观 字号 深色模式 首页 颜色'],
+  ['move80','资料迁移','Transfer archive','data','zlqy 完整备份 批注 草稿'],
+  ['limits80','AI 用量','AI usage','ai','ai 调用上限 费用'],
+  ['whats80','新版指南','New features','guide','版本说明 教程'],
   ['space60','空间与备份','Storage','data','清理 空间 备份 重复'],
   ['restore','恢复备份','Restore','undo','导入校验备份 0.4 合并'],
   ['account','账号与同步','Sync','data','账户 坚果云 数据'],
@@ -82,7 +92,7 @@ function finder61(edit=false){
   '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('搜索功能，例如拍照、组卷、恢复','Search tools')+'"></label>'+
   (edit?'<div id="pinInfo61"></div>':'<div class="cats61"></div>')+'</div><div id="tools61"></div>'+
   (edit?'<div class="xsticky">'+row(xn('default61',cn('恢复默认','Defaults')),primary('saveDock61',cn('保存到首页','Save')) )+'</div>':
-  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 0.7.0 Preview</small>'),'finder61');
+  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 0.8.1 Preview</small>'),'finder61');
  const input=$('#toolQuery61'),out=$('#tools61'),cats=$('.cats61');
  let group=-1;
  const clean=s=>s.toLowerCase().replace(/\s/g,'');

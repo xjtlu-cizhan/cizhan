@@ -21,7 +21,7 @@ function records60(id){
   if(!rounds.has(a.roundId))rounds.set(a.roundId,{id:a.roundId,at:a.at,yes:0,points:0,total:0,unknown:0,rows:[]});
   const r=rounds.get(a.roundId);
   r.rows.push(a);r.total+=a.points60||1;
-  if(a.result==='correct'){r.yes++;r.points+=a.points60||1}
+  if(a.result==='correct')r.yes++;r.points+=earned80(a,a.points60||1)
   if(a.result==='ungraded')r.unknown++
  }
  return [...rounds.values()].sort((a,b)=>b.at-a.at)
@@ -33,20 +33,21 @@ acts.shelf60=()=>{
   const qs=members52(g.id),sub=set(qs.map(q=>practiceSubjectName(q.subject))).join('、'),h=records60(g.id);
   return {g,qs,sub,h,folder:g.folder||'未归档'}
  });
- panel('我的试卷',row(undo60?xn('undo60','撤销编辑'):'',primary('pdf61','导入 PDF'),xn('scan','图片切题'),xn('import60','接收题组'),xn('demo60','示例卷'))+
- '<input id="paperSearch60" type="search" placeholder="试卷名、章节或考点"><label class="xcheck"><input type="checkbox" id="stars70">只看收藏</label><details><summary>筛选与排序</summary><div class="xgrid"><select aria-label="学科" id="subject60">'+options(['全部学科',...set(cards.flatMap(c=>c.qs.map(q=>practiceSubjectName(q.subject))))])+'</select><select aria-label="文件夹" id="folder60">'+options(['全部文件夹',...set(cards.map(c=>c.folder))])+'</select></div>'+
- '<select id="sort60" aria-label="排序">'+options(['按入库顺序倒排','按名称','最近练习','未完成优先'])+'</select></details><div id="shelfRows"></div>','shelf60');
+ panel('我的试卷',row(primary('pair80','试卷配对'),xn('folder80','整理文件夹'),undo60?xn('undo60','撤销编辑'):'',xn('pdf61','导入 PDF'),xn('scan','图片切题'),xn('import60','接收题组'),xn('demo60','示例卷'))+
+ '<input id="paperSearch60" type="search" placeholder="试卷名、章节或考点"><label class="xcheck"><input type="checkbox" id="stars70">只看收藏</label><details><summary>筛选与排序</summary><div class="xgrid"><select aria-label="学科" id="subject60">'+options(['全部学科',...set(cards.flatMap(c=>c.qs.map(q=>practiceSubjectName(q.subject))))])+'</select><select aria-label="文件夹" id="folder60">'+options(['全部文件夹',...set(cards.flatMap(c=>c.folder.split(' / ').map((_,i,a)=>a.slice(0,i+1).join(' / '))))])+'</select></div>'+
+ '<select id="sort60" aria-label="排序">'+options(['按入库顺序倒排','按名称','最近练习','未完成优先','最近得分率最低优先'])+'</select></details><div id="shelfRows"></div>','shelf60');
  const draw=()=>{
   const search=$('#paperSearch60').value.trim().toLowerCase(),sub=$('#subject60'),folder=$('#folder60'),sort=$('#sort60').selectedIndex;
   const prefs=paperPrefs70();
-  const list=cards.filter(c=>(!$("#stars70").checked||prefs.star.includes(c.g.id))&&(!folder.selectedIndex||c.folder===folder.value)&&(!sub.selectedIndex||c.qs.some(q=>practiceSubjectName(q.subject)===sub.value))&&[c.g.name,c.folder,c.g.chapter,...c.qs.flatMap(topics)].join(' ').toLowerCase().includes(search));
+  const list=cards.filter(c=>(!$("#stars70").checked||prefs.star.includes(c.g.id))&&(!folder.selectedIndex||c.folder===folder.value||c.folder.startsWith(folder.value+" / "))&&(!sub.selectedIndex||c.qs.some(q=>practiceSubjectName(q.subject)===sub.value))&&[c.g.name,c.folder,c.g.chapter,...c.qs.flatMap(topics)].join(' ').toLowerCase().includes(search));
   const missing=c=>c.qs.filter(q=>!seen.has(q.id)).length;
-  list.sort((a,b)=>sort===1?a.g.name.localeCompare(b.g.name,'zh'):sort===2?(b.h[0]?.at||0)-(a.h[0]?.at||0):sort===3?missing(b)-missing(a):0);
+  const rate=c=>c.h.find(r=>!r.unknown&&r.total),rank=c=>rate(c)?rate(c).points/rate(c).total:2;
+  list.sort((a,b)=>sort===1?a.g.name.localeCompare(b.g.name,'zh'):sort===2?(b.h[0]?.at||0)-(a.h[0]?.at||0):sort===3?missing(b)-missing(a):sort===4?rank(a)-rank(b):0);
   list.sort((a,b)=>Number(prefs.pin.includes(b.g.id))-Number(prefs.pin.includes(a.g.id)));
   $('#shelfRows').innerHTML=list.map(c=>{
    const {g,qs,h}=c,done=qs.length-missing(c),draft=progress61(qs);
    return `<article class="xbox"><small>${E([c.sub,c.folder,g.chapter].filter(Boolean).join(' / '))}</small><div class="tools70"><h3>${E(g.name)}</h3>${setFlags70(g.id)}</div>
-   <progress max="${qs.length}" value="${done}"></progress><p>已练 ${done}/${qs.length}　${draft?'草稿已答 '+draft+' 题':'最近 · '+score60(h[0])}</p>
+   <small>${paperStat80(qs,h)}</small><progress max="${qs.length}" value="${done}"></progress><p>已练 ${done}/${qs.length}　${draft?'草稿已答 '+draft+' 题':'最近 · '+score60(h[0])}</p>
    ${row(draft?primary('continue61','继续答题',g.id):primary('openSet52','整组作答',g.id),xn('manage60','管理',g.id),xn('history60','成绩 · '+h.length,g.id))}</article>`
   }).join('')||hint('没有匹配的试卷。可以导入示例卷，或在刷题列表选择「合并题目」。')
  };
@@ -59,8 +60,8 @@ acts.manage60=id=>{
  panel(g.name,hint('共 '+qs.length+' 题 · '+qs.reduce((n,q)=>n+(q.points60||1),0)+' 分'+(draft?' · 草稿已答 '+draft+' 题':''))+
  row(draft?primary('continue61','继续答题',id):primary('openSet52','整组作答',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id))+
  hint('整组作答只计已答题。限时考试会把未答题计为零分。')+
- '<h3>整理试卷</h3>'+row(xn('arrange60','编辑与排序',id),xn('keys60','匹配答案 PDF',id))+
- '<h3>成绩与复盘</h3>'+row(xn('history60','历次成绩',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
+ '<h3>整理试卷</h3>'+row(xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
+ '<h3>成绩与复盘</h3>'+row(xn('history60','历次成绩',id),xn('compare80','两次对比',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
  '<h3>导出与分享</h3>'+row(xn('print60','打印与答案册',id),xn('share60','导出题组',id),xn('near70','局域网传送',id))+
  '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('split52','解散题组',id,'fremove'))+xn('shelf60','‹ 我的试卷'),'manage60')
 };
@@ -129,7 +130,7 @@ acts.up60=(_,b)=>{const a=b.closest('article');a.previousElementSibling?.before(
 acts.down60=(_,b)=>{const a=b.closest('article');a.nextElementSibling?.after(a)};
 function shareData60(id){
  const qs=members52(id);
- return {format:'desk-paper-1',name:qs[0].set52.name,items:qs.map(q=>({subject:q.subject,type:q.type,number60:q.number60,stem:q.stem,options:q.options,answer:q.answer,knowledge:q.knowledge,points60:q.points60,code:q.code,explanation:q.explanation,images:bankImages(q),answerImages:solutionPictures(q)}))}
+ return {format:'desk-paper-1',name:qs[0].set52.name,items:qs.map(q=>({subject:q.subject,type:q.type,parts80:q.parts80,number60:q.number60,stem:q.stem,options:q.options,answer:q.answer,knowledge:q.knowledge,points60:q.points60,code:q.code,explanation:q.explanation,images:bankImages(q),answerImages:solutionPictures(q)}))}
 }
 acts.share60=id=>{if(confirm('导出试题、题图、答案和题库解析，不含个人作答。请确认拥有分享权限。'))download('试卷-'+today()+'.json',JSON.stringify(shareData60(id)),'application/json')};
 function accept60(data,copy=false){
@@ -138,7 +139,7 @@ function accept60(data,copy=false){
  const pictures=arr=>(arr||[]).filter(s=>typeof s==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(s));
  const rows=data.items.map((v,i)=>{
   if(typeof v.stem!=='string'||!v.stem.trim())throw Error('第 '+(i+1)+' 题缺少题干');
-  const q={id:uid(),set52:g,order60:i,number60:Number(v.number60)||num60(v)||i+1,stem:v.stem,code:String(v.code||''),subject:PRACTICE_SUBJECTS.includes(v.subject)?v.subject:PRACTICE_SUBJECTS[0],type:['单选','多选','简答','计算','判断','填空'].includes(v.type)?v.type:'简答',options:(v.options||[]).map(o=>({id:String(o.id),text:String(o.text)})),answer:(v.answer||[]).map(String),images:pictures(v.images),answerImages:pictures(v.answerImages),explanation:String(v.explanation||''),knowledge:(v.knowledge||[]).map(String),points60:Math.min(999,Math.max(1,Number(v.points60)||1)),status:copy&&v.status==='已确认'?'已确认':'待核对'};
+  const q={id:uid(),set52:g,order60:i,parts80:validParts80(v.parts80,+v.points60),number60:Number(v.number60)||num60(v)||i+1,stem:v.stem,code:String(v.code||''),subject:PRACTICE_SUBJECTS.includes(v.subject)?v.subject:PRACTICE_SUBJECTS[0],type:['单选','多选','简答','计算','判断','填空'].includes(v.type)?v.type:'简答',options:(v.options||[]).map(o=>({id:String(o.id),text:String(o.text)})),answer:(v.answer||[]).map(String),images:pictures(v.images),answerImages:pictures(v.answerImages),explanation:String(v.explanation||''),knowledge:(v.knowledge||[]).map(String),points60:Math.min(999,Math.max(1,Number(v.points60)||1)),status:copy&&v.status==='已确认'?'已确认':'待核对'};
   infer60(q);return q
  });
  if(!confirm('添加「'+g.name+'」共 '+rows.length+' 题？'+(copy?'':'导入答案需重新确认。')))return;

@@ -59,7 +59,9 @@ acts.openSet52=id=>{
   '<div class="xanswers">'+qs.map((q,i)=>'<button id="jump52-'+i+'" data-x="jump52" data-id="'+i+'">'+(i+1)+'</button>').join('')+'</div>'+
   qs.map(task52).join('')+
   '<div class="xsticky setBottom52"><b id="count52"></b>'+xn('blank52','找未答')+primary('submit52','整组交卷',id)+'</div>','set52','暂离');
- recent70('set',id);workMode70(id);progress52()
+ recent70('set',id);workMode70(id);
+ all('[data-task52]',dlg).forEach((c,i)=>wireAnswer80($('.answer70',c),qs[i],i,false));
+ progress52()
 };
 acts.blank52=()=>{
  const b=$('.xanswers button:not(.done)',dlg);
@@ -86,14 +88,14 @@ acts.submit52=id=>{
   const keys=new Set();
   for(const r of done){
    const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
-   const a={id:uid(),questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1};
+   const a={id:uid(),questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
    window.stampAttempt50(d,a,'group52');d.attempts.push(a);r.attempt=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';
    keys.add(inkKey(q.id,'答题','group52'))
   }
   d.inkPages=(d.inkPages||[]).filter(p=>!keys.has(p.id))
  }))return;
- for(const {q} of done)put(draftKey52(q.id),null);
+ for(const {q} of done){put(draftKey52(q.id),null);put('conf80.'+q.id,null)}
  render();results52(id,rows)
 };
 function results52(id,rows){
@@ -101,7 +103,8 @@ function results52(id,rows){
  const tally=k=>rows.filter(r=>attempts.get(r.attempt)?.result===k).length;
  const wrong=rows.filter(r=>attempts.get(r.attempt)?.result==='wrong');
  const y=mode==='result52'?dlg.scrollTop:0;
- panel('题组复盘',row(xn('history60','历次成绩',id))+hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
+ acts.recalc80=()=>results52(id,rows);
+ panel('题组复盘',hint('已得 '+rows.reduce((n,r)=>n+earned80(attempts.get(r.attempt),r.q.points60||1),0)+' / 全卷 '+rows.reduce((n,r)=>n+(r.q.points60||1),0)+' 分 · 待自评暂计零分')+row(xn('history60','历次成绩',id))+hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
  analysis70(rows.map(r=>attempts.get(r.attempt)||{result:'blank',questionId:r.q.id}))+
  row(primary('openSet52','再练整组',id),wrong.length?xn('retry52','只练错题'):'')+
  rows.map(({q,i,attempt})=>{
@@ -113,7 +116,7 @@ function results52(id,rows){
    <p>我的答案　${tex50(a.answer.join('、'))}</p>${a.ink50?xn('pastInk','查看手写答案',a.id):''}
    <p>参考答案　${tex50(q.answer?.join('、')||'未录入')}</p>${images52(solutionPictures(q))}
    <p>${tex50(questionGuidance(q).explanation)}</p>
-   ${a.result==='ungraded'?row(xn('right52','我答对了',i),xn('wrong52','答错了，加入错题本',i)):''}</article>`
+   ${markBox80(a,a.points60||1)}${row(xn('correct80','校订题目',q.id),xn('know80','关联知识',q.id),xn('tutor80','AI 引导',q.id),a.result==='wrong'?xn('causes','记录错因',a.id):'')}${a.result==='ungraded'?row(xn('right52','我答对了',i),xn('wrong52','答错了，加入错题本',i)):''}</article>`
  }).join(''),'result52');
  dlg.scrollTop=y;
  const rate=(i,k)=>{assessAttempt(rows[i].attempt,k);results52(id,rows)};

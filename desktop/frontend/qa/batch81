@@ -1,0 +1,55 @@
+import fitz
+page.set_default_timeout(12000)
+page.on('dialog',lambda d:d.accept())
+seed()
+tab('practice');x('pair80')
+files=[]
+for group in ('A','B'):
+ for answer in [False,True]:
+  name='Algebra_Set_'+group+('_Solutions' if answer else '')+'.pdf'
+  with fitz.open() as doc:
+   for j in range(2):
+    p=doc.new_page()
+    p.insert_text((50,37),'Review problem set '+group,fontsize=12)
+    p.insert_text((240,833),'Page '+str(j+1)+' of 2',fontsize=12)
+    for k in range(4):
+     number=4*j+k+1
+     v=str(number)+'. '+(['A','C','B','C'][k] if answer else 'Find the rank of matrix '+group+str(number)+'.')
+     loc=(35+300*(k//2),130+240*(k%2))
+     p.insert_text(loc,v,fontsize=13)
+     if not answer:
+      for z,text in enumerate(['A. 1','B. 2','C. 3']):
+       p.insert_text((loc[0]+8,loc[1]+22*(z+1)),text,fontsize=13)
+   doc.save(str(work/name))
+   files.append(str(work/name))
+page.set_input_files('#pairFiles80',files)
+assert ev("Array.from(document.querySelectorAll('[data-pair80]')).map(x=>x.value).join(',')")== '1,skip,3,skip'
+x('parse80')
+for j in (0,1):
+ page.wait_for_function("g=>document.querySelector('#batch') && document.querySelector('[data-stem]').value.includes(g)",arg=['A1','B1'][j])
+ assert page.locator('#batch [data-item]').count()==8
+ vals=ev("Array.from(document.querySelectorAll('[data-ans]')).map(x=>x.value).join('')")
+ assert vals=='ACBCACBC',vals
+ assert ev("Array.from(document.querySelectorAll('[data-stem]')).every(x=>!x.value.includes('Page')&&!x.value.includes('Review problem set'))")
+ print('8 paired questions',j,vals)
+ page.locator('[data-verified]').first.check()
+ x('saveItems')
+page.wait_for_function('state.questions.length===24')
+assert ev("state.questions.slice(8).filter(q=>q.status==='已确认').length===2")
+print('paper types',ev("state.questions.slice(8,10).map(q=>[q.type,q.answer,q.options.length,q.answerImages.length])"))
+assert ev("state.questions.slice(8).every(q=>q.options.length===3&&q.answerImages.length===1&&q.images.length===1)")
+assert ev("new Set(state.questions.slice(8).map(q=>q.set52.id)).size===2")
+print('MULTI 2x2 pages, double columns, manual confirm and header/footer OK')
+
+x('guide');x('pair80')
+with fitz.open() as doc:
+ p=doc.new_page()
+ p.insert_text((32,110),'1. See sketch in right column.',fontsize=12)
+ p.draw_rect(fitz.Rect(355,50,430,100),color=(0,0,0),width=3)
+ p.insert_text((325,160),'2. What is a tangent?',fontsize=12)
+ doc.save(str(work/'geometry.pdf'))
+page.set_input_files('#pairFiles80',str(work/'geometry.pdf'))
+x('parse80')
+page.wait_for_selector('#batch [data-item]')
+assert page.locator('#batch [data-item]').first.locator('img').count()==2
+print('Diagram continuation preserved')

@@ -102,7 +102,7 @@ const nFilled=r=>r.ids.reduce((n,_,i)=>n+Number(isFilled(r,i)),0);
 function score50(m){
  const map=new Map(state.attempts.map(a=>[a.id,a])),values=m.points||m.ids.map(()=>1);
  let max=0,total=0,toDo=0;
- m.ids.forEach((id,i)=>{const a=map.get(id),v=+values[i]||1;max+=v;if(!a||a.result==='ungraded')toDo++;if(a?.result==='correct')total+=v});
+ m.ids.forEach((id,i)=>{const a=map.get(id),v=+values[i]||1;max+=v;if(!a||a.result==='ungraded')toDo++;total+=earned80(a,v)});
  return {total,max,toDo,pct:Math.round(100*total/Math.max(1,max))}
 }
 
@@ -156,7 +156,7 @@ function balance50(pool,defaultList){
 }
 function reportHeader50(m){
  const {total,max,toDo}=score50(m),sums=new Map(),index=new Map(state.attempts.map(a=>[a.id,a]));
- (m.sections||[]).forEach((k,i)=>{const v=sums.get(k)||[0,0];v[1]+=m.points[i];if(index.get(m.ids[i])?.result==='correct')v[0]+=m.points[i];sums.set(k,v)});
+ (m.sections||[]).forEach((k,i)=>{const v=sums.get(k)||[0,0];v[1]+=m.points[i];v[0]+=earned80(index.get(m.ids[i]),m.points[i]);sums.set(k,v)});
  return `<h2>${total} / ${max} 分${toDo?' · 暂计':''}</h2>`+(sums.size>1?hint([...sums.entries()].map(([k,[n,t]])=>k+'　'+n+' / '+t).join('　 · 　')):'')
 }
 function similar50(id){
@@ -172,11 +172,15 @@ function print50(qs,title='',pts=[]){
  if(!qs.length)return note('请先选择题目');
  printRows=qs;printName=title||'专项练习';printPoints=pts;
  panel('打印排版',`<label>标题<input id="ptitle" maxlength="50" value="${E(printName)}"></label><div class="xgrid">
- <label>纸张<select id="psize">${options(['A4','A5'])}</select></label><label>布局<select id="pcol">${options(['单栏','双栏'])}</select></label>
+ <label>模板<select id="tmpl80">${options(['常规练习','纯题目','答题留白','附答案','详细解析','考前精简','双栏省纸'])}</select></label><label>字号<select id="font80">${options(['标准','较小','较大'])}</select></label><label>页边距<select id="mar80">${options(['标准','紧凑','宽松'])}</select></label><label>纸张<select id="psize">${options(['A4','A5'])}</select></label><label>布局<select id="pcol">${options(['单栏','双栏'])}</select></label>
  <label>每题留白（行）<input id="pspace" type="number" min="0" max="24" value="3"></label>
  <label>题间距<select id="spacing70"><option>标准</option><option>紧凑</option><option>宽松</option></select></label><label>答案与解析<select id="pkey">${options(['不显示','文末附答案','独立答案册'])}</select></label></div>
  <label class="xcheck"><input id="ptoc" type="checkbox" checked>添加目录与题目页码</label><label class="xcheck"><input id="pnotes" type="checkbox">答案中加入错因笔记</label>
  ${hint('共 '+qs.length+' 题。题图区会应用已保存的遮挡，请检查图片中的其他答案。生成后可在系统 PDF 查看器中打印。')}${row(primary('runPrint','生成 PDF'),xn('keyPrint','生成答案册'))}<p id="pstatus"></p>`,'print');
+ $('#tmpl80').onchange=()=>{
+  const j=$('#tmpl80').selectedIndex;
+  $('#pkey').selectedIndex=[0,0,0,1,1,1,0][j];$('#pcol').selectedIndex=+(j===6);$('#pspace').value=[3,0,8,2,2,0,1][j];$('#mar80').selectedIndex=+(j>=5);$('#font80').selectedIndex=+(j>=5);$('#spacing70').selectedIndex=+(j>=5)
+ };
  $('#pkey').onchange=()=>$('#pstatus').textContent=$('#pkey').value==='独立答案册'?'先生成试题，再单独点「生成答案册」下载第二份文件。':''
 }
 acts.layout50=()=>print50(sheet,$('#fname')?.value,weights50);
@@ -186,7 +190,7 @@ acts.keyPrint=()=>createPdf50(true);acts.runPrint=()=>createPdf50(false);
 async function createPdf50(keyOnly){
  const status=$('#pstatus'),dseq=pageSeq,rows=printRows,pts=printPoints;
  const title=$('#ptitle').value.trim()||'练习卷',a5=$('#psize').value==='A5',cols=$('#pcol').selectedIndex+1,space=Math.max(0,Math.min(24,Math.round(+$('#pspace').value))),withKey=$('#pkey').selectedIndex===1,notes=$('#pnotes').checked,contents=$('#ptoc').checked;
- const pw=a5?419.53:595.28,ph=a5?595.28:841.89,W=Math.round(pw*2.4),H=Math.round(ph*2.4),margin=75,gap=50,bw=(W-margin*2-(cols-1)*gap)/cols,limit=H-100;
+ const pw=a5?419.53:595.28,ph=a5?595.28:841.89,W=Math.round(pw*2.4),H=Math.round(ph*2.4),margin=[75,44,108][$("#mar80").selectedIndex],font80=[26,22,31][$("#font80").selectedIndex],brief80=[3,5].includes($("#tmpl80").selectedIndex),gap=50,bw=(W-margin*2-(cols-1)*gap)/cols,limit=H-100;
  const doc=await PDFLib.PDFDocument.create(),c=canvas(W,H),ct=c.getContext('2d'),toc=[];
  const perIndex=Math.floor((H-270)/46),offset=contents?Math.ceil(rows.length/perIndex):0;
  let col=0,y=145,num=0,header='',saved=0;
@@ -202,9 +206,9 @@ async function createPdf50(keyOnly){
  await room(h+10);ct.drawImage(rendered,x(),y-22,rendered.width*k,h);y+=h+5;return
  }
  for(const line of String(text||'').split('\n')){
- let buf='';ct.font='26px sans-serif';
- for(const ch of line){if(ct.measureText(buf+ch).width>bw-4){await room(36);draw(buf,x(),y,26);y+=37;buf='';ct.font='26px sans-serif'}buf+=ch}
- if(buf){await room(37);draw(buf,x(),y,26);y+=37}
+ let buf='';ct.font=font80+'px sans-serif';
+ for(const ch of line){if(ct.measureText(buf+ch).width>bw-4){await room(36);draw(buf,x(),y,font80);y+=37;buf='';ct.font=font80+'px sans-serif'}buf+=ch}
+ if(buf){await room(37);draw(buf,x(),y,font80);y+=37}
  }}
  async function photo(src,blocks=[]){
  if(!/^data:image\//i.test(src))return;const im=new Image();im.src=src;
@@ -222,8 +226,8 @@ async function createPdf50(keyOnly){
  if(!answer||keyOnly)toc.push([i+1,q.knowledge?.join('、')||q.subject||q.type,offset+num]);
  draw((i+1)+'.   '+q.type+(pts[i]?'　'+pts[i]+' 分':''),x(),y,26,true);y+=42;
  if(answer){
- await para('答案　'+(q.answer?.join('、')||'待核对'));await para(questionGuidance(q).explanation);
- for(const src of solutionPictures(q))await photo(src);
+ await para('答案　'+(q.answer?.join('、')||'待核对'));if(!brief80)await para(questionGuidance(q).explanation);
+ if(!brief80)for(const src of solutionPictures(q))await photo(src);
  if(notes){const ids=new Set(state.attempts.filter(a=>a.questionId===q.id).map(a=>a.id));for(const entry of (state.errorLogs||[]).filter(e=>ids.has(e.id)))await para(entry.reasons.join('、')+' '+entry.note)}
  }else{
  await para(q.stem);await para(q.code);

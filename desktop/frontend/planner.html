@@ -7,7 +7,7 @@
      计时中的 activeSession 只留本机。
    - 合并结果写入时不重新打时间戳（避免"同步时间"冒充"修改时间"导致旧内容覆盖新内容）。
    - 每次应用云端合并前，在 IndexedDB 保留同步前副本（最近 3 份），可「撤销上次同步」。
-   - 账号 / 应用密码只存本机 localStorage（campus-desk-webdav-v1），不进入 state、备份或导出。 */
+   - 账号保留在本机，应用密码默认只存本次会话，主动勾选才保存在 localStorage（campus-desk-webdav-v1），不进入 state、备份或导出。 */
 (() => {
 const L = (zh, en) => (typeof workbenchLocale === 'object' && workbenchLocale.language === 'en') ? en : zh;
 const CRED_KEY = 'campus-desk-webdav-v1';
@@ -29,8 +29,22 @@ const WEB_CORS_MSG_EN = 'The web version cannot reach Jianguoyun because of brow
 /* ---------------- 小工具 ---------------- */
 const readJSON = (key, fallback) => { try { return { ...fallback, ...(JSON.parse(localStorage.getItem(key)) || {}) }; } catch { return { ...fallback }; } };
 const writeJSON = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
-const creds = () => readJSON(CRED_KEY, { url: DEFAULT_URL, user: '', pass: '', folder: DEFAULT_FOLDER, auto: false });
-const setCreds = patch => writeJSON(CRED_KEY, { ...creds(), ...patch });
+let unlock80 = '', sessionPass80 = '';
+const stored80 = readJSON(CRED_KEY, {});
+if (stored80.pass && !stored80.remember80) {
+    sessionPass80 = stored80.pass;
+    writeJSON(CRED_KEY, { ...stored80, pass: '' });
+}
+const creds = () => {
+    const c = readJSON(CRED_KEY, { url: DEFAULT_URL, user: '', pass: '', folder: DEFAULT_FOLDER, auto: false });
+    if (!c.remember80) c.pass = sessionPass80;
+    return c;
+};
+const setCreds = patch => {
+    const c = { ...creds(), ...patch };
+    sessionPass80 = c.remember80 ? '' : c.pass;
+    writeJSON(CRED_KEY, { ...c, pass: c.remember80 ? c.pass : '' });
+};
 const status = () => readJSON(STATUS_KEY, {});
 const setStatus = patch => writeJSON(STATUS_KEY, { ...status(), ...patch });
 const bkPrefs = () => readJSON(BK_KEY, { weekly: false });
@@ -196,7 +210,7 @@ const uploadState = s => { const d = structuredClone(s); delete d.activeSession;
 function baseUrl(c) { let u = String(c.url || DEFAULT_URL).trim(); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return u.endsWith('/') ? u : u + '/'; }
 function folderSegs(c) { return String(c.folder ?? DEFAULT_FOLDER).split('/').map(x => x.trim()).filter(Boolean); }
 function folderUrl(c, n) { const segs = folderSegs(c).slice(0, n ?? undefined); return baseUrl(c) + segs.map(encodeURIComponent).map(x => x + '/').join(''); }
-const fileUrl = c => folderUrl(c) + encodeURIComponent(REMOTE_FILE);
+const fileUrl = c => folderUrl(c) + encodeURIComponent(c.sealed80 ? 'campus-desk.protected.json' : REMOTE_FILE);
 async function req(c, method, url, { headers = {}, body } = {}) {
     const h = { Authorization: 'Basic ' + utf8b64(String(c.user).trim() + ':' + String(c.pass)), ...headers };
     if (window.campusDesk?.fetch) {
@@ -262,9 +276,10 @@ async function savePresync(reason) {
     for (const k of keys.slice(0, Math.max(0, keys.length - KEEP_PRESYNC))) await idbDel(k);
 }
 async function doSync(reason) {
-    const c = creds();
+    const c = creds(), secret = unlock80;
     try {
         requireCreds(c);
+        if (c.sealed80 && secret.length < 10) throw new SyncError(L('请先在账号设置输入同步加密口令，至少 10 个字符', 'Enter the sync passphrase first (10+ characters)'), 'config');
         setStatus({ running: true });
         await ensureFolder(c);
         // 1) 补记未打时间戳的本机改动
@@ -277,7 +292,8 @@ async function doSync(reason) {
             if (g.status === 200) {
                 etag = g.headers.get('etag');
                 const text = await g.text();
-                try { remote = JSON.parse(text); } catch { throw new SyncError(L('云端同步文件已损坏，未做任何更改。可在坚果云里删除 ', 'Remote sync file is corrupted; nothing changed. Delete ') + REMOTE_FILE + L(' 后重新同步', ' on the server and sync again'), 'remote'); }
+                try { remote = JSON.parse(text); } catch { throw new SyncError(L('云端内容无法读取，请保留原件并检查文件 ', 'Remote file unreadable. Keep and check ') + (c.sealed80?'campus-desk.protected.json':REMOTE_FILE) + L(' 后重新同步', ' on the server and sync again'), 'remote'); }
+                if (c.sealed80) remote = JSON.parse(await window.crypto80.unseal(remote, secret));
                 if (remote?.format !== SYNC_FORMAT || !remote.state) throw new SyncError(L('云端文件不是工作台同步文件，未做任何更改', 'Remote file is not a Campus Desk sync file'), 'remote');
             } else if (g.status !== 404) throw httpError(g.status, L('下载', 'Download'));
             // 2) 合并云端（只在确有变化时写入，写入前保留同步前副本）
@@ -294,7 +310,8 @@ async function doSync(reason) {
             if (remote && canonSJ(remote.state) === canonSJ(payload)) { await idbPut('snapshot', takeSnapshot(payload)); return finish(outcome); }
             const headers = { 'Content-Type': 'application/json; charset=utf-8' };
             if(remote&&!etag)throw new Error('云端缺少版本标记，为避免覆盖其他设备的更改，已停止写入');if (etag) headers['If-Match'] = etag; else if (!remote) headers['If-None-Match'] = '*';
-            const body = JSON.stringify({ format: SYNC_FORMAT, version: 1, updatedAt: Date.now(), device: { id: deviceId(), name: deviceName() }, note: 'Campus Desk study data with inline images', state: payload });
+            const plain80 = JSON.stringify({ format: SYNC_FORMAT, version: 1, updatedAt: Date.now(), device: { id: deviceId(), name: deviceName() }, note: 'Campus Desk study data with inline images', state: payload });
+            const body = c.sealed80 ? JSON.stringify(await window.crypto80.seal(plain80,secret)) : plain80;
             const p = await req(c, 'PUT', fileUrl(c), { headers, body });
             if (p.status === 412) continue; // 别的设备刚刚写过：重新下载、合并、再试
             if (!p.ok) throw httpError(p.status, L('上传', 'Upload'));
@@ -340,7 +357,7 @@ async function undoLastSync() {
 }
 
 /* ---------------- 自动同步触发 ---------------- */
-function autoOn() { const c = creds(); return !!(c.auto && c.user && c.pass); }
+function autoOn() { const c = creds(); return !!(c.auto && c.user && c.pass && (!c.sealed80 || unlock80.length >= 10)); }
 function markDirty() {
     if (applying) return;
     dirty = true;
@@ -447,7 +464,7 @@ function panelHTML() {
     const c = creds(), st = statusLine(), configured = !!(c.user && c.pass), web = !window.campusDesk?.fetch;
     return `<section class="panel cd-sync" id="cdSyncPanel">
 <div class="cd-head"><h2>${L('多设备同步 · 坚果云 / WebDAV', 'Device sync · Jianguoyun / WebDAV')}</h2></div>
-<p class="muted">${L('手机和电脑登录同一个坚果云账号，数据自动合并，删除也会同步。题图、作答和解析图片随学习记录同步。个人背景、健康附件及原始课件仅保存在本机。', 'Phone and computer use the same Jianguoyun account; data merges automatically, deletions too. Text data only — images are not synced yet.')}</p>
+<p class="muted">${L('手机和电脑登录同一个坚果云账号，数据自动合并，删除也会同步。题图、作答和解析图片随学习记录同步。个人背景、健康附件及原始课件仅保存在本机。', 'Phone and computer use the same Jianguoyun account; data merges automatically, deletions too. Includes study images. Original PDFs remain local.')}</p>
 <div class="cd-status cd-${st.cls}" data-cd-status role="status"><span class="cd-dot"></span><span class="cd-status-text" data-user-text>${esc(st.text)}</span></div>
 <details class="cd-account" ${configured ? '' : 'open'}><summary>${configured ? L('账号设置', 'Account') + ' · <span data-user-text>' + esc(c.user) + '</span>' : L('账号设置', 'Account')}</summary>
 <div class="cd-form">
@@ -456,6 +473,9 @@ function panelHTML() {
 <label>${L('应用密码', 'App password')}<span class="cd-pass"><input data-cd-field="pass" type="password" autocomplete="current-password" value="${esc(c.pass)}" placeholder="${L('第三方应用密码', 'third-party app password')}"><button type="button" data-cd-reveal aria-label="${L('显示密码', 'Show password')}">${L('显示', 'Show')}</button></span></label>
 <label>${L('远程文件夹', 'Remote folder')}<input data-cd-field="folder" type="text" autocomplete="off" spellcheck="false" value="${esc(c.folder ?? DEFAULT_FOLDER)}" placeholder="${DEFAULT_FOLDER}"></label>
 </div>
+<label class="cd-switch"><input type="checkbox" data-remember80 ${c.remember80?'checked':''}><span>${L('记住应用密码（本机明文，仅限私人设备）','Remember app password in plain text on this device')}</span></label>
+<label class="cd-switch"><input type="checkbox" data-seal80 ${c.sealed80?'checked':''}><span>${L('加密同步文件','Encrypt sync file')}<small>${L('使用独立的云端文件，原明文文件仍保留。所有设备需开启并使用相同口令。','Uses a separate file. Previous plain copies remain. Enable on all devices with the same passphrase.')}</small></span></label>
+<label data-unlockrow80 style="display:${c.sealed80?'block':'none'}">${L('同步加密口令（每次启动输入，无法找回）','Sync passphrase (per session, no recovery)')}<input data-unlock80 type="password" autocomplete="off" placeholder="${unlock80 ? '••••••••••' : '10+ characters'}"></label>
 <p class="cd-help">${L('坚果云要用「第三方应用密码」，不是登录密码：坚果云网页版 → 账户信息 → 安全选项 → 第三方应用管理 → 添加应用密码。', 'Jianguoyun needs a third-party app password (not your login password): Jianguoyun web → Account info → Security → Third-party apps → Add app password.')}</p>
 <p class="muted cd-small">${L('账号和密码只保存在这台设备上，不会写进备份或导出文件。', 'Account and password stay on this device only and are never included in backups or exports.')}</p>
 </details>
@@ -497,6 +517,7 @@ const priorRender = render;
 render = function (...args) { const r = priorRender.apply(this, args); try { mountPanel(); } catch (err) { console.warn(err); } return r; };
 
 document.addEventListener('input', e => {
+    if (e.target.matches?.('[data-unlock80]')) { unlock80 = e.target.value; return; }
     const f = e.target.closest?.('[data-cd-field]'); if (!f) return;
     setCreds({ [f.dataset.cdField]: f.dataset.cdField === 'pass' ? f.value : f.value.trim() });
     if (status().code === 'auth' || status().code === 'config') setStatus({ ok: undefined, error: '', code: '' });
@@ -504,6 +525,14 @@ document.addEventListener('input', e => {
 }, true);
 document.addEventListener('change', e => {
     const t = e.target;
+    if (t.matches?.('[data-remember80]')) { setCreds({remember80:t.checked}); return; }
+    if (t.matches?.('[data-seal80]')) {
+        if (running || !t.checked && !confirm(L('切回明文同步？后续学习记录将以明文写入原同步文件。','Switch back to plain sync?'))) { t.checked = !!creds().sealed80; return; }
+        setCreds({sealed80:t.checked,auto:false});
+        document.querySelector('[data-cd-auto]').checked=false;
+        document.querySelector('[data-unlockrow80]').style.display=t.checked?'block':'none';
+        return;
+    }
     if (t.matches?.('[data-cd-auto]')) {
         setCreds({ auto: t.checked });
         if (t.checked) { if (!autoOn()) toast(L('请先填写账号和应用密码', 'Please enter account and app password first')); else syncNow('auto').catch(() => {}); }
