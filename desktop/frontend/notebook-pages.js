@@ -1,9 +1,9 @@
 (() => {
  const label = studyText, tag = esc;
- let view='全部', selected='', group='', batch=false, currentRows=[];
+ let view='全部', selected='', group='', batch=false, currentRows=[],offset70=0,signature70='';
  const picks=new Set();
  const previousEntries=mistakeEntries;
- mistakeEntries=()=>previousEntries().filter(r=>!r.q.binAt&&!(r.q.notebookArchived>=r.last.at));
+ mistakeEntries=()=>previousEntries().filter(r=>!r.q.binAt&&!(r.q.solved70>=r.last.at)&&!(r.q.notebookArchived>=r.last.at));
  const previousFilter=filteredMistakes;
  filteredMistakes=()=>previousFilter().filter(r=>(!group||r.q.notebookProject===group)&&(view==='全部'||(view==='待复习'?due(r):masteredQuestion(r.q))));
  const levels=['不会','看懂','独立','熟练','掌握'];
@@ -48,18 +48,23 @@
    rows=rows.filter(({q})=>(!group||q.notebookProject===group)&&(!query||[q.stem,q.id,...q.knowledge||[]].join(' ').toLowerCase().includes(query))).sort((a,b)=>b.last.at-a.last.at);
    const sets=[rows,rows.filter(due),rows.filter(r=>masteredQuestion(r.q))], names=['全部','待复习','已掌握'];
    const visible=sets[names.indexOf(view)]||rows;currentRows=visible;
+   const key70=JSON.stringify([view,group,sub,query]);
+   if(key70!==signature70){signature70=key70;offset70=0}
+   offset70=Math.min(offset70,30*Math.max(0,Math.ceil(visible.length/30)-1));
    return `<section class="panel nb-page"><header><h2>错题本</h2><details ${query||group?'open':''}><summary>搜索与筛选</summary><input data-nb-search type="search" placeholder="题干、考点或题号" value="${tag(notebookFilter.query)}">${button('nb-find','','搜索')}${query||group||sub!=='全部'?button('nb-clear','','清除筛选'):''}<label>项目<select data-nb-group><option value="">全部项目</option>${groups.map(v=>`<option ${v===group?'selected':''}>${tag(v)}</option>`).join('')}</select></label></details>
    <details><summary>更多</summary>${button('nb-batch','','批量管理')}<button id="studyPdf">导出错题</button></details></header>
    <label>学科 <select data-nb-sub>${options.map(v=>`<option value="${tag(v)}" ${v===sub?'selected':''}>${tag(v==='全部'?v:practiceSubjectName(v))}</option>`).join('')}</select></label>
    <nav class="nb-counts">${names.map((v,i)=>`<button data-nb-view="${v}" aria-pressed="${v===view}"><strong>${sets[i].length}</strong>${v}</button>`).join('')}</nav>
    ${batch?`<div><small>已选 ${picks.size} 题</small> ${button('nb-all','','全选当前列表')}${button('nb-group-set','','设项目')}${button('nb-print','','导出所选 PDF')}${button('nb-remove','','移出所选错题')}${button('nb-batch','','完成')}</div>`:''}
-   <div>${visible.map(({q,last})=>`<button class="nb-row" ${field(batch?'nb-pick':'nb-open',q.id)}><span>${batch?(picks.has(q.id)?'☑ ':'☐ '):''}${tag(q.knowledge?.[0]||q.stem.slice(0,55))}</span><small>${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(ScheduleCore.day(last.at))} · ${levels[window.levelShown50(q)-1]}</small><em>${due({q,last})?'待复习':masteredQuestion(q)?'已掌握':'已安排'}</em>${q.knowledge?.length?`<small>${tag(q.stem.slice(0,75))}</small>`:''}</button>`).join('')||'<p>当前范围暂无错题。</p>'}</div>
+   <div>${visible.slice(offset70,offset70+30).map(({q,last})=>`<button class="nb-row" ${field(batch?'nb-pick':'nb-open',q.id)}><span>${batch?(picks.has(q.id)?'☑ ':'☐ '):''}${tag(q.knowledge?.[0]||q.stem.slice(0,55))}</span><small>${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(ScheduleCore.day(last.at))} · ${levels[window.levelShown50(q)-1]}</small><em>${due({q,last})?'待复习':masteredQuestion(q)?'已掌握':'已安排'}</em>${q.knowledge?.length?`<small>${tag(q.stem.slice(0,75))}</small>`:''}</button>`).join('')||'<p>当前范围暂无错题。</p>'}</div>
+   ${window.pages70?.('nb',offset70,visible.length)||''}
    <footer>${studyCameraButton('mistake')}<button class="primary" data-shot="mistake">录入图片 / PDF</button></footer></section>`;
  };
  document.addEventListener('click',e=>{
    const b=e.target.closest('.nb-page button');if(!b)return;const d=b.dataset;
    if('nbOpen'in d)selected=d.nbOpen;
    else if('nbBack'in d)selected='';else if('nbNext'in d){const next=filteredMistakes().find(r=>r.q.id!==selected&&due(r));selected=next?.q.id||'';if(!next)toast('当前范围已复习完成')}
+   else if('nbPage'in d)offset70=window.pageOffset70(d.nbPage,currentRows.length)??offset70;
    else if('nbView'in d){view=d.nbView;picks.clear()}
    else if('nbClear'in d){notebookFilter.subject='全部';notebookFilter.query='';group='';view='全部';picks.clear()}
    else if('nbFind'in d){picks.clear();notebookFilter.query=b.parentElement.querySelector('input').value}

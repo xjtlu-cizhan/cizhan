@@ -11,6 +11,7 @@ window.levelResult50=(d,a)=>{
  if(!q||!['wrong','correct'].includes(a.result)||a.lastLevelResult===a.result)return;a.lastLevelResult=a.result;
  const prior=d.attempts.filter(x=>x.questionId===q.id&&x.id!==a.id&&x.result!=='blank');
  if(!q.level50&&!prior.some(wasWrongAttempt)&&a.result!=='wrong')return;
+ updateArchive70(q,a,prior);
  const t=a.assessedAt||a.at,level=levelOf(q);
  const n=a.result==='wrong'?Math.max(1,Math.min(2,level-1)):level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
  markLevel(q,n,t,'答题');(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
@@ -60,7 +61,7 @@ function inkPad(id,kind,record){
  const exam=mode==='set52'?'group52':run&&mode==='exam'?run.id:'',key=inkKey(id,kind,exam);
  let pages=structuredClone(record||inkFind(key)?.pages||[[]]),index=0,undo=[],redo=[],color='#182f43',width=5,erasing=false,active=null;
  const d=dialog50(record?'手写作答记录':'手写'+kind,`<div class="ftopic">${tex50(q.stem)}${bankImages(q).map(src=>'<img src="'+E(src)+'" alt="题图">').join('')}${(q.options||[]).map(o=>'<div>'+E(o.id)+'　'+tex50(o.text)+'</div>').join('')}</div>
- ${record?'':`<div class="ftool"><button data-color="#182f43">黑笔</button><button data-color="#1661cf">蓝笔</button><button data-color="#c74448">红笔</button><button id="ferase">橡皮</button><button id="fwidth">细笔</button><button id="fundo">撤销</button><button id="fredo">重做</button><button id="fclear">清页</button></div>`}
+ ${record?'':`<div class="ftool"><button data-color="#182f43">黑笔</button><button data-color="#1661cf">蓝笔</button><button data-color="#c74448">红笔</button><button data-color="#ffcf0070">荧光笔</button><button id="ferase">橡皮</button><button id="fwidth">细笔</button><button id="fundo">撤销</button><button id="fredo">重做</button><button id="fclear">清页</button></div>`}
  <canvas width="1000" height="1200" class="ipad50"></canvas><div class="ftool"><button id="fprev">上页</button><b id="fnum"></b><button id="fnext">下页</button>${record?'':'<button id="fplus">加页</button>'}<button id="fout">导出图片</button></div><small id="fmsg"></small>`);
  d.classList.add('fpad');const c=$('canvas',d),msg=$('#fmsg',d);
  const show=()=>{paintInk(c,pages[index]);$('#fnum',d).textContent=(index+1)+' / '+pages.length;$('#fprev',d).disabled=!index;$('#fnext',d).disabled=index===pages.length-1;
@@ -88,7 +89,7 @@ function inkPad(id,kind,record){
  if(erasing)pages[index]=pages[index].filter(([,,ps])=>!ps.some(([u,v])=>Math.hypot(u-x,v-y)<38));
  else pages[index].at(-1)[2].push([x,y]);paintInk(c,pages[index])
  }
- c.onpointerdown=e=>{if(active!==null||e.button!==0)return;e.preventDefault();active=e.pointerId;c.setPointerCapture(active);push();if(!erasing)pages[index].push([color,width,[]]);draw(e)};
+ c.onpointerdown=e=>{if(active!==null||e.button!==0)return;e.preventDefault();active=e.pointerId;c.setPointerCapture(active);push();if(!erasing)pages[index].push([color,color==='#ffcf0070'?32:width,[]]);draw(e)};
  c.onpointermove=draw;c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active===e.pointerId){active=null;savePage()}};
 }
 acts.answerInk=id=>inkPad(id,'答题');acts.scratchInk=id=>inkPad(id,'草稿');
@@ -173,9 +174,9 @@ function print50(qs,title='',pts=[]){
  panel('打印排版',`<label>标题<input id="ptitle" maxlength="50" value="${E(printName)}"></label><div class="xgrid">
  <label>纸张<select id="psize">${options(['A4','A5'])}</select></label><label>布局<select id="pcol">${options(['单栏','双栏'])}</select></label>
  <label>每题留白（行）<input id="pspace" type="number" min="0" max="24" value="3"></label>
- <label>答案与解析<select id="pkey">${options(['不显示','文末附答案','独立答案册'])}</select></label></div>
+ <label>题间距<select id="spacing70"><option>标准</option><option>紧凑</option><option>宽松</option></select></label><label>答案与解析<select id="pkey">${options(['不显示','文末附答案','独立答案册'])}</select></label></div>
  <label class="xcheck"><input id="ptoc" type="checkbox" checked>添加目录与题目页码</label><label class="xcheck"><input id="pnotes" type="checkbox">答案中加入错因笔记</label>
- ${hint('共 '+qs.length+' 题。题图保持原样，图片中已有的答案请先检查。生成后可在系统 PDF 查看器中打印。')}${row(primary('runPrint','生成 PDF'),xn('keyPrint','生成答案册'))}<p id="pstatus"></p>`,'print');
+ ${hint('共 '+qs.length+' 题。题图区会应用已保存的遮挡，请检查图片中的其他答案。生成后可在系统 PDF 查看器中打印。')}${row(primary('runPrint','生成 PDF'),xn('keyPrint','生成答案册'))}<p id="pstatus"></p>`,'print');
  $('#pkey').onchange=()=>$('#pstatus').textContent=$('#pkey').value==='独立答案册'?'先生成试题，再单独点「生成答案册」下载第二份文件。':''
 }
 acts.layout50=()=>print50(sheet,$('#fname')?.value,weights50);
@@ -205,10 +206,10 @@ async function createPdf50(keyOnly){
  for(const ch of line){if(ct.measureText(buf+ch).width>bw-4){await room(36);draw(buf,x(),y,26);y+=37;buf='';ct.font='26px sans-serif'}buf+=ch}
  if(buf){await room(37);draw(buf,x(),y,26);y+=37}
  }}
- async function photo(src){
+ async function photo(src,blocks=[]){
  if(!/^data:image\//i.test(src))return;const im=new Image();im.src=src;
  try{await im.decode()}catch{return para('［题图读取失败，请核对］')}
- const k=Math.min(bw/im.width,(H-320)/im.height,2.2),h=k*im.height;await room(h+24);ct.drawImage(im,x(),y-17,im.width*k,h);y+=h+22
+ const k=Math.min(bw/im.width,(H-320)/im.height,2.2),h=k*im.height;await room(h+24);ct.drawImage(im,x(),y-17,im.width*k,h);ct.fillStyle="#fff";for(const m of blocks)ct.fillRect(x()+m.x*im.width*k,y-17+m.y*h,m.w*im.width*k,m.h*h);y+=h+22
  }
  const buttons=all('#sx [data-x=runPrint],#sx [data-x=keyPrint]');buttons.forEach(b=>b.disabled=true);
  try{
@@ -226,11 +227,11 @@ async function createPdf50(keyOnly){
  if(notes){const ids=new Set(state.attempts.filter(a=>a.questionId===q.id).map(a=>a.id));for(const entry of (state.errorLogs||[]).filter(e=>ids.has(e.id)))await para(entry.reasons.join('、')+' '+entry.note)}
  }else{
  await para(q.stem);await para(q.code);
- for(const src of [...bankImages(q),...(state.questionPictures?.[q.id]||[]).map(x=>x.dataURL)])await photo(src);
+ for(const [idx,src] of [...bankImages(q),...(state.questionPictures?.[q.id]||[]).map(x=>x.dataURL)].entries())await photo(src,(q.masks70||[]).filter(m=>m.i===idx));
  for(const o of q.options||[])await para(o.id+'. '+o.text);
  for(let j=0;j<space;j++){await room(42);ct.fillStyle='#e1e6e9';ct.fillRect(x(),y+18,bw,1);y+=42}
  }
- y+=35;if(i%8===0)await new Promise(r=>setTimeout(r,0))
+ y+=[35,14,70][$("#spacing70").selectedIndex];if(i%8===0)await new Promise(r=>setTimeout(r,0))
  }
  await flush()
  }
@@ -255,7 +256,7 @@ function removeQuestions51(ids){
  if(get('run')?.ids.some(id=>selected.has(id)))return note('所选题目中有正在考试的题目，请先交卷或取消选择。');
  const title=targets.length===1?'「'+targets[0].stem.slice(0,45)+'」':targets.length+' 道题';
  if(!confirm('删除'+title+'？题目会从题库、错题本和当前练习中移除。保留作答统计，30 天内可从回收站恢复。'))return;
- const stamp=now();
+ const stamp=now(),round=structuredClone(state.practice?.round);
  if(!storeData(d=>{
   for(const q of d.questions)if(!q.binAt&&selected.has(q.id))q.binAt=stamp;
   const r=d.practice?.round;
@@ -267,21 +268,21 @@ function removeQuestions51(ids){
  }))return;
  document.dispatchEvent(new Event('desk-practice-home'));
  document.dispatchEvent(new Event('desk-notebook-home'));
- leave();toast('已移入回收站 · '+targets.length+' 题')
+ leave();undoMessage70(selected,stamp,round)
 }
 acts.toBin50=id=>removeQuestions51([id]);
 acts.manage51=()=>manageQuestions(false);
 acts.merge52=()=>manageQuestions(true);
-function manageQuestions(merge){
+function manageQuestions(merge,selectedId){
  const questions=merge?practiceQueue().filter(q=>!q.referenceOnly):practiceQueue().slice().reverse();
- panel(merge?'合并题目':'批量删除',merge?hint('按题库顺序合并，原题和作答记录保留。可跨页选择。')+
+ panel(merge?'合并题目':'批量管理',merge?hint('按题库顺序合并，原题和作答记录保留。可跨页选择。')+
  window.deskSets.fields()+sourcePicker52(questions)+
  '<input id="search51" type="search" placeholder="搜索题目或知识点"><div id="rows51"></div>'+
  '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),primary('apply52','合并'))+'</div>':
  hint('当前筛选范围 · 最近入库的排在前面。点题图可展开查看。')+
- '<input id="search51" type="search" placeholder="搜索题干、项目、知识点" aria-label="搜索待删除题目"><div id="rows51"></div>'+
- '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),xn('delete51','删除所选','','fremove'))+'</div>','manage51');
- const picks=new Set(), list=$('#rows51'),search=$('#search51'),del=$(merge?'[data-x=apply52]':'[data-x=delete51]');
+ '<input id="search51" type="search" placeholder="搜索题干、项目、知识点" aria-label="搜索题目"><div id="rows51"></div>'+
+ '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),xn('tag70','添加考点'),xn('project70','设项目'),xn('delete51','删除所选','','fremove'))+'</div>','manage51');
+ const picks=new Set(selectedId?[selectedId]:[]), list=$('#rows51'),search=$('#search51'),del=$(merge?'[data-x=apply52]':'[data-x=delete51]');
  const source=$('#source52',dlg),select=$('[data-set-mode]',dlg);
  if(merge){
    select.remove(0);
@@ -295,7 +296,7 @@ function manageQuestions(merge){
    };
    acts.apply52=()=>merge52(picks,window.deskSets.read(dlg))
  }
- let start=0,visible=[];
+ let start=selectedId?Math.max(0,Math.floor(questions.findIndex(q=>q.id===selectedId)/20)*20):0,visible=[];
  function count(){del.disabled=!picks.size;del.textContent=(merge?'合并':'删除所选')+' ('+picks.size+')'}
  function draw(){
   const needle=search.value.trim().toLowerCase();
@@ -310,13 +311,22 @@ function manageQuestions(merge){
   count()
  }
  list.onchange=e=>{const q=visible[e.target.dataset.pick51];if(q){if(e.target.checked)picks.add(q.id);else picks.delete(q.id);count()}};
- search.oninput=()=>{start=0;if(!merge)picks.clear();draw()};
+ search.oninput=()=>{start=0;draw()};
  acts.next51=()=>{start+=20;draw();dlg.scrollTop=0};
  acts.prev51=()=>{start-=20;draw();dlg.scrollTop=0};
  acts.select51=()=>{visible.forEach(q=>picks.add(q.id));draw()};
  acts.clear51=()=>{picks.clear();draw()};
+ acts.tag70=acts.project70=(_,button)=>{
+  if(!picks.size)return note('请先选择题目');
+  const topic=button.dataset.x==='tag70',v=prompt((topic?'追加考点（多个用逗号隔开）':'替换项目名称')+' · 已选 '+picks.size+' 道题')?.trim();
+  if(!v)return;
+  if(storeData(d=>{for(const q of d.questions)if(picks.has(q.id)){
+    if(topic)q.knowledge=[...new Set([...(q.knowledge||[]),...v.split(/[,，、]/).map(s=>s.trim()).filter(Boolean)])];
+    else q.notebookProject=v
+  }})){leave();toast('已更新 '+picks.size+' 道题')}
+ };
  acts.delete51=()=>removeQuestions51(picks);
- onClose=()=>{for(const key of ['apply52','next51','prev51','select51','clear51','delete51'])delete acts[key]};
+ onClose=()=>{for(const key of ['apply52','next51','prev51','select51','clear51','tag70','project70','delete51'])delete acts[key]};
  draw()
 };
 function purgeRecord(d,key){
@@ -468,25 +478,7 @@ async function withScan50(fn){
 }
 acts.pdfScan50=()=>{
  const seq=pageSeq;
- chooseStudyFile('.pdf',f=>{if(seq!==pageSeq)return;return withScan50(async(update,alive,gate)=>{
- scanFile52=f.name;update('正在打开 PDF…');
- const lib=await loadStudyPdf(),pdf=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
- try{
- let start=1,end=pdf.numPages;
- if(end>12){const part=prompt('共 '+end+' 页。为节省内存，每批最多处理 30 页，输入页码范围。','1-'+Math.min(end,12));if(!part)return;
- const m=part.match(/^\s*(\d+)\s*[-–至]\s*(\d+)\s*$/);if(!m||+m[1]<1||+m[2]>end||+m[2]<+m[1]||+m[2]-m[1]>=30)throw Error('请填写有效页码，例如 1-12');start=+m[1];end=+m[2]}
- const sourceID60=await savePDF60(f),files=[];
- for(let i=start;i<=end;i++){
- await gate(); update('正在读取第 '+i+' / '+end+' 页');
- const pg=await pdf.getPage(i),v=pg.getViewport({scale:1}),view=pg.getViewport({scale:1800/Math.max(v.width,v.height)}),c=canvas(view.width,view.height);
- await pg.render({canvasContext:c.getContext('2d'),viewport:view}).promise;
- const blob=await new Promise(done=>c.toBlob(done,'image/jpeg',.94));if(!blob)throw Error('页面转换失败');blob.origin60={id:sourceID60,name:f.name,page:i};files.push(blob);
- pg.cleanup();c.width=0
- }
- if(!alive())return;photoQueue.push(...files);if(!src)await loadPhoto();else updateScan();
- if(alive()){points4=defaults(src);drawCorners();note('已加入 '+files.length+' 页，检查边缘后切题')}
- }finally{await pdf.destroy()}
- })})
+ chooseStudyFile('.pdf',f=>{if(seq===pageSeq)return scanPDF70(f)})
 };
 function cleanPage50(){
  const c=warp(src,points4,$('#cleanInk').checked);

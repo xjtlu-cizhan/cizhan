@@ -34,7 +34,7 @@ def resource(name):
 def embed(match):
     return base64.b64encode(resource(match.group(1))).decode('ascii')
 html=re.sub(r'@@offline:([a-z-]+)@@',embed,html)
-for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css'):
+for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css','near70.js','flow70.js','study70.js','capture70.js','flow70.css'):
  key='@@'+n+'@@'
  assert html.count(key)==1,n
  html=html.replace(key,read(n))
@@ -57,3 +57,6 @@ out=root.parent/'dist'
 out.mkdir(parents=True,exist_ok=True)
 (out/'index.html').write_bytes(html.encode('utf-8'))
 print('Built',len(html),'characters')
+(out/'today.html').write_text(read('today.html'),encoding='utf-8')
+import runpy
+runpy.run_path(str(root/'mobile70'/'install.py'))

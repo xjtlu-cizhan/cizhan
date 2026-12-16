@@ -82,7 +82,7 @@ const passages60=[
 acts.train60=()=>{
  panel('语境训练',hint('按当前词本练习，每轮最多 10 词，结果计入复习计划。先在词库中心选用词本。')+
  row(primary('challenge60','例句挖空','cloze'),xn('challenge60','英选中','meaning'),xn('challenge60','看中文拼词','spell'),xn('flash','听写','dictate'),xn('flash','听音辨词','hear'),xn('mix','易混词'),xn('library','词库中心'))+
- '<h3>学科短文</h3>'+passages60.map(([title,body,list],i)=>'<article class="xbox"><h3>'+title+'</h3><p>'+body+'</p>'+row(...list.split(' ').map(k=>xn('lookup60',k,k)),xn('readWords60','加入词本',i))+'</article>').join(''))
+ '<h3>学科短文</h3>'+passages60.map(([title,body,list],i)=>'<article class="xbox"><h3>'+title+'</h3><p>'+body.replace(/[a-zA-Z]+/g,w=>lex(w.toLowerCase())?xn('lookup60',w,w.toLowerCase(),'lookup70'):w)+'</p>'+row(...list.split(' ').map(k=>xn('lookup60',k,k)),xn('readWords60','加入词本',i))+'</article>').join(''))
 };
 acts.readWords60=i=>{const [title,,list]=passages60[i];addWords(list.split(' ').map(k=>[k,lex(k)[0]]),title)};
 const sentence60=w=>String(exampleOf(w)||sentences[wordKey(w)]||'').split('\n')[0];

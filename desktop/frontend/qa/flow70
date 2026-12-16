@@ -1,0 +1,68 @@
+import fitz
+page.on('dialog',lambda d:d.accept('测试考点') if d.type=='prompt' else d.accept())
+page.set_default_timeout(7000)
+seed()
+x('quick70')
+assert page.locator('#sx [data-x=near70]').count()==1
+x('exit');x('day70')
+assert page.locator('.calendar70 button').count()>=28
+x('exit');tab('practice')
+ev("""commitStudy(d=>d.questions.slice(0,3).forEach((q,i)=>{q.set52={id:'s',name:'Three'};q.order60=i;q.number60=i+1}));render()""")
+x('shelf60');x('pin70');x('star70');page.check('#stars70')
+assert page.locator('#shelfRows [aria-pressed=true]').count()==2
+x('manage60');x('keys60')
+page.fill('#keyText60','题号 1 2 3\n答案 B A C');x('match60')
+assert page.locator('[data-key60] input[type=text]').nth(1).input_value()=='A'
+x('exit')
+for i in range(3):
+ x('openSet52')
+ click('[data-x=view70][data-id="2"]')
+ assert page.locator('.split70 [data-task52]:visible').count()==1
+ click('[data-x=move70][data-id="1"]')
+ page.check('[name=choice52-1][value=B]')
+ click('[data-x=view70][data-id="0"]')
+ assert page.locator('[data-task52]:visible').count()==3
+ x('submit52')
+ assert page.locator('.analysis70 .result70.correct').count()==1
+ x('exit')
+assert ev("state.questions[1].solved70>0&&!mistakeEntries().length")
+tab('notes');x('archive70');x('unarchive70')
+assert ev('mistakeEntries().length===1')
+if page.locator('#sx[open]').count():x('exit')
+x('weak70')
+assert page.locator('[data-x=drillWeak70]').count()==1
+x('exit')
+tab('practice')
+click('.pb-page header summary');x('manage51')
+click('[data-pick51="0"]');x('tag70')
+assert ev("state.questions.some(q=>q.knowledge.includes('测试考点'))")
+click('.pb-page header summary');x('manage51')
+click('[data-pick51="0"]');x('delete51')
+assert ev("practiceQueue().length===7")
+x('undoBin70')
+assert ev("practiceQueue().length===8")
+tab('words')
+x('flip70');click('[data-x=flipWay70][data-id="1"]');x('flipShow70')
+assert len(page.inner_text('#answer70'))>0
+x('flipRate70')
+assert '2 / 10' in page.inner_text('#sx')
+x('exit');tab('practice')
+with fitz.open() as doc:
+ p=doc.new_page()
+ p.insert_text((40,50),'1. Find a derivative (3 marks)',fontsize=16)
+ p.insert_text((40,100),'A. First',fontsize=16)
+ p=doc.new_page()
+ p.insert_text((40,40),'B. Second',fontsize=16)
+ p.insert_text((40,130),'2. Find a matrix (4 pts)',fontsize=16)
+ doc.save(str(work/'test.pdf'))
+with page.expect_file_chooser() as f:x('pdf61')
+f.value.set_files(str(work/'test.pdf'))
+x('numberScan70');x('reviewScan')
+assert page.locator('[data-stem]').count()==2
+assert 'Second' in page.locator('[data-opts]').first.input_value()
+assert page.locator('[data-pts70]').first.input_value()=='3'
+page.select_option('#sx [data-set-mode]','+')
+x('saveItems')
+page.wait_for_function("state.questions.length===10")
+assert ev("state.questions.at(-2).images.length===2&&state.questions.at(-1).points60===4")
+print('FLOW PASS')

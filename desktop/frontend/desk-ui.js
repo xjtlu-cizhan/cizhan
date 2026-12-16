@@ -51,7 +51,7 @@
   function moreMenu(){
     const dlg=document.createElement('dialog');
     dlg.className='cd-sheet';
-    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.6.1 Preview</small>`;
+    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.7.0 Preview</small>`;
     document.body.append(dlg);
     dlg.addEventListener('close',()=>dlg.remove());
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()});
@@ -232,7 +232,7 @@
           has?tr('可以切换科目或重置筛选','Try a different subject or clear filters'):tr('支持图片、PDF、Excel、CSV 和 JSON。','Add images, PDFs, Excel, CSV or JSON files.'));
         if(has&&one('.cd-empty',panel))one('.cd-empty',panel).insertAdjacentHTML('beforeend',`<button data-clear-practice>${tr('重置筛选','Reset filters')}</button>`);
         panel.querySelectorAll('.pb-row').forEach((row,i)=>{
-          row.insertAdjacentHTML('afterbegin',`<span class="cd-num">${String(i+1).padStart(2,'0')}</span>`);
+          row.insertAdjacentHTML('afterbegin',`<span class="cd-num">${String(i+1+Number(panel.dataset.offset||0)).padStart(2,'0')}</span>`);
           row.insertAdjacentHTML('beforeend',icon('right',18));
         });
       }

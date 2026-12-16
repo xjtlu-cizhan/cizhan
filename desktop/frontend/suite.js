@@ -12,7 +12,7 @@ if(typeof workbenchLocale==='object')Object.assign(workbenchLocale.words,{
  '今日计划':'Today’s plan','收起':'Dismiss','学习工具':'Study tools','工具':'Tools','我的答案':'My answer','开始学习':'Start','查看成果':'Results','继续上次':'Resume','考前冲刺':'Exam sprint','学习统计':'Insights','自定义':'Customize','初次使用？':'New here?','查看学习工具':'Explore tools','新学词':'New','复习词':'Review','复习错题':'Mistakes','专注分钟':'Focus (min)','调整目标与主题':'Goals & theme','今日任务':'Today’s tasks','从今天开始':'Get started','继续模考':'Resume exam','学习偏好':'Preferences','每天的目标':'Daily goals','首页顺序':'Home layout','显示与交互':'Appearance','强调色':'Accent','跟随系统':'System','浅色':'Light','深色':'Dark','标准':'Default','大号':'Large','特大':'Larger','松绿':'Pine','玫红':'Rose','靛蓝':'Indigo','答题振动':'Haptic feedback','左右滑动切题':'Swipe to navigate','页面动效':'Animations','保存设置':'Save settings','使用指南':'Guide','学习入口':'Shortcuts','冲刺倒计时':'Countdown','待办与周报':'Tasks & summary','学习卡片':'Flashcards','听音辨词':'Listening','听写':'Dictation','连续听词':'Audio loop','词库中心':'Word lists','我的词本':'My books','先学词卡':'Flashcards','更多训练':'More drills','背词训练':'Word practice','单词训练':'Vocabulary','补充例句与词组':'Edit examples','易混词':'Confusable words','复习收藏':'Review saved words','记得':'Good','轻松':'Easy','忘记':'Again','困难':'Hard','到期复习':'Due now','收藏夹':'Saved words','沉浸模式':'Focus mode','练习与模考':'Practice & exams','组卷与练习':'Build a session','组卷模考':'Mock exam','练习模式':'Practice mode','顺序练习':'In order','随机练习':'Random','专项练习':'By topic','模拟考试':'Mock exam','错题重练':'Retry mistakes','收藏练习':'Favorites','近七天错题':'Recent mistakes','高频错题':'Frequent mistakes','薄弱专项':'Weak topics','考前重点':'Exam priorities','随机错题':'Mixed mistakes','题量':'Questions','限时（分钟）':'Minutes','预览题目':'Preview','试题 PDF':'Paper PDF','附答案 PDF':'PDF with key','开始模考':'Start exam','交卷':'Submit','暂离':'Leave','标疑':'Flag','已标疑':'Flagged','考试报告':'Exam report','错题组卷':'Retry mistakes','错因分析':'Analyze mistakes','记录错因':'Error log','智能切题':'Scan','拍照切题':'Scan pages','选择图片':'Select photos','连续拍照':'Camera','手工录题':'New question','＋ 录题':'+ Add','课件学习':'Materials','拍照与批量切题':'Scan pages','核对内容':'Check text','拆分题目':'Split questions','保存入库':'Save questions','提取英文词汇':'Extract terms','提取要点与卡片':'Create cards','翻译材料':'Translate','双语与变式':'Study aids','翻译原题':'Translate question','生成变式':'Similar questions','今天':'Today','近七天':'7 days','近 30 天':'30 days','成绩与排名':'Scores & ranks','错因分布':'Causes','周报':'Weekly','导出周报':'Export week','分析与建议':'AI suggestions','弱项组卷':'Practice weak topics','新学单词':'New words','复习与掌握':'Retention','刷题正确率':'Accuracy','单词复习答对率':'Recall','数据与隐私':'Privacy','账号与同步':'Account & sync','备份与反馈':'Backup & feedback','上移':'Up','下移':'Down','检查更新':'Check updates','外观与目标':'Appearance & goals'
 });
 learningFields.word.push('questionLinks','memoryCard','savedWord');
-learningFields.question.push('set52','level50','levelAt50','binAt','notebookReviews','notebookArchived','notebookProject');
+learningFields.question.push('set52','level50','levelAt50','binAt','notebookReviews','notebookArchived','notebookProject','solved70','masks70');
 const acts={},dlg=document.createElement('dialog');
 dlg.id='sx';document.body.append(dlg);
 let mode='',onClose=null, pageSeq=0;
@@ -95,9 +95,9 @@ function progress(){
 }
 function planHTML(){
  const {v,goals,active,streak,percent}=progress();
- return `<section class="panel sx xplan"><div class="xline"><div class="xring" style="--done:${percent}%"><b>${percent}%</b></div><div class="xgrow"><h2>今日计划</h2><small>${studyText(`连续学习 ${streak} 天`,`${streak} day${streak===1?'':'s'} in a row`)}</small></div>${primary('nextTask',get('run')?'继续模考':percent===100?'查看成果':'开始学习')}</div>
+ return `<section class="panel sx xplan"><div class="xline"><div class="xring" style="--done:${percent}%"><b>${percent}%</b></div><div class="xgrow"><h2>今日计划</h2><small>${studyText(`连续学习 ${streak} 天`,`${streak} day${streak===1?'':'s'} in a row`)}</small></div>${primary(percent===100&&!get('run')?'day70':'nextTask',get('run')?'继续模考':percent===100?'查看成果':'开始学习')}</div>
  <div class="xtasks" style="grid-template-columns:repeat(${Math.max(1,active.length)},minmax(0,1fr))">${active.map(i=>`<button data-x="goal" data-id="${i}"><small>${goalNames[i]}</small><strong>${v[i]}<small> / ${goals[i]}</small></strong><progress max="${goals[i]}" value="${v[i]}"></progress></button>`).join('')}</div>
- ${row(get('last')?xn('resume','继续上次'):xn('demo60','示例试卷'),xn('sprint','考前冲刺'),xn('stats','学习统计'),xn('prefs','目标设置'))}</section>`
+ ${row(get('last')?xn('resume','继续上次'):xn('demo60','示例试卷'),xn('sprint','考前冲刺'),xn('day70','日历'),xn('stats','学习统计'),xn('prefs','目标设置'))}</section>`
 }
 acts.goal=i=>{
  if(+i<=1){showIn('words');openWordModule(+i===0?'recite':'review');$('[data-word-start]')?.click()}
@@ -218,7 +218,8 @@ function examQuestion(){
  <div class="xexam"><div><h3>${E(q.stem)}</h3>${q.code?'<pre>'+E(q.code)+'</pre>':''}${bankImages(q).map(src=>`<img class="question-image" src="${E(src)}" alt="题图">`).join('')}
  ${choice?opts.map(o=>`<label class="xchoice"><input name="examChoice" type="${q.type==='多选'?'checkbox':'radio'}" value="${E(o.id)}" ${a[i].includes(String(o.id))?'checked':''}>${E(o.id)}　${E(o.text)}</label>`).join(''):`<textarea id="examText" rows="6" placeholder="输入你的答案">${E(a[i][0])}</textarea>`}
  ${inkButtons(q.id,run.id)}${row(i?xn('jump','上一题',i-1):'',i<ids.length-1?primary('jump','下一题',i+1):'',xn('submit','交卷'))}</div>
- <div class="xbox"><h3>答题卡 · 剩余 ${run.ids.length-nFilled(run)} 题</h3><div class="xanswers">${ids.map((id,j)=>xn('jump',(j+1)+(flags.includes(j)?' ?':''),j,(isFilled(run,j)?'done ':'')+(j===i?'current':''))).join('')}</div>${hint('绿色已答 · ? 存疑。暂离后继续计时，到时自动交卷。')}</div></div>`,'exam','暂离');
+ <div class="xbox"><h3>答题卡 · 剩余 ${run.ids.length-nFilled(run)} 题</h3><div class="xanswers">${ids.map((id,j)=>xn('jump',(j+1)+(flags.includes(j)?' ?':''),j,(flags.includes(j)?'marked70 ':'')+(isFilled(run,j)?'done ':'')+(j===i?'current':''))).join('')}</div>${hint('绿色已答 · 橙色存疑 · 白色未答。暂离后继续计时，到时自动交卷。')}</div></div>`,'exam','暂离');
+ maskImages70($('.xexam',dlg),q)
 }
 dlg.addEventListener('input',e=>{
  if(mode!=='exam'||!run||submitting)return;
@@ -259,7 +260,7 @@ function report(id){
  const m=state.mockReports.find(m=>m.id===id),idx=new Map(state.attempts.map(a=>[a.id,a])),a=m.ids.map(i=>idx.get(i)).filter(Boolean);
  const right=a.filter(x=>x.result==='correct').length,manual=a.filter(x=>x.result==='ungraded').length;
  panel('考试报告',`<div class="xbox"><small>${E(m.title)} · ${day(m.at)} · ${m.timeout?'到时交卷':'已交卷'}</small>${reportHeader50(m)}<p>${right} / ${m.ids.length} 题正确</p>${hint('待自评 '+manual+' · 未答 '+a.filter(x=>x.result==='blank').length+' · 用时 '+clock(Math.round(m.elapsed/1000)))}${row(xn('stats','学习统计'),xn('redo','重做错题'))}</div>
- ${a.map((x,i)=>{const q=queryQ(x.questionId);if(!q)return hint('原题已删除');return `<details class="xbox"><summary>${i+1}. ${m.points?.[i]||1}分 · ${({wrong:'答错',correct:'正确',ungraded:'待自评',blank:'未答'})[x.result]}　${Math.round(x.elapsed/1000)} 秒 ${x.flagged?' · 存疑':''}　${E(q.stem.slice(0,42))}</summary><p>${E(q.stem)}</p>${bankImages(q).map(s=>'<img class="question-image" src="'+E(s)+'">').join('')}${(q.options||[]).map(o=>'<p>'+E(o.id+' '+o.text)+'</p>').join('')}<p>作答　${E(x.answer.join('、')||(x.ink50?'手写':'未答'))}</p>${x.ink50?xn('pastInk','查看手写作答',x.id):''}<p>参考　${E(q.answer?.join('、')||'待补充')}</p><p>${E(questionGuidance(q).explanation)}</p>${x.result==='ungraded'?row(xn('right','自评正确',x.id),xn('miss','自评答错',x.id)):x.result==='wrong'?xn('causes','记录错因',x.id):''}</details>`}).join('')}`,'result')
+ ${analysis70(a)}${a.map((x,i)=>{const q=queryQ(x.questionId);if(!q)return hint('原题已删除');return `<details class="xbox"><summary>${i+1}. ${m.points?.[i]||1}分 · ${({wrong:'答错',correct:'正确',ungraded:'待自评',blank:'未答'})[x.result]}　${Math.round(x.elapsed/1000)} 秒 ${x.flagged?' · 存疑':''}　${E(q.stem.slice(0,42))}</summary><p>${E(q.stem)}</p>${bankImages(q).map(s=>'<img class="question-image" src="'+E(s)+'">').join('')}${(q.options||[]).map(o=>'<p>'+E(o.id+' '+o.text)+'</p>').join('')}<p>作答　${E(x.answer.join('、')||(x.ink50?'手写':'未答'))}</p>${x.ink50?xn('pastInk','查看手写作答',x.id):''}<p>参考　${E(q.answer?.join('、')||'待补充')}</p><p>${E(questionGuidance(q).explanation)}</p>${x.result==='ungraded'?row(xn('right','自评正确',x.id),xn('miss','自评答错',x.id)):x.result==='wrong'?xn('causes','记录错因',x.id):''}</details>`}).join('')}`,'result')
 }
 acts.report=report;acts.right=id=>{assessAttempt(id,'correct');report(lastReport)};acts.miss=id=>{assessAttempt(id,'wrong');report(lastReport)};
 acts.redo=()=>{const list=state.attempts.filter(a=>a.roundId===lastReport&&['wrong','blank'].includes(a.result)).map(a=>queryQ(a.questionId)).filter(Boolean);list.length?drill(list):note('没有错题或未答题')};
@@ -290,7 +291,7 @@ function library(){
  ${row(xn('saved','我的收藏'),xn('mix','易混词'),xn('importBook','导入词本'))}
  <details><summary>FSRS 记忆调度</summary>每次测试和自评后，结合间隔、难度和记忆稳定度更新下次复习时间。目标记忆保持率 90%，实际效果因人而异。<p>ts-fsrs 5.4.2 · Open Spaced Repetition · MIT</p></details>`)
 }
-acts.library=library;acts.book=id=>{showIn('words');openWordModule('recite',id)};
+acts.library=library;acts.book=id=>{recent70('book',id);showIn('words');openWordModule('recite',id)};
 acts.importBook=()=>{close();importWordBook()};
 acts.addBook=id=>addWords(catalog[id].map(k=>[k,lex(k)[0]]),id);
 const affixes=[['un','否定'],['re','再次'],['dis','相反、分离'],['inter','相互、之间'],['trans','跨越、转移'],['pre','之前'],['anti','反对'],['micro','微小'],['auto','自身'],['sub','在下方']];
@@ -375,7 +376,7 @@ function speakLoop(){
 acts.pause=(_,b)=>{if(spoken){stopLoop();b.textContent='继续'}else{speakLoop();b.textContent='暂停'}};
 acts.skip=()=>{if(kind==='play'){stopLoop();pos=(pos+1)%queue.length;wordCard();speakLoop()}else{pos++;wordCard()}};
 function wordTools(){
- panel('背词训练',row(primary('flash','学习卡片'),xn('flash','到期复习','review'),xn('flash','听音辨词','hear'),xn('flash','听写','dictate'),xn('flash','连续听词','play'))+hint('学习卡片可以先看释义。测试请用背诵、拼写或听力模式。')+row(xn('library','词库中心'),xn('saved','收藏夹'),xn('mix','易混词'))+`<label>查找单词<input type="search" id="xwfind" placeholder="输入英文或中文"></label><div id="xmatches"></div>`);
+ panel('背词训练',row(xn('flip70','双向闪卡'),xn('audio70','后台听词'),primary('flash','学习卡片'),xn('flash','到期复习','review'),xn('flash','听音辨词','hear'),xn('flash','听写','dictate'),xn('flash','连续听词','play'))+hint('学习卡片可以先看释义。测试请用背诵、拼写或听力模式。')+row(xn('library','词库中心'),xn('saved','收藏夹'),xn('mix','易混词'))+`<label>查找单词<input type="search" id="xwfind" placeholder="输入英文或中文"></label><div id="xmatches"></div>`);
  const find=()=>{const t=$('#xwfind').value.trim().toLowerCase();$('#xmatches').innerHTML=row(...words().filter(w=>!t||wordKey(w).includes(t)||wordGloss(w).includes(t)).slice(0,20).map(w=>xn('info',w.word,wordKey(w))))};$('#xwfind').oninput=find;find()
 }
 acts.wordTools=wordTools;
@@ -488,11 +489,11 @@ function parseItems(text){
  }).filter(q=>q.stem)
 }
 function item52(q,i){return `<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题${q.origin60?' · 原文第 '+q.origin60.page+' 页':''}</label>
- ${q.image?`<img src="${q.image}" alt="题图">${row(xn('ocr','识别题干',i),xn('formula','AI 识别公式',i))}`:''}
+ ${q.image?`<img src="${q.image}" alt="题图">${images52(q.extra70||[])}${row(xn('ocr','识别题干',i),xn('formula','AI 识别公式',i))}`:''}
  <textarea rows="3" data-stem placeholder="题干 · 公式用 $…$ 包围">${E(q.stem)}</textarea><div class="mathlive" aria-live="polite"></div>
  <textarea data-opts placeholder="选项（可选），每行一个">${E(q.options?.join('\n'))}</textarea>
  <input data-ans value="${E(q.answer)}" placeholder="参考答案（可选），如 A 或 AC"><label class="xcheck"><input data-verified type="checkbox">已核对答案，启用客观题自动判分</label>
- <details><summary>补充难度、考点与解析</summary><label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></details></div>`}
+ <details><summary>补充难度、考点与解析</summary><label>原题号<input type="number" min="1" max="999" data-num70 value="${E(q.number60||i+1)}"></label><label>分值<input type="number" min="1" max="999" data-pts70 value="${E(q.points60||parsed70(String(q.stem||"")).points60)}"></label><label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></details></div>`}
 function bindItem52(box){
  const f=$('[data-stem]',box);
  f.oninput=()=>$('.mathlive',box).innerHTML=/[$]|\\[([]/.test(f.value)?tex50(f.value):'';
@@ -536,7 +537,8 @@ acts.saveItems=()=>{
   const answer=opts.length?set(val('ans').toUpperCase().replace(/[\s,，、]/g,'').split('')):val('ans')?[val('ans')]:[];
   if(opts.length===1||answer.some(a=>opts.length&&!opts.some(o=>o.id===a)))return note('请检查第 '+(i+1)+' 题的选项和答案字母');
   const verified=$('[data-verified]',box).checked&&answer.length;
-  const q={id:uid(),set52,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||(drafts[i].origin60?.name||'拍照题目')+' · 第 '+(i+1)+' 题',images:photo?[photo]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对',origin60:drafts[i].origin60,number60:drafts[i].number60||num60({stem})||i+1};
+  const q={id:uid(),set52,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||(drafts[i].origin60?.name||'拍照题目')+' · 第 '+(i+1)+' 题',images:photo?[photo,...drafts[i].extra70||[]]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对',origin60:drafts[i].origin60,number60:Number(val('num70'))||num60({stem})||i+1,points60:Number(val('pts70'))||undefined};
+  if(!Number.isInteger(q.number60)||q.number60<1||q.number60>999||q.points60!=null&&(!Number.isInteger(q.points60)||q.points60<1||q.points60>999))return note('请核对第 '+(i+1)+' 题题号、分值，应为 1 至 999 的整数');
   const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
  }
  if(!rows.length)return note(skipped?'题目已存在，未重复添加。可检查回收站或合并已有题目。':'至少选择一道题');
@@ -662,7 +664,7 @@ function scan(){
  panel(attachToNotes?'录入错题':'录入题目',`<div class="steps61" aria-label="录入进度"><span>1 选文件</span><span>2 切题</span><span>3 核对保存</span></div>
  ${row(canTakeStudyPhoto()?primary('capture','拍照'):'',xn('pickPhotos','选择图片'),xn('pdfScan50','导入 PDF'))}<div id='scanProgress' role='status'></div>
  <div id="xscan"></div>${hint('拖动四角调整范围。每页只有一道题时，取消自动切题即可。')}
- <div id="xqueue"></div>`,'scan');$('.steps61 span',dlg).classList.add('on61');onClose=()=>{photoQueue=[];src=null}
+ <div id="xqueue"></div>`,'scan');$('.steps61 span',dlg).classList.add('on61');onClose=()=>{release70();photoQueue=[];src=null}
 }
 acts.scan=scan;
 function pick(cam){
@@ -672,8 +674,8 @@ function pick(cam){
 acts.capture=()=>pick(true);acts.pickPhotos=()=>pick(false);
 async function loadPhoto(){
  if(atPhoto>=photoQueue.length){src=null;$('#xscan').innerHTML='';updateScan();return}
- const batch=photoQueue,i=atPhoto;src=null;const img=await imageCanvas(batch[i]);if(mode!=='scan'||batch!==photoQueue||atPhoto!==i)return;src=img;points4=edges(src);
- $('#xscan').innerHTML=`<canvas id="corners"></canvas>${row(xn('resetCorners','保留完整边缘'),xn('autoCorners','自动定位'))}<label class="xcheck"><input id="cleanInk" type="checkbox">去彩色笔迹（可能影响图表）</label><label class="xcheck"><input id="light50" type="checkbox">去灰底和淡铅笔（可能淡化浅色图表）</label><label class="xcheck"><input id="doSplit" type="checkbox" checked>按横向留白自动切题</label>${row(primary('addPhoto','切当前页'),xn('adjust50','框题 / 擦笔迹'),xn('skipPhoto','跳过这张'),photoQueue.length-atPhoto>1?primary('allScan50','切全部剩余页'):'')}`;
+ const batch=photoQueue,i=atPhoto;src=null;const img=await pageImage70(batch[i]);if(mode!=='scan'||batch!==photoQueue||atPhoto!==i)return;src=img;points4=batch[i].pdf70?defaults(src):edges(src);
+ $('#xscan').innerHTML=`${batch[i].lines70?.length?'<div class="number70">'+primary('numberScan70','按题号切剩余页')+hint('按文字题号提取，跨页内容接入上一题。复杂排版请用下方框选。')+'</div>':''}<canvas id="corners"></canvas>${row(xn('resetCorners','保留完整边缘'),xn('autoCorners','自动定位'))}<label class="xcheck"><input id="cleanInk" type="checkbox">去彩色笔迹（可能影响图表）</label><label class="xcheck"><input id="light50" type="checkbox">去灰底和淡铅笔（可能淡化浅色图表）</label><label class="xcheck"><input id="doSplit" type="checkbox" checked>按横向留白自动切题</label>${row(primary('addPhoto','切当前页'),xn('adjust50','框题 / 擦笔迹'),xn('skipPhoto','跳过这张'),photoQueue.length-atPhoto>1?primary('allScan50','切全部剩余页'):'')}`;
  const view=$('#corners');view.width=src.width;view.height=src.height;
  let moving=-1;
  const pos=e=>{const b=view.getBoundingClientRect();return [Math.min(view.width-1,Math.max(0,(e.clientX-b.left)/b.width*view.width)),Math.min(view.height-1,Math.max(0,(e.clientY-b.top)/b.height*view.height))]};
@@ -702,7 +704,13 @@ async function readCropped(box){
  ct.fillStyle='#fff';ct.fillRect(0,0,c.width,c.height);ct.drawImage(img,36,36);
  const t=$('[data-stem]',box),before=t.value;
  const res=await campusPhotoImport.ocrCrop(c,msg=>{if(box.isConnected)note(msg)});
- if(box.isConnected&&t.value===before&&res.text.trim())t.value=res.text.trim();
+ if(box.isConnected&&t.value===before&&res.text.trim()){
+  const raw=res.text.trim(),item=parsed70(raw);t.value=item.stem||raw;
+  const opts=$('[data-opts]',box);if(!opts.value&&item.options?.length>=2)opts.value=item.options.join('\n');
+  if(item.number60)$('[data-num70]',box).value=item.number60;
+  if(item.points60>1)$('[data-pts70]',box).value=item.points60;
+  t.dispatchEvent(new Event('input',{bubbles:true}))
+ }
  return !!res.text.trim()
 }
 let reading=false,stopText=false;
@@ -738,7 +746,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.6.1 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.7.0 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -747,7 +755,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.6.1 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.7.0 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -844,7 +852,7 @@ function enhance(){
  if(!$('.xfocus'))document.body.classList.remove('ximmersive');
  if(screen==='settings')tools($('.cd-settings-search'),xn('prefs','外观与目标')+xn('privacy','数据与隐私')+xn('updates','检查更新'));
  if(screen==='chart')tools($('.cd-studynav'),primary('stats','学习统计')+xn('scores','成绩与排名')+xn('sprint','考前冲刺'));
- featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
+ featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);enhance70(pb,nb,word);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
 }
 const prevSubmit=submitPractice;submitPractice=function(...p){const ok=prevSubmit(...p);if(ok){const a=state.attempts.at(-1);if(['correct','wrong'].includes(a.result))feedback(a.result==='correct')}return ok};
 const prevAnswer=answerWordChoice;answerWordChoice=function(...p){const v=prevAnswer(...p);if(v)feedback(state.wordPracticeEvents.at(-1)?.outcome==='correct');return v};
@@ -856,6 +864,10 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@trainer.js@@
 @@insights.js@@
 @@usability.js@@
+@@near70.js@@
+@@flow70.js@@
+@@study70.js@@
+@@capture70.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
