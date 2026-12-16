@@ -1,0 +1,44 @@
+/* Compact shared layout, including touch keyboards and paper reading. */
+.desk36 .quick80,.desk36 .rail80,.desk36 .banner80,.desk36 #sx .chips80,.desk36 #sx .confidence80{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.desk36 .banner80{border-radius:13px;background:var(--mint);justify-content:space-between;gap:0;padding:2px 4px;flex-wrap:nowrap}
+.desk36 .banner80 button,.desk36 .quick80 button,.desk36 .rail80 button{font-size:14px;min-height:38px;border:0;color:var(--pine);background:none;padding:6px 9px}
+.desk36 .banner80 button{text-align:left}
+.desk36 .banner80 button:last-child{font-size:20px;min-width:38px}
+.desk36 .quick80{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 18px}
+.desk36 .quick80 button{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:12px;background:var(--paper);border:1px solid var(--edge);min-height:46px}
+.desk36 .rail80{justify-content:center;margin:-5px auto 10px}
+.desk36 .quick80 button:hover,.desk36 .rail80 button:hover{background:var(--mint)}
+.desk36 #sx .hero80,.desk36 #sx .stats80>div{border-radius:16px;background:var(--mint);padding:17px;overflow-wrap:anywhere;color:var(--ink);line-height:1.66}
+.desk36 #sx .hero80>strong,.desk36 #sx .stats80 strong{display:block;font-size:20px;letter-spacing:-.02em;color:var(--pine)}
+.desk36 #sx .hero80 p{white-space:pre-wrap;margin:.5em 0}
+.desk36 #sx .stats80{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.desk36 #sx .line80{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;line-height:1.65;border:1px solid var(--edge);padding:13px 16px;border-radius:14px;margin:8px 0;white-space:normal;overflow-wrap:anywhere}
+.desk36 #sx .line80 span{display:grid;gap:3px}
+.desk36 #sx .line80 small{font-size:13px;color:var(--pine)}
+.desk36 #sx .confidence80,.desk36 .keyboard80,.desk36 #sx .mark80{color:var(--sub);font-size:14px}
+.desk36 #sx .mark80,.desk36 .keyboard80{margin:6px 0 10px}
+.desk36 #sx .mark80 summary,.desk36 .keyboard80 summary{cursor:pointer;color:var(--pine);padding:8px 0}
+.desk36 #sx .confidence80 button,.desk36 #sx .chips80 button,.desk36 #sx .keyboard80 button{padding:6px 12px;min-height:38px;border-radius:12px;font-size:14px}
+.desk36 #sx .confidence80 button[aria-pressed=true]{background:var(--pine);color:var(--paper);border-color:var(--pine)}
+.desk36 #sx .doubt80{box-shadow:inset 0 -4px #e29438}
+.desk36 #sx .weights80{display:grid;grid-template-columns:1.4fr 1fr 1fr 38px;gap:8px;align-items:center;margin:8px 0;font-size:13px;color:var(--sub)}
+.desk36 #sx .weights80>*{width:100%;min-width:0;padding:7px 6px}
+.desk36 #sx .weights80 input{font-size:16px}
+.desk36 #sx.sx-dual80{width:min(1440px,97vw);max-width:97vw}
+.desk36 #sx .dual80{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.desk36 #sx .dual80 strong{display:block;overflow-wrap:anywhere}
+.desk36 #sx .dual80 canvas{width:100%;border:1px solid var(--edge);border-radius:9px}
+.desk36 #sx .dual80 input{max-width:85px}
+.desk36 #sx .side60 .xbox{margin:5px 0}
+.desk36 #sx .links80 .xrow{max-height:210px;overflow:auto}
+.desk36 #sx [data-pair80]{max-width:100%}
+@media(max-width:660px){
+ .desk36 .quick80 button{font-size:12px;flex-direction:column;gap:4px;padding:8px 2px}
+ .desk36 .rail80 button,.desk36 .banner80 button{font-size:13px;padding:6px}
+ .desk36 #sx .dual80{grid-template-columns:100%}
+ .desk36 #sx .stats80{grid-template-columns:1fr 1fr}
+ .desk36 #sx .stats80>div{padding:12px}
+ .desk36 #sx .weights80{gap:4px;grid-template-columns:1.25fr 1fr 1fr 32px}
+ .desk36 #sx .confidence80{gap:5px}
+ .desk36 #sx .confidence80 button{padding:6px 9px}
+}

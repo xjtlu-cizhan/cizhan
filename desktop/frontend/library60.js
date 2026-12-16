@@ -24,7 +24,7 @@ async function savePDF60(f){
 window.storePaper60=savePDF60;
 acts.docs60=async()=>{
  const seq=pageSeq,docs=await catalog60();if(seq!==pageSeq)return;
- panel('PDF 书架',row(primary('pick60','打开 PDF'),xn('space60','本机空间'))+hint('原件与批注只保存在本机，不随题库备份导出。可另存带批注的 PDF。')+
+ panel('PDF 书架',row(primary('pick60','打开 PDF'),xn('read80','对照阅读'),xn('move80','迁移'),xn('space60','本机空间'))+hint('原件与批注只保存在本机，不随题库备份导出。可另存带批注的 PDF。')+
  docs.sort((a,b)=>b.at-a.at).map(f=>'<article class="xbox"><h3>'+E(f.name)+'</h3><small>'+(f.size/1048576).toFixed(1)+' MB · '+day(f.at)+'</small>'+row(primary('read60','继续阅读',f.id),xn('erase60','移除原件',f.id))+'</article>').join(''),'docs60')
 };
 acts.pick60=()=>chooseStudyFile('.pdf',async f=>{
@@ -45,7 +45,7 @@ async function openPDF60(id,start,qid){
  const back=qid&&queryQ(qid)?.set52?.id;
  panel(f.name,`<div class="reader60"><div><div class="xrow">
  <button id="prev60">上一页</button><input id="pg60" aria-label="页码" type="number" min="1" max="${pdf.numPages}"> / ${pdf.numPages}<button id="next60">下一页</button>
- <select aria-label="翻阅与批注" id="tool60">${options(['浏览','荧光笔','手写','截题'])}</select><button id="undoInk60">撤销</button><button id="zoom60">放大</button></div>
+ <select aria-label="翻阅与批注" id="tool60">${options(['浏览','荧光笔','手写','截题','荧光笔 · 薄荷','荧光笔 · 粉红'])}</select><button id="undoInk60">撤销</button><button id="zoom60">放大</button></div>
  <div class="viewport60"><canvas id="page60"></canvas></div><small id="status60"></small></div>
  <section class="side60"><h3>本页笔记</h3><textarea id="memo60" rows="5" placeholder="写下推导、问题或复习要点"></textarea>
  <div id="crop60" hidden>${subjectSelect()}${window.deskSets.fields(f.name)}<label class="xcheck"><input id="wrong60" type="checkbox">同时加入错题本</label>
@@ -54,9 +54,10 @@ async function openPDF60(id,start,qid){
  <div id="tokens60"></div>${row(xn('exportDoc60','另存批注 PDF'),back?xn('openSet52','返回试卷',back):xn('docs60','书架'))}</section></div>`,'reader60');
  const c=$('#page60'),ctx=c.getContext('2d'),base=canvas(1,1),memo=$('#memo60'),tool=$('#tool60'),status=$('#status60'),jump=$('#pg60');
  const msg=s=>status.textContent=s;
+ navigation80(id,pdf,()=>alive,show,()=>page,memo);
  function stroke(ct,line,w,h){
   const pts=line.points;if(!pts?.length)return;
-  ct.save();ct.strokeStyle=line.high?'rgba(255,195,0,.36)':'#1854b4';ct.lineWidth=w*(line.high?.024:.003);ct.lineCap=ct.lineJoin='round';
+  ct.save();ct.strokeStyle=line.high?(['rgba(255,195,0,.36)','rgba(16,198,152,.36)','rgba(241,82,132,.32)'][line.color80]||'rgba(255,195,0,.36)'):'#1854b4';ct.lineWidth=w*(line.high?.024:.003);ct.lineCap=ct.lineJoin='round';
   ct.beginPath();ct.moveTo(pts[0][0]*w,pts[0][1]*h);for(const [x,y] of pts)ct.lineTo(x*w,y*h);ct.stroke();ct.restore()
  }
  function paint(){
@@ -92,7 +93,7 @@ async function openPDF60(id,start,qid){
  c.onpointerdown=e=>{
   if(!ann||!tool.selectedIndex||drag)return;
   c.setPointerCapture(e.pointerId);drag=pos(e);
-  if(tool.value!=='截题')lines.push({points:[drag],high:tool.value==='荧光笔'})
+  if(tool.value!=='截题')lines.push({points:[drag],high:tool.value.startsWith('荧光笔'),color80:Math.max(0,tool.selectedIndex-3)})
  };
  c.onpointermove=e=>{
   if(!drag)return;const [x,y]=pos(e);

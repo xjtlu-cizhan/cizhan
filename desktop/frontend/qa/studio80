@@ -1,0 +1,81 @@
+import fitz
+page.set_default_timeout(8000)
+page.on('dialog',lambda d:d.accept())
+seed()
+def tool(k):
+ x('guide')
+ x(k)
+def fits():
+ assert ev("document.querySelector('#sx').scrollWidth<=document.querySelector('#sx').clientWidth+1")
+tool('goals80');fits()
+assert '78' in page.inner_text('#need80')
+page.fill('#target80','99')
+assert '超出' in page.inner_text('#need80')
+x('exit');tool('know80');x('guide80');x('addGuide80');x('exit')
+assert ev("state.studyCards.length")>0
+tool('insight80');fits();x('exit')
+tool('word80');x('spell80');page.fill('#spell80','zzz');x('judge80');x('next80');x('exit')
+tab('practice')
+ev("""commitStudy(d=>d.questions.slice(0,2).forEach((q,i)=>{q.set52={id:'s',name:'Calculus'};q.order60=i;q.number60=i+1;if(!i){q.type='简答';q.options=[]}}));render()""")
+x('shelf60');x('manage60');x('parts80')
+page.fill('[data-rubric80="0"]','3+5');x('rubric80');x('exit')
+assert ev("state.questions[0].parts80.join(',')==='3,5'")
+x('openSet52')
+page.fill('[data-part80="0"]','12')
+page.fill('[data-part80="1"]','14')
+click('.confidence80 button:last-child')
+x('exit');x('openSet52')
+assert page.input_value('[data-part80="1"]')=='14'
+x('submit52')
+assert ev("state.attempts.at(-1).result==='ungraded' && state.attempts.at(-1).confidence80==='猜测'")
+click('.mark80 summary')
+page.locator('[data-mark80]').nth(0).fill('3')
+page.locator('[data-mark80]').nth(1).fill('1.5')
+x('mark80')
+assert ev("state.attempts.at(-1).earned80===4.5")
+x('exit')
+for name,lines in [('demo.pdf',[(35,110,'1. Calculate the derivative.'),(335,110,'2. Calculate the limit.')]),('demo_Solutions.pdf',[(35,110,'1. A'),(35,280,'2. B')])]:
+ with fitz.open() as doc:
+  p=doc.new_page()
+  for i,j,t in lines:p.insert_text((i,j),t,fontsize=13)
+  doc.save(str(work/name))
+tool('pair80')
+page.set_input_files('#pairFiles80',[str(work/f) for f in ['demo.pdf','demo_Solutions.pdf']])
+assert page.locator('[data-pair80]').first.input_value()=='1'
+x('parse80')
+page.wait_for_selector('#batch [data-item]')
+assert page.locator('[data-ans]').all_text_contents()==['','']
+assert page.locator('[data-ans]').last.input_value()=='B'
+assert not page.locator('[data-verified]').first.is_checked()
+page.locator('[data-stem]').first.fill('Custom derivative')
+x('exit');tool('pair80');x('draft80')
+assert page.locator('[data-stem]').first.input_value()=='Custom derivative'
+x('saveItems')
+assert ev("state.questions.length===10 && state.questions.at(-1).status!=='已确认'")
+tool('read80');page.wait_for_selector('#a80')
+x('dual80')
+page.wait_for_function("Array.from(document.querySelectorAll('.dual80 canvas')).filter(c=>c.width>300).length===2")
+fits();x('exit');tool('docs60')
+def demo():
+ page.locator('article.xbox').filter(has_text='demo.pdf').locator('[data-x=read60]').click()
+demo()
+page.wait_for_function("document.querySelector('#status60')?.textContent.includes('荧光笔')");page.fill('#memo60','reading note')
+click('.side60 summary');click('.side60 .xbox>button')
+assert page.locator('[data-jump]').count()==1
+page.fill('.side60 [type=search]','derivative');click('.side60 .xbox .xrow button')
+page.wait_for_function("document.querySelectorAll('[data-jump]').length===2")
+x('exit');tool('move80')
+page.fill('#pass80','test-only-long-password')
+with page.expect_download() as d:x('pack80')
+path=work/'transfer.json'
+d.value.save_as(path)
+assert 'campusdesk.aes.8' in path.read_text() and 'Custom derivative' not in path.read_text()
+ev("""async()=>{const db=await new Promise(resolve=>{const req=indexedDB.open('desk-reading-60');req.onsuccess=()=>resolve(req.result)});let t=db.transaction(['pages','files','catalog'],'readwrite');for(const k of ['pages','files','catalog'])t.objectStore(k).clear();await new Promise(resolve=>t.oncomplete=resolve);db.close()}""")
+with page.expect_file_chooser() as f:x('unpack80')
+f.value.set_files(str(path))
+page.wait_for_function("document.querySelector('#moveStatus80').textContent.includes('已校验')")
+x('exit');tool('docs60');page.wait_for_selector('[data-x=read60]')
+assert page.locator('[data-x=read60]').count()==2
+demo();page.wait_for_function("document.querySelector('#memo60').value==='reading note'")
+x('exit')
+print('STUDIO 80 PASS')

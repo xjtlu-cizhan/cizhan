@@ -14,7 +14,12 @@ x('manage60');x('keys60')
 page.fill('#keyText60','题号 1 2 3\n答案 B A C');x('match60')
 assert page.locator('[data-key60] input[type=text]').nth(1).input_value()=='A'
 x('exit')
+for i in range(2):
+ x('openSet52');page.check('[name=choice52-1][value=B]');x('submit52');x('exit')
+ assert ev('!state.questions[1].solved70')
 for i in range(3):
+ if i:assert ev('!state.questions[1].solved70')
+ ev("days=>{let t=Date.now();Date.now=()=>t+days*86400000}",1 if i else 0)
  x('openSet52')
  click('[data-x=view70][data-id="2"]')
  assert page.locator('.split70 [data-task52]:visible').count()==1

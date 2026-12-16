@@ -68,21 +68,22 @@ acts.aiWeak70=()=>{
 };
 function updateArchive70(q,a,prior){
  if(a.result==='wrong'){delete q.solved70;return}
- if(a.manual||a.result!=='correct'||!get('auto70',true))return;
- let n=1;
- for(let j=prior.length-1;j>=0;j--){
-  const p=prior[j];if(p.result==='wrong'){
-   if(n>=3)q.solved70=a.at;
-   break
+ if(a.manual||a.result!=='correct'||!get('auto70',true)||uncertain80(a))return;
+ const dates=new Set([day(a.at)]);
+ for(const p of [...prior].sort((x,y)=>y.at-x.at)){
+  if(p.at>a.at){if(p.result==='wrong')return;continue}
+  if(p.result==='wrong'){
+   if(dates.size>=3&&day(p.at)<day(a.at))q.solved70=a.at;
+   return
   }
-  if(p.result==='correct'&&!p.manual)n++
+  if(!p.manual&&p.result==='correct'&&!uncertain80(p))dates.add(day(p.at))
  }
 }
 acts.archive70=()=>{
  const solved=state.questions.filter(q=>q.solved70&&!q.binAt&&!(q.notebookArchived>=q.solved70));
- panel('错题归档','<label class="xcheck"><input type="checkbox" id="auto70" '+(get('auto70',true)?'checked':'')+'>连续答对 3 次自动归档</label>'+
- hint('仅统计已判对的作答。再次答错会回到错题本。归档保留题目与历史，可随时恢复。')+
- '<h3>已归档 '+solved.length+' 题</h3>'+solved.map(q=>'<article class="xbox"><small>'+day(q.solved70)+' · '+E(topics(q).join('、'))+'</small><p>'+E(q.stem.slice(0,140))+'</p>'+row(xn('unarchive70','恢复',q.id),xn('open50','重练',q.id))+'</article>').join(''),'archive70');
+ panel('错题归档','<label class="xcheck"><input type="checkbox" id="auto70" '+(get('auto70',true)?'checked':'')+'>跨 3 天独立答对自动归档</label>'+
+ hint('同日只计一次，猜测和不确定不计。30 天后可抽查。再次答错会回到错题本。归档保留题目与历史，可随时恢复。')+
+ row(xn('spot80','抽查到期归档'))+'<h3>已归档 '+solved.length+' 题</h3>'+solved.map(q=>'<article class="xbox"><small>'+day(q.solved70)+' · '+E(topics(q).join('、'))+'</small><p>'+E(q.stem.slice(0,140))+'</p>'+row(xn('unarchive70','恢复',q.id),xn('open50','重练',q.id))+'</article>').join(''),'archive70');
  $('#auto70').onchange=e=>put('auto70',e.target.checked)
 };
 acts.unarchive70=id=>{if(storeData(d=>{const q=d.questions.find(q=>q.id===id);delete q.solved70;markLevel(q,2,now(),'恢复归档');q.notebookReviews.at(-1).day=today();(d.questionReview??={})[id]='待复习'})){render();acts.archive70()}};
