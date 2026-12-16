@@ -20,7 +20,7 @@ for file in ['qs.pptx','qs.pdf']:
 x('takeWords');x('putTerms')
 print('book',ev("state.wordBooks.at(-1).name"))
 if ev("!!document.querySelector('#sx[open]')"):x('exit')
-tab('notes');x('scan')
+tab('notes');x('guide');x('scan')
 with page.expect_file_chooser() as info:x('pickPhotos')
 info.value.set_files([str(work/'qimg.png'),str(work/'qimg.png')])
 x('resetCorners');page.check('#cleanInk');x('addPhoto');page.wait_for_timeout(150)

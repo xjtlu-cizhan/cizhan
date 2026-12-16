@@ -97,16 +97,16 @@ function planHTML(){
  const {v,goals,active,streak,percent}=progress();
  return `<section class="panel sx xplan"><div class="xline"><div class="xring" style="--done:${percent}%"><b>${percent}%</b></div><div class="xgrow"><h2>今日计划</h2><small>${studyText(`连续学习 ${streak} 天`,`${streak} day${streak===1?'':'s'} in a row`)}</small></div>${primary('nextTask',get('run')?'继续模考':percent===100?'查看成果':'开始学习')}</div>
  <div class="xtasks" style="grid-template-columns:repeat(${Math.max(1,active.length)},minmax(0,1fr))">${active.map(i=>`<button data-x="goal" data-id="${i}"><small>${goalNames[i]}</small><strong>${v[i]}<small> / ${goals[i]}</small></strong><progress max="${goals[i]}" value="${v[i]}"></progress></button>`).join('')}</div>
- ${row(xn('resume','继续上次'),xn('sprint','考前冲刺'),xn('stats','学习统计'),xn('prefs','自定义'))}</section>`
+ ${row(get('last')?xn('resume','继续上次'):xn('demo60','示例试卷'),xn('sprint','考前冲刺'),xn('stats','学习统计'),xn('prefs','目标设置'))}</section>`
 }
 acts.goal=i=>{
  if(+i<=1){showIn('words');openWordModule(+i===0?'recite':'review');$('[data-word-start]')?.click()}
- if(+i===2){if(!state.questions.some(q=>!q.binAt))return materials();showIn('practice');$('[data-pb-start]')?.click()}
+ if(+i===2){if(!state.questions.some(live50))return scan();showIn('practice');$('[data-pb-start]')?.click()}
  if(+i===3){document.dispatchEvent(new Event('desk-notebook-home'));showIn('notes');$('[data-nb-open]')?.click()}
  if(+i===4)showIn('clock')
 };
 acts.nextTask=()=>{if(get('run'))return examOpen();const {active,v,goals}=progress(),idx=[3,1,0,2,4].find(i=>active.includes(i)&&v[i]<goals[i]&&(i!==3||mistakeEntries().some(deskReviewDue))&&(i!==1||words().some(w=>Number.isFinite(wordFirstAt(w))&&!masteredWord(w)))&&(i!==2||state.questions.some(q=>!q.binAt)));if(idx==null)return stats();acts.goal(idx)};
-acts.resume=()=>{if(get('run'))return examOpen();const prev=get('last','words');showIn(prev);if(prev==='practice'&&practiceState().round&&!practiceState().round.completed)$('[data-pb-start]')?.click();if(prev==='notes'&&get('noteId'))all('[data-nb-open]').find(el=>el.dataset.nbOpen===get('noteId'))?.click()};
+acts.resume=()=>{const p=pending61();if(p)return acts[p[0]](p[3]);const prev=get('last','words');showIn(prev);if(prev==='practice'&&practiceState().round&&!practiceState().round.completed)$('[data-pb-start]')?.click();if(prev==='notes'&&get('noteId'))all('[data-nb-open]').find(el=>el.dataset.nbOpen===get('noteId'))?.click()};
 function daysRemaining(d){return Math.round((Date.parse(d)-Date.parse(today()))/86400000)}
 function stages(d){return d<=0?'考前速览与休息':d===1?'公式、定义与错因回顾':d===2?'限时模拟与试卷复盘':d===3?'综合模拟考试':d===4?'薄弱考点专项练习':d===5?'高频错题重练':d===6?'按章节补弱':'知识诊断与分章练习'}
 function sprint(){
@@ -490,9 +490,9 @@ function parseItems(text){
 function item52(q,i){return `<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题${q.origin60?' · 原文第 '+q.origin60.page+' 页':''}</label>
  ${q.image?`<img src="${q.image}" alt="题图">${row(xn('ocr','识别题干',i),xn('formula','AI 识别公式',i))}`:''}
  <textarea rows="3" data-stem placeholder="题干 · 公式用 $…$ 包围">${E(q.stem)}</textarea><div class="mathlive" aria-live="polite"></div>
- <textarea data-opts placeholder="选项（可选）">${E(q.options?.join('\n'))}</textarea>
- <input data-ans value="${E(q.answer)}" placeholder="参考答案（可选）"><label class="xcheck"><input data-verified type="checkbox">已核对答案，启用客观题自动判分</label>
- <label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></div>`}
+ <textarea data-opts placeholder="选项（可选），每行一个">${E(q.options?.join('\n'))}</textarea>
+ <input data-ans value="${E(q.answer)}" placeholder="参考答案（可选），如 A 或 AC"><label class="xcheck"><input data-verified type="checkbox">已核对答案，启用客观题自动判分</label>
+ <details><summary>补充难度、考点与解析</summary><label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></details></div>`}
 function bindItem52(box){
  const f=$('[data-stem]',box);
  f.oninput=()=>$('.mathlive',box).innerHTML=/[$]|\\[([]/.test(f.value)?tex50(f.value):'';
@@ -502,22 +502,28 @@ acts.append52=()=>{
  const i=drafts.length;drafts.push({stem:''});
  $('#batch').insertAdjacentHTML('beforeend',item52(drafts[i],i));
  const box=$('#batch').lastElementChild;
- bindItem52(box);$('[data-stem]',box).focus()
+ bindItem52(box);$('[data-use]',box).dispatchEvent(new Event('change',{bubbles:true}));$('[data-stem]',box).focus()
 };
 function editor(title='确认录入'){
  if(!drafts.length)return note('请先提供材料或输入题目');
  panel(title,`${subjectSelect()}${window.deskSets.fields(title.includes("图片")?scanFile52:docName&&title.startsWith('拆分结果')?docName:'')}<label class="xcheck"><input type="checkbox" id="toNotes" ${attachToNotes?'checked':''}>同时加入错题本</label>
- ${hint('取消勾选可跳过某题。重复题干会跳过；原题图不同可分别保存。选择题请每行填写一个选项，答案填 A 或 AC。')}
+ ${hint('有题图即可保存。取消勾选可跳过某题。')}
  <details><summary>项目与分类（选填）</summary><label>项目名称<input id="xproject" placeholder="如 期末复习 · 第 2 章"></label></details>
  ${drafts.some(d=>d.image)?row(xn('batchRead','批量识别空白题干'),xn('stopRead','停止识别')):''}
  ${drafts.length>1?'<details><summary>批量匹配答案</summary><textarea id="keys50" placeholder="例　1.A  2.B  3.AC　或每行一题，写题号和答案"></textarea>'+row(xn("match50","按序号填入空白答案"))+hint("按此页编号匹配，核对选项和答案后再启用自动判分。")+'</details>':''}
  <div id="batch">${drafts.map((q,i)=>`${item52(q,i)}`).join('')}</div>
- <div class="xsticky">${row(xn('append52','＋ 再加一题'),primary('saveItems','保存入库'),xn('materials','回到材料'))}</div>`,'items');
+ <div class="xsticky">${row(xn('append52','＋ 再加一题'),primary('saveItems','保存入库'))}</div>`,'items');
  if(drafts.length>1&&(title.includes('图片')&&scanFile52||title.startsWith('拆分结果'))) $('[data-set-mode]',dlg).value='+';
+ const refresh=()=>{
+  const n=all('#batch [data-use]:checked',dlg).length;
+  $('[data-x=saveItems]',dlg).textContent=($('#toNotes').checked?'存入错题本':'存入题库')+' · '+n+' 题';
+  $('[data-set-name]',dlg).closest('label').hidden=$('[data-set-mode]',dlg).value!=='+'
+ };
+ $('.xbody',dlg).addEventListener('change',refresh);refresh();
  for(const box of all('#batch [data-item]'))bindItem52(box)
 }
 acts.split=()=>{if(!ensureText())return;drafts=parseItems(docText);attachToNotes=false;editor('拆分结果 · '+drafts.length+' 题')};
-acts.editQ=()=>{attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};
+acts.editQ=()=>{subjectIndex=$('#practiceSubject')?.value||$('[data-nb-sub]')?.value||'';attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};
 function signature(q){return q.images?.length?'i'+wordHash(q.images.join('|')):'t'+norm(q.stem)+norm((q.options||[]).map(o=>o.text).join('|'))}
 acts.saveItems=()=>{
  const set52=window.deskSets.read(dlg),rows=[],seen=new Set(state.questions.map(signature));let skipped=0;
@@ -650,11 +656,13 @@ function segments(c,split){
 }
 let scanFile52='';
 function scan(){
+ subjectIndex=$('#practiceSubject')?.value||$('[data-nb-sub]')?.value||'';
  scanFile52='';
  attachToNotes=!!$('.nb-page');photoQueue=[];atPhoto=0;drafts=[];bound=[];src=null;
- panel('拍照与批量切题',`${row(canTakeStudyPhoto()?primary('capture','连续拍照'):'',xn('pickPhotos','选择图片'),xn('pdfScan50','整卷 PDF'))}<div id='scanProgress' role='status'></div>
- <div id="xscan"></div>${hint('先识别纸张边缘。拖动四角微调透视，蓝红笔迹可选淡化。请保留原图，彩色图表也可能被去除。')}
- <div id="xqueue"></div>`,'scan');onClose=()=>{photoQueue=[];src=null}
+ panel(attachToNotes?'录入错题':'录入题目',`<div class="steps61" aria-label="录入进度"><span>1 选文件</span><span>2 切题</span><span>3 核对保存</span></div>
+ ${row(canTakeStudyPhoto()?primary('capture','拍照'):'',xn('pickPhotos','选择图片'),xn('pdfScan50','导入 PDF'))}<div id='scanProgress' role='status'></div>
+ <div id="xscan"></div>${hint('拖动四角调整范围。每页只有一道题时，取消自动切题即可。')}
+ <div id="xqueue"></div>`,'scan');$('.steps61 span',dlg).classList.add('on61');onClose=()=>{photoQueue=[];src=null}
 }
 acts.scan=scan;
 function pick(cam){
@@ -665,7 +673,7 @@ acts.capture=()=>pick(true);acts.pickPhotos=()=>pick(false);
 async function loadPhoto(){
  if(atPhoto>=photoQueue.length){src=null;$('#xscan').innerHTML='';updateScan();return}
  const batch=photoQueue,i=atPhoto;src=null;const img=await imageCanvas(batch[i]);if(mode!=='scan'||batch!==photoQueue||atPhoto!==i)return;src=img;points4=edges(src);
- $('#xscan').innerHTML=`<canvas id="corners"></canvas>${row(xn('resetCorners','保留完整边缘'),xn('autoCorners','自动定位'))}<label class="xcheck"><input id="cleanInk" type="checkbox">去彩色笔迹</label><label class="xcheck"><input id="light50" type="checkbox">去灰底和淡铅笔（可能淡化浅色图表）</label><label class="xcheck"><input id="doSplit" type="checkbox" checked>按横向留白自动切题</label>${row(primary('addPhoto','切题并继续'),xn('adjust50','框题 / 擦笔迹'),xn('skipPhoto','跳过这张'),photoQueue.length-atPhoto>1?xn('allScan50','批量处理剩余页'):'')}`;
+ $('#xscan').innerHTML=`<canvas id="corners"></canvas>${row(xn('resetCorners','保留完整边缘'),xn('autoCorners','自动定位'))}<label class="xcheck"><input id="cleanInk" type="checkbox">去彩色笔迹（可能影响图表）</label><label class="xcheck"><input id="light50" type="checkbox">去灰底和淡铅笔（可能淡化浅色图表）</label><label class="xcheck"><input id="doSplit" type="checkbox" checked>按横向留白自动切题</label>${row(primary('addPhoto','切当前页'),xn('adjust50','框题 / 擦笔迹'),xn('skipPhoto','跳过这张'),photoQueue.length-atPhoto>1?primary('allScan50','切全部剩余页'):'')}`;
  const view=$('#corners');view.width=src.width;view.height=src.height;
  let moving=-1;
  const pos=e=>{const b=view.getBoundingClientRect();return [Math.min(view.width-1,Math.max(0,(e.clientX-b.left)/b.width*view.width)),Math.min(view.height-1,Math.max(0,(e.clientY-b.top)/b.height*view.height))]};
@@ -678,7 +686,13 @@ function drawCorners(){
  ctx.fillStyle='#008a71';for(const [x,y] of points4){ctx.beginPath();ctx.arc(x,y,10*s,0,2*Math.PI);ctx.fill()}
 }
 acts.resetCorners=()=>{points4=defaults(src);drawCorners()};acts.autoCorners=()=>{points4=edges(src);drawCorners()};
-function updateScan(){$('#xqueue').innerHTML=hint('剩余 '+(photoQueue.length-atPhoto)+' 张 · 已切 '+drafts.length+' 题')+drafts.map(q=>'<img class="xthumb" src="'+q.image+'">').join('')+(drafts.length?row(xn('undoScan','撤销上次切题'),primary('reviewScan','核对并录入')):'')}
+function updateScan(){
+ const left=photoQueue.length-atPhoto;
+ all('.steps61 span',dlg).forEach((el,i)=>el.classList.toggle('on61',i===(left?1:drafts.length?2:0)));
+ $('#xqueue').innerHTML=hint('剩余 '+left+' 页 · 已切 '+drafts.length+' 题')+
+ (drafts.length?'<div class="xsticky">'+row(xn('undoScan','撤销上次切题'),primary('reviewScan','核对并保存 · '+drafts.length+' 题'))+'</div>':'')+
+ drafts.map((q,i)=>'<img class="xthumb" alt="第 '+(i+1)+' 题" src="'+q.image+'">').join('')
+}
 acts.addPhoto=async()=>{if(!src)return;const c=cleanPage50();bound.push([drafts.length,atPhoto]);drafts.push(...segments(c,$('#doSplit').checked).map(img=>({image:img.toDataURL('image/jpeg',.85),stem:'',origin60:photoQueue[atPhoto]?.origin60})));await acts.skipPhoto()};
 acts.skipPhoto=async()=>{atPhoto++;await loadPhoto()};
 acts.undoScan=async()=>{const x=bound.pop();if(x){drafts.length=x[0];atPhoto=x[1];await loadPhoto()}};
@@ -724,7 +738,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.6.0 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.6.1 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -733,7 +747,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.6.0 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.6.1 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -750,12 +764,7 @@ acts.restore=()=>chooseStudyFile('.json',async file=>{
   if(storeData(local=>Object.assign(local,next))){leave();toast('备份校验与合并完成')}
  }catch(e){note('恢复未完成 · '+e.message)}
 });
-function guide(){
- panel('学习工具',`<section class="xbox"><h3>从今天开始</h3>${hint('先设每天的目标。导入题目或课件后即可练习，答错的题会出现在错题本。')}${row(primary('prefs','调整目标与主题'),xn('nextTask','今日任务'))}</section>
- <div class="xgrid xlinks">${[['shelf60','我的试卷'],['docs60','PDF 阅读'],['map60','知识点地图'],['review60','错题复习'],['train60','语境训练'],['report60','学习月报'],['space60','空间与备份'],['demo60','导入示例题'],['find50','全局搜索'],['clips50','学习资料'],['bin50','回收站'],['restore','导入校验备份（含 0.4）'],['materials','课件学习'],['scan','拍照切题'],['wordTools','单词训练'],['paper','组卷模考'],['sprint','考前冲刺'],['stats','学习统计'],['account','账号与同步'],['privacy','备份与反馈']].map(([a,t])=>xn(a,t)).join('')}</div>
- ${hint('Ctrl+Shift+P 试卷、M 考点、L 书架。电脑按 A–D 或 1–4 选答案，F 进入沉浸模式，Esc 退出。手机左右滑动切题，双击题图放大。')}
- <p class="xsub">Campus Desk · 0.6.0 Preview</p>`)
-}
+function guide(){finder61()}
 acts.guide=guide;
 acts.focus=()=>{document.body.classList.toggle('ximmersive');window.scrollTo(0,0)};
 function zoom(img){
@@ -800,7 +809,7 @@ function tools(where,buttons,cls=''){
 function enhance(){
  paint();const main=$('#content'),screen=document.body.dataset.screen;
  if(!main)return;
- const head=$('.workbench-header-actions');if(head){$('.xhub',head)?.remove();head.insertAdjacentHTML('afterbegin',xn('guide','工具','','xhub'))}
+ const head=$('.workbench-header-actions');if(head){$('.xhub',head)?.remove();head.insertAdjacentHTML('afterbegin',xn('guide',studyText('全部工具','Tools'),'','xhub'))}
  if(['practice','words','notes','clock'].includes(screen))put('last',screen);
  if($('.cd-tiles',main)){
    const cfg=ui(),s=settings().sprint;
@@ -812,18 +821,15 @@ function enhance(){
    }
    const order=cfg.order||Object.keys(blocks);
    const frag=document.createDocumentFragment();
-   if(!get('guided')){const el=document.createElement('div');el.className='sx xline xwelcome';el.innerHTML='<b>初次使用？</b>'+row(xn('guide','查看学习工具'),xn('dismiss','收起'));frag.append(el)}
    for(const k of order){const b=blocksMap[k];if(!b)continue;if(cfg.hide?.includes(k))b.classList.add('xhidden');frag.append(b)}
    const deadline=$('.deadline-panel .task')?.closest('.deadline-panel')?.parentElement;
    if(deadline)frag.prepend(deadline);main.prepend(frag)
  }
  const nb=$('.nb-page'),pb=$('.pb-page'),word=$('.word-learning');
- if(nb?.classList.contains('cd-list'))tools(nb,xn('nbPrint50','打印排版')+xn('paper','错题组卷','错题重练')+xn('scan','智能切题')+xn('stats','错因分析'));
- if(pb?.classList.contains('cd-list'))tools(pb,primary('paper',get('run')?'继续模考':'练习与模考')+xn('materials','课件学习')+xn('scan','智能切题')+xn('editQ','＋ 录题'));
  if(word){
   const stage=activeWordStage(),prompt=$('.word-prompt',word),info=prompt&&stage?.prompt?.key;
-  tools(word,info?xn('focus','沉浸模式','','xfocus')+xn('wordTools','训练')+xn('info','查看详情',info):xn('wordTools','更多训练')+xn('library','词库中心')+xn('flash','先学词卡'));
-  const details=all(':scope > details',word).find(d=>$('summary',d)?.textContent.includes('评分与间隔'));if(details)details.innerHTML='<summary>FSRS 复习间隔</summary><p>根据回忆表现与时间间隔更新记忆难度和稳定性。早期复习可能以分钟计，卡片中可以手动自评。旧词首次按新规则作答后开始计算。</p>';
+  if(info)tools(word,xn('focus','沉浸模式','','xfocus')+xn('wordTools','训练')+xn('info','查看详情',info));
+  const details=all(':scope > details',word).find(d=>$('summary',d)?.textContent.includes('评分与间隔'));if(details)details.innerHTML='<summary>复习时间怎么算？</summary><p>根据你的作答和上次复习时间安排下一次复习。早期复习可能以分钟计，卡片中可以手动自评。旧词首次按新规则作答后开始计算。</p>';
  }
  if(nb?.classList.contains('cd-reading')||pb?.classList.contains('cd-reading')){
   const id=$('[data-nb-project]')?.dataset.nbProject||$('#activeQuestion')?.dataset.qid||$('.pb-feedback [data-ai-q]')?.dataset.aiQ||$('.pb-feedback [data-edit-analysis]')?.dataset.editAnalysis;
@@ -838,9 +844,8 @@ function enhance(){
  if(!$('.xfocus'))document.body.classList.remove('ximmersive');
  if(screen==='settings')tools($('.cd-settings-search'),xn('prefs','外观与目标')+xn('privacy','数据与隐私')+xn('updates','检查更新'));
  if(screen==='chart')tools($('.cd-studynav'),primary('stats','学习统计')+xn('scores','成绩与排名')+xn('sprint','考前冲刺'));
- featureEnhance(main);enhance60(pb,nb,word,screen);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
+ featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
 }
-acts.dismiss=()=>{put('guided',1);$('.xwelcome')?.remove()};
 const prevSubmit=submitPractice;submitPractice=function(...p){const ok=prevSubmit(...p);if(ok){const a=state.attempts.at(-1);if(['correct','wrong'].includes(a.result))feedback(a.result==='correct')}return ok};
 const prevAnswer=answerWordChoice;answerWordChoice=function(...p){const v=prevAnswer(...p);if(v)feedback(state.wordPracticeEvents.at(-1)?.outcome==='correct');return v};
 render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
@@ -850,6 +855,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@library60.js@@
 @@trainer.js@@
 @@insights.js@@
+@@usability.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();

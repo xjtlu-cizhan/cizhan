@@ -31,6 +31,8 @@ function progress52(){
   pen.textContent=written52(box.dataset.task52)?'已手写 ✓':'手写答题';
   if(filled)count++
  }
+ const setID=$('[data-x=submit52]',dlg)?.dataset.id;
+ if(count&&setID&&get('lastSet61')!==setID)put('lastSet61',setID);
  $('#count52').textContent='已答 '+count+' / '+all('[data-task52]',dlg).length
 }
 dlg.addEventListener('input',e=>{
@@ -53,7 +55,7 @@ acts.openSet52=id=>{
  const qs=members52(id);if(!qs.length)return;
  panel(qs[0].set52.name,
   '<div class="setHead52">'+hint('整组 '+qs.length+' 题 · 包含组内已掌握题目，答案自动暂存于本机。')+
-  row(primary('manage60','管理试卷',id),xn('drill52','逐题练习',id),xn('rename52','重命名',id),xn('split52','解散题组',id))+'</div>'+
+  row(xn('manage60','管理试卷',id),xn('drill52','逐题练习',id),xn('rename52','重命名',id))+'</div>'+
   '<div class="xanswers">'+qs.map((q,i)=>'<button id="jump52-'+i+'" data-x="jump52" data-id="'+i+'">'+(i+1)+'</button>').join('')+'</div>'+
   qs.map(task52).join('')+
   '<div class="xsticky setBottom52"><b id="count52"></b>'+xn('blank52','找未答')+primary('submit52','整组交卷',id)+'</div>','set52','暂离');
