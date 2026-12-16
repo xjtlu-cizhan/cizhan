@@ -57,3 +57,6 @@ out=root.parent/'dist'
 out.mkdir(parents=True,exist_ok=True)
 (out/'index.html').write_bytes(html.encode('utf-8'))
 print('Built',len(html),'characters')
+(out/'today.html').write_text(read('today.html'),encoding='utf-8')
+import runpy
+runpy.run_path(str(root/'mobile70'/'install.py'))

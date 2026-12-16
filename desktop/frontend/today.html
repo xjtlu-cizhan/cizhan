@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="zh"><meta charset="UTF-8"><style>
+*{box-sizing:border-box}body{font:14px/1.55 system-ui;color:#18352e;background:#f1f8f5;margin:16px}
+header{display:flex;align-items:center;justify-content:space-between}strong{font-size:18px}
+button{background:#06765e;color:white;border:0;border-radius:12px;font:inherit;cursor:pointer;width:100%;padding:10px}
+p{line-height:1.8;white-space:pre-line}progress{width:100%;accent-color:#057760;height:14px;margin-top:8px}
+</style><header><strong>今日学习</strong><span></span></header><progress max="100" value="0"></progress><p></p><button>回到工作台 ↗</button>
+<script>
+function paint(){
+ const data=JSON.parse(localStorage.getItem('desk40.widget70')||'null');
+ if(!data)return;
+ document.querySelector('span').textContent=data.date;
+ document.querySelector('progress').value=data.pct;
+ document.querySelector('p').textContent=data.text
+}
+paint();window.addEventListener('storage',paint);
+document.querySelector('button').onclick=()=>window.__TAURI_INTERNALS__.invoke('desk_widget',{open:false})
+</script></html>

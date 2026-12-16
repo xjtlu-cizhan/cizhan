@@ -432,6 +432,34 @@ fn update_restart(app: AppHandle) {
     app.restart();
 }
 
+mod nearby;
+
+#[tauri::command]
+async fn desk_widget(app: AppHandle, open: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        if !open {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.show();
+                let _ = main.unminimize();
+                let _ = main.set_focus();
+            }
+        } else if let Some(w) = app.get_webview_window("today") {
+            let _ = w.show();
+            let _ = w.set_focus();
+        } else {
+            WebviewWindowBuilder::new(&app, "today", WebviewUrl::App("today.html".into()))
+                .title("今日学习 · Campus Desk").inner_size(328.0, 240.0)
+                .resizable(false).always_on_top(true)
+                .build().map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(mobile)]
+    let _ = (app, open);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -440,6 +468,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            nearby::offer_nearby,
+            nearby::stop_nearby,
+            nearby::receive_nearby,
+            desk_widget,
             save_export,
             notify_permission,
             notify_request,
@@ -475,6 +507,7 @@ pub fn run() {
                 let dir = app.path().download_dir().ok();
                 builder
                     .title("工作台 · Campus Desk")
+                    .disable_drag_drop_handler()
                     .inner_size(1280.0, 860.0)
                     .min_inner_size(380.0, 600.0)
                     .center()
