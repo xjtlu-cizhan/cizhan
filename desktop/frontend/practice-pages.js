@@ -19,8 +19,8 @@
  const originalMatch=questionMatches;
  questionMatches=(q,p)=>originalMatch(q,q.set52&&p.query&&q.set52.name.toLowerCase().includes(p.query.trim().toLowerCase())?{...p,query:''}:p);
  let separate=false;
- let screen='list', feedback='', limit=30, filterKey='';
- const t=studyText;document.addEventListener('desk-practice-home',()=>{screen='list';feedback='';limit=30;separate=false});
+ let screen='list', feedback='', offset70=0, length70=0, filterKey='';
+ const t=studyText;document.addEventListener('desk-practice-home',()=>{screen='list';feedback='';offset70=0;separate=false});
  document.addEventListener('desk-practice-list',()=>{screen='list';feedback=''});
  const oldOpen=openPractice;
  openPractice=function(){screen='question';feedback='';return oldOpen()};
@@ -32,7 +32,7 @@
  };
  function listPanel(){
    const p=practiceState(), items=practiceQueue(p), signature=JSON.stringify([p.subject,p.source,p.type,p.mode,p.mastery,p.query]);
-   if(filterKey!==signature){filterKey=signature;limit=30}
+   if(filterKey!==signature){filterKey=signature;offset70=0}
    const history=new Map();for(const a of state.attempts)history.set(a.questionId,a);
    const grouped=new Map(),entries=[];
    for(const q of items){
@@ -46,7 +46,9 @@
      const id=q.set52.id,info=totals.get(id)||{n:0,done:0};
      info.n++;if(history.has(q.id))info.done++;totals.set(id,info)
    }
-   const choices=entries.slice(0,limit).map(({q,set,count})=>{
+   length70=entries.length;
+   offset70=Math.min(offset70,30*Math.max(0,Math.ceil(length70/30)-1));
+   const choices=entries.slice(offset70,offset70+30).map(({q,set,count})=>{
      if(set){
        const {n,done}=totals.get(set.id);
        return `<button class="pb-row setCard" data-x="openSet52" data-id="${esc(set.id)}"><strong>${esc(set.name)}</strong><small>题组 · 共 ${n} 题 · 已练 ${done} 题${n!==count?' · 筛选命中 '+count+' 题':''} · 整组作答</small></button>`
@@ -54,11 +56,11 @@
      const a=history.get(q.id),status=masteredQuestion(q)?t('已掌握','Mastered'):!a?t('未练','New'):a.result==='wrong'?t('上次答错','Missed'):a.result==='correct'?t('已答对','Correct'):t('待自评','Self-check');
      return `<button class="pb-row" data-pb-id="${esc(q.id)}"><strong>${esc(q.stem.slice(0,100)||q.id)}</strong><small>${esc(practiceSubjectName(canonicalSubject(q.subject)))} · ${esc(q.type)} · ${status}</small></button>`;
    }).join('');
-   return `<section class="panel pb-page"><header><h2>${t('刷题','Practice')}</h2><details><summary>${t('更多','More')}</summary><button data-open-notebook>错题本</button><button data-edit-practice-subjects>编辑科目名称</button><button data-template="questions">下载题库模板</button></details></header>
+   return `<section class="panel pb-page" data-offset="${offset70}"><header><h2>${t('刷题','Practice')}</h2><details><summary>${t('更多','More')}</summary><button data-open-notebook>错题本</button><button data-edit-practice-subjects>编辑科目名称</button><button data-template="questions">下载题库模板</button></details></header>
     ${filterControls(p)}<div class="pb-tools"><span>${items.length} ${t('题','questions')}</span>
     ${items.length||p.round?.ids.length?`<button class="primary" data-pb-start>${p.round&&!p.round.completed?t('继续本轮','Resume'):t('开始练习','Start practice')}</button>`:''}</div>
     ${totals.size?'<button data-pb-view>'+ (separate?'题组视图':'单题视图')+'</button>':''}
-    ${choices||'<p>当前筛选下没有题目，可调整筛选或导入题库。</p>'}${entries.length>limit?'<button data-pb-more>显示更多题目</button>':''}
+    ${choices||'<p>当前筛选下没有题目，可调整筛选或导入题库。</p>'}${window.pages70?.('pb',offset70,length70)||''}
     <footer>${studyCameraButton('question')}<button data-shot="question">导入题库</button></footer></section>`;
  }
  function feedbackCard(q){
@@ -92,8 +94,8 @@
    const b=e.target.closest('.pb-page button');if(!b)return;
    const d=b.dataset;
    if('pbBack'in d){if(!saveCurrentDraft())return;screen='list';feedback=''}
-   else if('pbView'in d){separate=!separate;limit=30}
-   else if('pbMore'in d)limit+=30;
+   else if('pbView'in d){separate=!separate;offset70=0}
+   else if('pbPage'in d)offset70=window.pageOffset70(d.pbPage,length70)??offset70;
    else if('pbNext'in d){screen='question';feedback=''}
    else if('pbId'in d || 'pbStart'in d){
       const p=practiceState(),items=practiceQueue(p);

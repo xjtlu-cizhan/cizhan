@@ -232,7 +232,7 @@
           has?tr('可以切换科目或重置筛选','Try a different subject or clear filters'):tr('支持图片、PDF、Excel、CSV 和 JSON。','Add images, PDFs, Excel, CSV or JSON files.'));
         if(has&&one('.cd-empty',panel))one('.cd-empty',panel).insertAdjacentHTML('beforeend',`<button data-clear-practice>${tr('重置筛选','Reset filters')}</button>`);
         panel.querySelectorAll('.pb-row').forEach((row,i)=>{
-          row.insertAdjacentHTML('afterbegin',`<span class="cd-num">${String(i+1).padStart(2,'0')}</span>`);
+          row.insertAdjacentHTML('afterbegin',`<span class="cd-num">${String(i+1+Number(panel.dataset.offset||0)).padStart(2,'0')}</span>`);
           row.insertAdjacentHTML('beforeend',icon('right',18));
         });
       }

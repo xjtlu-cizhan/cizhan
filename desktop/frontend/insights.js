@@ -39,8 +39,8 @@ acts.due60=()=>run60(errors60().filter(deskReviewDue).slice(0,10).map(r=>r.q),tr
 acts.hard60=()=>{$('#bucket60').selectedIndex=2;$('#bucket60').onchange()};
 acts.compare60=id=>{
  const q=queryQ(id),allRows=state.attempts.filter(a=>a.questionId===id&&!a.manual&&a.result!=='blank'),first=allRows.find(wasWrongAttempt)||allRows[0],last=allRows.at(-1);
- const card=(title,a)=>'<article class="xbox"><h3>'+title+'</h3>'+(a?hint(day(a.at)+' · '+({correct:'答对',wrong:'答错',ungraded:'待自评'})[a.result])+'<p>'+E(a.answer?.join('、')||a.responseText||'')+'</p>'+row(a.ink50?xn('pastInk','查看手写',a.id)+xn('checkInk60','AI 检查步骤',a.id):''):hint('暂无记录'))+'</article>';
- panel('作答对比','<p>'+tex50(q.stem)+'</p>'+images52(bankImages(q))+'<div class="xgrid">'+card(first&&wasWrongAttempt(first)?'首次答错':'首次作答',first)+card('最近作答',last)+'</div><details><summary>揭晓答案</summary>'+tex50(q.answer?.join('、')||'未录入')+'<p>'+tex50(questionGuidance(q).explanation)+'</p>'+images52(solutionPictures(q))+'</details>'+row(primary('open50','重练',id),xn('like50','同类题',id),xn('variants','AI 变式',id)))
+ const card=(title,a)=>'<article class="xbox"><h3>'+title+'</h3>'+(a?hint(day(a.at)+(a.elapsed?' · '+Math.round(a.elapsed/1000)+' 秒':'')+' · '+({correct:'答对',wrong:'答错',ungraded:'待自评'})[a.result])+'<p>'+E(a.answer?.join('、')||a.responseText||'')+'</p>'+row(a.ink50?xn('pastInk','查看手写',a.id)+xn('checkInk60','AI 检查步骤',a.id):''):hint('暂无记录'))+'</article>';
+ panel('作答对比','<p>'+tex50(q.stem)+'</p>'+images52(bankImages(q))+'<div class="xgrid">'+card(first&&wasWrongAttempt(first)?'首次答错':'首次作答',first)+card('最近作答',last)+'</div><details><summary>揭晓答案</summary>'+tex50(q.answer?.join('、')||'未录入')+'<p>'+tex50(questionGuidance(q).explanation)+'</p>'+images52(solutionPictures(q))+'</details>'+'<h3>历次作答</h3>'+allRows.slice().reverse().map(a=>card('作答 · '+stamp(a.at),a)+hint((state.errorLogs||[]).find(x=>x.id===a.id)?.reasons?.join('、')||'')).join('')+row(primary('open50','重练',id),xn('like50','同类题',id),xn('variants','AI 变式',id)))
 };
 acts.checkInk60=async id=>{
  const a=state.attempts.find(a=>a.id===id),q=queryQ(a.questionId);
@@ -110,9 +110,10 @@ acts.space60=async()=>{
  row(xn('docs60','管理 PDF'),xn('bin50','回收站'),xn('duplicate60','查找重复题'),xn('clean60','清理失效答题草稿'))+
  '<h3>自动备份 · 最近 7 个备份日</h3>'+hint('本机每日生成一份，同日手动备份会更新当天版本。未提交的草稿、PDF 原件和批注需另行保存。')+
  row(primary('backup','导出校验备份'),xn('restore','导入备份'),xn('snapshot60','立即备份'))+
- history.map(h=>'<div class="xline">'+E(h.date)+' · '+mb(h.size)+xn('getBackup60','下载',h.date)+'</div>').join('')+
+ history.map(h=>'<div class="xline">'+E(h.date)+' · '+mb(h.size)+row(xn('getBackup60','下载',h.date),xn('restore70','恢复',h.date))+'</div>').join('')+
  row(xn('updates','检查更新'),xn('prefs','外观偏好')),'space60')
 };
+acts.restore70=date=>{close();return campusDeskSync.restoreBackup(date)};
 acts.snapshot60=async()=>{await campusDeskSync.createBackup(true);return acts.space60()};
 acts.getBackup60=date=>campusDeskSync.downloadBackup(date);
 acts.clean60=()=>{

@@ -1,0 +1,18 @@
+from base64 import b64encode
+from io import BytesIO
+import fitz
+page.set_default_timeout(5000)
+seed()
+with fitz.open() as d:
+ pg=d.new_page(width=450,height=210)
+ pg.insert_text((50,120),'Answer B',fontsize=17)
+ data='data:image/png;base64,'+b64encode(pg.get_pixmap().tobytes()).decode()
+ev('src=>{commitStudy(d=>{d.questions[1].images=[src]});render()}',data)
+tab('notes');click('[data-nb-open]');x('mask70')
+r=page.locator('.edit70').first.bounding_box()
+page.mouse.move(r['x']+8,r['y']+5);page.mouse.down()
+page.mouse.move(r['x']+120,r['y']+65,steps=5);page.mouse.up()
+click('#saveMask70')
+assert ev('state.questions[1].masks70.length===1')
+assert page.locator('.nb-page .block70').count()==1
+print('MASK PASS')

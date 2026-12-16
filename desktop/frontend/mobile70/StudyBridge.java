@@ -31,7 +31,7 @@ public final class StudyBridge {
             public void run(){
                 if(epoch!=generation||a.isFinishing()||a.isDestroyed())return;
                 View root=a.getWindow().getDecorView();
-                if(!root.isShown()){return;}
+                if(!root.isShown()){handler.postDelayed(this,1500);return;}
                 WebView w=web(root);
                 if(w!=null && w.getUrl()!=null && "tauri.localhost".equals(Uri.parse(w.getUrl()).getHost())){
                     w.evaluateJavascript("(function(){var r=window.studyAudio70;window.studyAudio70=null;return {stats:localStorage.getItem('desk40.widget70'),audio:r}})()",s->{

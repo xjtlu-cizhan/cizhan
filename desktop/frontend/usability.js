@@ -2,6 +2,7 @@
 const ico61=(...args)=>window.deskIcon61(...args);
 const catalog61=[
  ['刷题与录入','Practice & import',[
+  ['quick70','快捷录入','Quick add','upload','图片 拖入 粘贴 试卷'],
   ['shelf60','我的试卷','Papers','notes','管理题组 整组作答 限时考试 答案 打印'],
   ['pdf61','导入 PDF','Add PDF','pdf','整卷 上传 文件 试题 录入 切题'],
   ['scan','图片切题','Scan','camera','相册 拍照 拍题 识别 裁剪 OCR'],
@@ -9,17 +10,21 @@ const catalog61=[
   ['paper','组卷模考','Mock exam','clock','练习 随机 顺序 限时 考试 模拟'],
   ['map60','专项训练','Topics','target','按考点 知识点地图 薄弱'],
   ['merge52','合并题目','Group','stack','多题 合成 题组'],
-  ['manage51','批量删除','Delete','list','多选 管理 移除'],
+  ['manage51','批量管理','Manage','list','多选 批量删除 考点 项目 移除'],
   ['bin50','回收站','Trash','undo','删除 恢复 找回 误删'],
   ['demo60','导入示例卷','Sample','notes','试用 体验 示例题']
  ]],
  ['错题与复习','Review',[
+  ['weak70','错题复习卷','Weak areas','target','错题 消灭计划 薄弱 组卷 一键'],
+  ['archive70','已归档','Archive','notes','错题消灭 恢复 自动归档'],
   ['review60','今日复习','Due today','schedule','错题复习 到期 顽固 连错'],
   ['retry61','错题组卷','Retry','practice','错题本 错题重练 重做'],
   ['nbPrint50','打印错题','Print','print','排版 错题本 导出 PDF'],
   ['sprint','考前冲刺','Sprint','target','倒计时 考试 计划']
  ]],
  ['单词与阅读','Words & reading',[
+  ['flip70','双向闪卡','Recall','stack','中英 单词自评 记得 忘记'],
+  ['audio70','后台听词','Audio','sound','锁屏 听单词 连续听词'],
   ['library','选择词库','Word lists','words','词本 单词书 词库中心 雅思 四级 六级'],
   ['flash','单词卡片','Cards','stack','背词 先学词卡 翻卡'],
   ['wordTools','听写训练','Listening','sound','单词训练 听力 发音 拼写 听音辨词 连续听词'],
@@ -31,6 +36,8 @@ const catalog61=[
   ['clips50','学习资料','Resources','stack','素材 收集 课件']
  ]],
  ['计划与统计','Progress',[
+  ['day70','学习日历','Calendar','schedule','打卡 成就 进度 热力图 学习总结'],
+  ['widget70','桌面组件','Widget','more','桌面小组件 悬浮窗'],
   ['focus61','专注计时','Focus','clock','番茄钟 定时器 专注时间'],
   ['calendar61','课程表','Timetable','schedule','上课 日程 课表'],
   ['week61','学习周报','Weekly','weekly','总结 统计'],
@@ -41,6 +48,7 @@ const catalog61=[
   ['scores','成绩排名','Scores','scores','考试 成绩 曲线 排名']
  ]],
  ['设置与数据','Settings & data',[
+  ['near70','局域网互传','Transfer','upload','分享 接收 传文件 wifi 试卷 词本'],
   ['prefs','目标与主题','Preferences','settings','设置 外观 字号 深色模式 首页 颜色'],
   ['space60','空间与备份','Storage','data','清理 空间 备份 重复'],
   ['restore','恢复备份','Restore','undo','导入校验备份 0.4 合并'],
@@ -51,7 +59,7 @@ const catalog61=[
  ]]
 ];
 const entries61=new Map(catalog61.flatMap(g=>g[2]).map(r=>[r[0],r]));
-const defaults61=['pdf61','shelf60','docs60','review60'];
+const defaults61=['pdf61','scan','editQ','docs60'];
 function pins61(){
  const list=get('home61');
  return Array.isArray(list)&&list.length<=4&&list.every(k=>entries61.has(k))?set(list):defaults61
@@ -166,7 +174,7 @@ function refine61(pb,nb,word){
   const has=state.questions.some(q=>!q.binAt);
   if(has&&p.mode!=='原页参考')actions.insertAdjacentHTML('beforeend',xn('merge52',studyText('合并题目','Group')));
   if($('[data-pb-view]',pb))actions.append($('[data-pb-view]',pb));
-  $('summary',menu).insertAdjacentHTML('afterend',xn('manage51',studyText('批量删除','Delete multiple'))+xn('bin50',studyText('回收站','Trash')));
+  $('summary',menu).insertAdjacentHTML('afterend',xn('manage51',studyText('批量管理','Manage questions'))+xn('bin50',studyText('回收站','Trash')));
   $('summary',menu).textContent=studyText('题库管理','Manage');
   $('#practiceSearch').placeholder=studyText('搜题目、题号或试卷名','Question, number or paper');
   if(!has){
@@ -192,10 +200,10 @@ function refine61(pb,nb,word){
   if(progress&&progress[0]!=='round61')resumeBar61(pb.previousElementSibling,progress)
  }
  if(nb?.classList.contains('cd-list')){
-  nb.insertAdjacentHTML('beforebegin',dock61(['review60','pdf61','retry61','stats']));
+  nb.insertAdjacentHTML('beforebegin',dock61(['review60','pdf61','weak70','archive70']));
   const due=mistakeEntries().filter(deskReviewDue).length;
   if(due)$('[data-x=review60]',nb.previousElementSibling).insertAdjacentHTML('beforeend','<b class="badge61">'+Math.min(due,99)+(due>99?'+':'')+'</b>');
-  $('header details:last-child',nb).insertAdjacentHTML('beforeend',xn('nbPrint50','打印排版')+xn('map60','知识点地图'));
+  $('header details:last-child',nb).insertAdjacentHTML('beforeend',xn('nbPrint50','打印排版')+xn('retry61','自选组卷')+xn('stats','学习统计')+xn('map60','知识点地图'));
   $('header details:last-child summary',nb).textContent=studyText('管理','Manage')
  }
  for(const list of [nb,pb])if(list?.classList.contains('cd-list')){
@@ -205,7 +213,7 @@ function refine61(pb,nb,word){
    imp.insertAdjacentHTML('beforebegin','<button type="button" data-x="editQ">'+ico61('practice',18)+studyText('手动录题','Type in')+'</button>')
   }
  }
- if(word&&!$('.word-prompt',word))word.insertAdjacentHTML('beforebegin',dock61(['library','flash','wordTools','train60']));
+ if(word&&!$('.word-prompt',word))word.insertAdjacentHTML('beforebegin',dock61(['library','flip70','wordTools','train60']));
  if(nb?.classList.contains('cd-reading')){
   const q=queryQ($('[data-nb-project]',nb)?.dataset.nbProject);
   if(q?.notebookReviews?.length)$('[data-nb-rate="'+levelOf(q)+'"]',nb)?.setAttribute('aria-pressed','true')

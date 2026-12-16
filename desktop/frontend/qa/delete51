@@ -11,6 +11,11 @@ x('delete51')
 assert ev("state.practice.round.ids[state.practice.round.index]==='q3' && practiceQueue().length===6 && !mistakeEntries().length")
 click('.pb-page header summary');x('bin50');x('recover50');x('recover50');x('exit')
 assert ev('practiceQueue().length===8 && mistakeEntries().length===1')
+row=page.locator('.question51 .pb-row').first
+if int(sys.argv[1])<700:
+ row.evaluate('''el=>{for(const [type,x] of [['pointerdown',230],['pointerup',100]])el.dispatchEvent(new PointerEvent(type,{pointerType:'touch',button:0,isPrimary:true,bubbles:true,clientX:x,clientY:60}))}''')
+ assert page.locator('.revealed70').count()==1
+else:row.hover()
 click('.question51 [data-x=toBin50]')
 assert ev('practiceQueue().length===7')
 page.reload()

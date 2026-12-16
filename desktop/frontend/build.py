@@ -34,7 +34,7 @@ def resource(name):
 def embed(match):
     return base64.b64encode(resource(match.group(1))).decode('ascii')
 html=re.sub(r'@@offline:([a-z-]+)@@',embed,html)
-for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css'):
+for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css','near70.js','flow70.js','study70.js','capture70.js','flow70.css'):
  key='@@'+n+'@@'
  assert html.count(key)==1,n
  html=html.replace(key,read(n))

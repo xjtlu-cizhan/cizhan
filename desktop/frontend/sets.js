@@ -59,9 +59,8 @@ acts.openSet52=id=>{
   '<div class="xanswers">'+qs.map((q,i)=>'<button id="jump52-'+i+'" data-x="jump52" data-id="'+i+'">'+(i+1)+'</button>').join('')+'</div>'+
   qs.map(task52).join('')+
   '<div class="xsticky setBottom52"><b id="count52"></b>'+xn('blank52','找未答')+primary('submit52','整组交卷',id)+'</div>','set52','暂离');
- progress52()
+ recent70('set',id);workMode70(id);progress52()
 };
-acts.jump52=i=>all('[data-task52]',dlg)[+i]?.scrollIntoView({block:'start'});
 acts.blank52=()=>{
  const b=$('.xanswers button:not(.done)',dlg);
  if(b)acts.jump52(b.dataset.id);else note('全部题目已作答')
@@ -103,12 +102,13 @@ function results52(id,rows){
  const wrong=rows.filter(r=>attempts.get(r.attempt)?.result==='wrong');
  const y=mode==='result52'?dlg.scrollTop:0;
  panel('题组复盘',row(xn('history60','历次成绩',id))+hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
+ analysis70(rows.map(r=>attempts.get(r.attempt)||{result:'blank',questionId:r.q.id}))+
  row(primary('openSet52','再练整组',id),wrong.length?xn('retry52','只练错题'):'')+
  rows.map(({q,i,attempt})=>{
   const a=attempts.get(attempt);
-  if(!a)return hint('第 '+(i+1)+' 题 · 未作答');
+  if(!a)return '<div data-review70>'+hint('第 '+(i+1)+' 题 · 未作答')+'</div>';
   const result=({correct:'答对',wrong:'答错',ungraded:'待自评'})[a.result];
-  return `<article class="xbox"><small>第 ${i+1} 题 · ${result}</small><h3>${tex50(q.stem)}</h3>${images52(bankImages(q))}
+  return `<article class="xbox" data-review70><small>第 ${i+1} 题 · ${result}</small><h3>${tex50(q.stem)}</h3>${images52(bankImages(q))}
    ${(q.options||[]).map(o=>'<p>'+E(o.id)+'　'+tex50(o.text)+'</p>').join('')}
    <p>我的答案　${tex50(a.answer.join('、'))}</p>${a.ink50?xn('pastInk','查看手写答案',a.id):''}
    <p>参考答案　${tex50(q.answer?.join('、')||'未录入')}</p>${images52(solutionPictures(q))}
