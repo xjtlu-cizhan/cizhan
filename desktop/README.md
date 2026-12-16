@@ -1,8 +1,13 @@
-# Campus Desk 0.8.0 开发说明
+# Campus Desk 0.8.1 开发说明
 
 在 desktop 目录使用 Node.js 22+、Python 3.10+ 执行 npm run web。生成的 dist/index.html 不入库。frontend/build.py 按顺序拼接 shell、math、reader、planner、study 五个 HTML 片段，再嵌入脚本、样式和字体。vendor/offline 中的资源按编号拼接。全部六项资源均按 checksums.json 校验 SHA-256。
 
 首次构建需要联网获取 Tesseract.js Core 5.1.1 的 LSTM 引擎和 PDF.js 4.10.38 Worker。离线构建可提前将 build.py 中两个固定链接的原始文件保存到 desktop/node_modules/.cache/campus-desk/ocr-core.bin 和 pdf-worker.bin。npm ci 会清理 node_modules，请在安装依赖后准备缓存。生成页面运行时无需下载这两项资源。
+
+## 0.8.1 双栏与对照阅读修正
+
+- 对 PDF 题图边缘做空白检测，跨页、跨栏时丢弃空白切片。没有文字层但含图形的续图会保留。双栏批量回归覆盖两套、四份 PDF 共 16 题及对应答案。
+- 桌面端并排阅读扩大到可用宽度，窄屏保持上下排列。对照阅读可以独立翻页。
 
 ## 0.8.0 试卷与学习资料
 

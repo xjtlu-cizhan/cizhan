@@ -64,6 +64,27 @@ acts.pair80=async()=>{
  $('#resume80').innerHTML=row(pending?.length?xn('continue80','继续核对 '+pending.length+' 份试卷'):'',edit?xn('draft80','恢复录入草稿'):'');
  acts.continue80=()=>reviewBatch80(pending)
 };
+// A previous question can continue in a new column or on a new page.
+// Check pixels too, so diagram-only continuations survive while white strips do not.
+function trimClip80(clip,hasText){
+ const w=clip.width,h=clip.height,ctx=clip.getContext('2d',{willReadFrequently:true});
+ if(!w||!h)return null;
+ const data=ctx.getImageData(0,0,w,h).data;
+ function ink(y){
+  for(let i=y*w*4,end=i+w*4;i<end;i+=4)
+   if(data[i+3]>16&&(data[i]<247||data[i+1]<247||data[i+2]<247))return true;
+  return false
+ }
+ let first=0,last=h-1;
+ while(first<h&&!ink(first))first++;
+ if(first===h)return hasText?clip:null;
+ while(last>first&&!ink(last))last--;
+ first=Math.max(0,first-18);last=Math.min(h-1,last+24);
+ if(!first&&last===h-1)return clip;
+ const out=canvas(w,last-first+1);
+ out.getContext('2d').drawImage(clip,0,first,w,out.height,0,0,w,out.height);
+ return out
+}
 async function extract80(file,layout,trim,msg,alive,answer){
  const lib=await loadStudyPdf(),pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
  try{
@@ -100,14 +121,16 @@ async function extract80(file,layout,trim,msg,alive,answer){
     const rows=clean.filter(l=>l.left>=a-(double&&col?W*.02:0)&&l.left<b-(double&&!col?W*.02:0)).sort((x,y)=>x.y-y.y||x.left-y.left);
     raw.push(...rows.map(l=>l.text));
     const removed=lines.filter(l=>!clean.includes(l));
-    let top=Math.max(0,...removed.filter(l=>l.y<H/2).map(l=>l.y+2));
+    let top=Math.max(0,...removed.filter(l=>l.y<H/2).map(l=>l.y+Math.max(4,l.h*.4)));
     const end=Math.min(H,...removed.filter(l=>l.y>H/2).map(l=>l.y-l.h));
     const cut=bottom=>{
      if(!cur||bottom-top<5)return;
      const text=rows.filter(l=>l.y>=top&&l.y<bottom).map(l=>l.text);
-     if(!text.length&&bottom-top<30)return;
-     const clip=canvas((b-a)*scale,(bottom-top)*scale);clip.getContext('2d').drawImage(c,-a*scale,-top*scale);
-     cur.images.push(clip.toDataURL('image/jpeg',.9));clip.width=0;cur.lines.push(...text)
+     const clip=canvas(Math.ceil((b-a)*scale),Math.ceil((bottom-top)*scale));
+     clip.getContext('2d',{willReadFrequently:true}).drawImage(c,-a*scale,-top*scale);
+     const content=trimClip80(clip,text.length>0);
+     if(content){cur.images.push(content.toDataURL('image/jpeg',.9));content.width=0;cur.lines.push(...text)}
+     clip.width=0
     };
     for(const l of rows){
      if(l.left-a>(b-a)*.38||!numbered(l))continue;

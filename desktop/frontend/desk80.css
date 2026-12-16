@@ -24,7 +24,8 @@
 .desk36 #sx .weights80{display:grid;grid-template-columns:1.4fr 1fr 1fr 38px;gap:8px;align-items:center;margin:8px 0;font-size:13px;color:var(--sub)}
 .desk36 #sx .weights80>*{width:100%;min-width:0;padding:7px 6px}
 .desk36 #sx .weights80 input{font-size:16px}
-.desk36 #sx.sx-dual80{width:min(1440px,97vw);max-width:97vw}
+.desk36 dialog#sx.sx-dual80{width:min(1440px,97vw)!important;max-width:97vw!important}
+.desk36 #sx.sx-dual80 .dual80 input{max-width:85px}
 .desk36 #sx .dual80{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 .desk36 #sx .dual80 strong{display:block;overflow-wrap:anywhere}
 .desk36 #sx .dual80 canvas{width:100%;border:1px solid var(--edge);border-radius:9px}
