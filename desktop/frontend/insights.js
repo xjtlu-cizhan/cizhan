@@ -1,12 +1,8 @@
 function enhance60(pb,nb,word,screen){
  if(pb?.classList.contains('cd-list')){
-  const bar=pb.previousElementSibling;
-  if(bar?.classList.contains('xtools'))bar.insertAdjacentHTML('afterbegin',primary('shelf60','我的试卷')+xn('map60','专项训练')+xn('docs60','PDF 阅读'));
   const toggle=$('[data-pb-view]',pb);
   if(toggle&&toggle.textContent==='单题视图')toggle.textContent='全部单题'
  }
- if(nb?.classList.contains('cd-list'))tools(nb,primary('review60','今日复习')+xn('map60','知识点地图'));
- if(word&&!$('.word-prompt',word))tools(word,primary('train60','语境训练'));
  if(screen==='settings')tools($('.cd-settings-search'),xn('space60','空间与备份'));
  const id=$('[data-nb-project]')?.dataset.nbProject||$('#activeQuestion')?.dataset.qid||$('.pb-feedback')?.dataset.question50;
  if(id){
@@ -30,11 +26,11 @@ acts.review60=()=>{
  const rows=errors60(),due=rows.filter(deskReviewDue),hard=rows.filter(r=>r.streak>=3);
  const reasons=new Map((state.errorLogs||[]).map(x=>[x.id,x.reasons]));
  panel('今日复习',hint('到期 '+due.length+' 题 · 连错三次及以上 '+hard.length+' 题。优先练习连续答错的到期题。')+
- row(primary('due60','开始今日 '+Math.min(10,due.length)+' 题'),xn('hard60','顽固错题'),xn('map60','按考点复习'))+
+ row(due.length?primary('due60','开始复习 · '+Math.min(10,due.length)+' 题'):hint('今天没有到期的错题'),hard.length?xn('hard60','连续答错'):'',xn('map60','按考点复习'))+
  '<div class="xgrid"><select id="bucket60" aria-label="错题范围">'+options(['全部错题','今日到期','连续答错'])+'</select><select id="cause60" aria-label="错因">'+options(['全部错因',...set([...reasons.values()].flat())])+'</select></div><div id="mistakes60"></div>','review60');
  const draw=()=>{
   const b=$('#bucket60'),c=$('#cause60'),list=[rows,due,hard][b.selectedIndex].filter(r=>!c.selectedIndex||reasons.get(r.last.id)?.includes(c.value));
-  $('#mistakes60').innerHTML=hint('共 '+list.length+' 题 · 预览前 40 题')+row(xn('filtered60','练习本组'))+list.slice(0,40).map(r=>'<article class="xbox"><small>'+E([...topics(r.q),...(reasons.get(r.last.id)||[])].join(' · '))+' · 连错 '+r.streak+'</small><h3>'+E(r.q.stem.slice(0,90))+'</h3>'+row(xn('compare60','前后对比',r.q.id),xn('causes','标注错因',r.last.id),xn('variants','AI 变式',r.q.id))+'</article>').join('');
+  $('#mistakes60').innerHTML=(list.length?row(xn('filtered60','练习筛选出的 '+list.length+' 题'))+(list.length>40?hint('仅预览前 40 题'):''):hint(rows.length?'这个范围没有错题，可更换筛选条件。':'答错的题会自动出现在这里。'))+list.slice(0,40).map(r=>'<article class="xbox"><small>'+E([...topics(r.q),...(reasons.get(r.last.id)||[])].join(' · '))+' · 连错 '+r.streak+'</small><h3>'+E(r.q.stem.slice(0,90))+'</h3>'+row(xn('compare60','前后对比',r.q.id),xn('causes','标注错因',r.last.id),xn('variants','AI 变式',r.q.id))+'</article>').join('');
   acts.filtered60=()=>run60(list.map(r=>r.q),true)
  };
  $('#bucket60').onchange=$('#cause60').onchange=draw;draw();onClose=()=>delete acts.filtered60

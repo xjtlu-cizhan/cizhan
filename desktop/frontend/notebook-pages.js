@@ -6,9 +6,11 @@
  mistakeEntries=()=>previousEntries().filter(r=>!r.q.binAt&&!(r.q.notebookArchived>=r.last.at));
  const previousFilter=filteredMistakes;
  filteredMistakes=()=>previousFilter().filter(r=>(!group||r.q.notebookProject===group)&&(view==='全部'||(view==='待复习'?due(r):masteredQuestion(r.q))));
+ const levels=['不会','看懂','独立','熟练','掌握'];
  const reviews=q=>q.notebookReviews||[];
  const lastReview=q=>reviews(q).at(-1);
  window.deskReviewDue=due;
+ document.addEventListener('desk-notebook-list',()=>{selected='';batch=false;picks.clear()});
  document.addEventListener('desk-notebook-home',()=>{
    selected='';group='';batch=false;picks.clear();
    notebookFilter.subject='全部';notebookFilter.query='';
@@ -29,7 +31,7 @@
    ${q.code?`<pre>${tag(q.code)}</pre>`:''}${(q.options||[]).map(o=>`<p>${tag(o.id)}　${tag(o.text)}</p>`).join('')}</article>
    <details class="nb-card"><summary>我的作答 · 点击查看</summary><p>${tag((last.answer||[]).join('、')||last.responseText||(last.ink50?'已提交手写答案':'尚未记录作答'))}</p></details>
    <details class="nb-card"><summary>正确答案与解析</summary>${supportHTML(q)}${button('nb-analysis',q.id,'添加解析图片或 PDF')}</details>
-   <article><h3>掌握度 · L${window.levelShown50(q)}</h3><div class="nb-rates">${['不会','看懂','独立','熟练','稳定'].map((v,i)=>button('nb-rate',i+1,'L'+(i+1)+' '+v)).join('')}</div>
+   <article><h3>这道题掌握了吗？</h3><div class="nb-rates">${levels.map((v,i)=>button('nb-rate',i+1,v)).join('')}</div>
    ${review?`<p class="muted">下次复习 · ${tag(review.day)}</p>${button('nb-next','','复习下一题')}`:''}</article>
    <details class="nb-card"><summary>复习记录 · ${reviews(q).length}</summary>${reviews(q).slice().reverse().map(r=>`<p>${tag(ScheduleCore.day(r.at))} · ${tag(r.rating)} → ${tag(r.day)}</p>`).join('')||'暂无复习记录'}</details></section>`;
  }
@@ -46,12 +48,12 @@
    rows=rows.filter(({q})=>(!group||q.notebookProject===group)&&(!query||[q.stem,q.id,...q.knowledge||[]].join(' ').toLowerCase().includes(query))).sort((a,b)=>b.last.at-a.last.at);
    const sets=[rows,rows.filter(due),rows.filter(r=>masteredQuestion(r.q))], names=['全部','待复习','已掌握'];
    const visible=sets[names.indexOf(view)]||rows;currentRows=visible;
-   return `<section class="panel nb-page"><header><h2>错题本</h2><details ${query||group?'open':''}><summary>搜索与筛选</summary><input data-nb-search type="search" placeholder="题干、考点或题号" value="${tag(notebookFilter.query)}">${button('nb-find','','搜索')}<label>项目<select data-nb-group><option value="">全部项目</option>${groups.map(v=>`<option ${v===group?'selected':''}>${tag(v)}</option>`).join('')}</select></label></details>
+   return `<section class="panel nb-page"><header><h2>错题本</h2><details ${query||group?'open':''}><summary>搜索与筛选</summary><input data-nb-search type="search" placeholder="题干、考点或题号" value="${tag(notebookFilter.query)}">${button('nb-find','','搜索')}${query||group||sub!=='全部'?button('nb-clear','','清除筛选'):''}<label>项目<select data-nb-group><option value="">全部项目</option>${groups.map(v=>`<option ${v===group?'selected':''}>${tag(v)}</option>`).join('')}</select></label></details>
    <details><summary>更多</summary>${button('nb-batch','','批量管理')}<button id="studyPdf">导出错题</button></details></header>
    <label>学科 <select data-nb-sub>${options.map(v=>`<option value="${tag(v)}" ${v===sub?'selected':''}>${tag(v==='全部'?v:practiceSubjectName(v))}</option>`).join('')}</select></label>
    <nav class="nb-counts">${names.map((v,i)=>`<button data-nb-view="${v}" aria-pressed="${v===view}"><strong>${sets[i].length}</strong>${v}</button>`).join('')}</nav>
    ${batch?`<div><small>已选 ${picks.size} 题</small> ${button('nb-all','','全选当前列表')}${button('nb-group-set','','设项目')}${button('nb-print','','导出所选 PDF')}${button('nb-remove','','移出所选错题')}${button('nb-batch','','完成')}</div>`:''}
-   <div>${visible.map(({q,last})=>`<button class="nb-row" ${field(batch?'nb-pick':'nb-open',q.id)}><span>${batch?(picks.has(q.id)?'☑ ':'☐ '):''}${tag(q.knowledge?.[0]||q.stem.slice(0,55))}</span><small>${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(ScheduleCore.day(last.at))} · L${window.levelShown50(q)}</small><em>${due({q,last})?'待复习':masteredQuestion(q)?'已掌握':'已安排'}</em>${q.knowledge?.length?`<small>${tag(q.stem.slice(0,75))}</small>`:''}</button>`).join('')||'<p>当前范围暂无错题。</p>'}</div>
+   <div>${visible.map(({q,last})=>`<button class="nb-row" ${field(batch?'nb-pick':'nb-open',q.id)}><span>${batch?(picks.has(q.id)?'☑ ':'☐ '):''}${tag(q.knowledge?.[0]||q.stem.slice(0,55))}</span><small>${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(ScheduleCore.day(last.at))} · ${levels[window.levelShown50(q)-1]}</small><em>${due({q,last})?'待复习':masteredQuestion(q)?'已掌握':'已安排'}</em>${q.knowledge?.length?`<small>${tag(q.stem.slice(0,75))}</small>`:''}</button>`).join('')||'<p>当前范围暂无错题。</p>'}</div>
    <footer>${studyCameraButton('mistake')}<button class="primary" data-shot="mistake">录入图片 / PDF</button></footer></section>`;
  };
  document.addEventListener('click',e=>{
@@ -59,6 +61,7 @@
    if('nbOpen'in d)selected=d.nbOpen;
    else if('nbBack'in d)selected='';else if('nbNext'in d){const next=filteredMistakes().find(r=>r.q.id!==selected&&due(r));selected=next?.q.id||'';if(!next)toast('当前范围已复习完成')}
    else if('nbView'in d){view=d.nbView;picks.clear()}
+   else if('nbClear'in d){notebookFilter.subject='全部';notebookFilter.query='';group='';view='全部';picks.clear()}
    else if('nbFind'in d){picks.clear();notebookFilter.query=b.parentElement.querySelector('input').value}
    else if('nbBatch'in d){batch=!batch;picks.clear()}
    else if('nbPick'in d){picks.has(d.nbPick)?picks.delete(d.nbPick):picks.add(d.nbPick)}

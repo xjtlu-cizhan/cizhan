@@ -28,7 +28,7 @@ x('wrong52')
 assert ev("mistakeEntries().some(r=>r.q.id==='q2')")
 x('exit');x('openSet52')
 assert page.input_value('[data-task52=q2] textarea')==''
-x('split52')
+x('manage60');x('split52')
 assert page.locator('[data-pb-id]').count()==8
 assert ev("state.attempts.length===4")
 print('SETS PASS')

@@ -7,7 +7,7 @@ with fitz.open() as doc:
   p.insert_text((35,80),'The matrix has rank two.',fontsize=18)
  doc.save(str(work/'m.pdf'))
 tab('practice')
-x('docs60')
+x('guide');x('docs60')
 with page.expect_file_chooser() as f:x('pick60')
 f.value.set_files(str(work/'m.pdf'))
 page.wait_for_selector('#tokens60 button')

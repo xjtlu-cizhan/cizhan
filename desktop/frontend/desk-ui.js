@@ -2,6 +2,11 @@
 (() => {
   const tr=studyText, one=(s,root=document)=>root.querySelector(s);
   const paths={
+    pdf:'M6 2h8l5 5v15H5V2zM14 2v6h5M8 13h8M8 17h5',
+    target:'M20 12a8 8 0 1 1-8-8M16 12a4 4 0 1 1-4-4m0 4L22 2m-4 0v4h4',
+    stack:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+    undo:'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 8v5l3 2',
+    print:'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',
     home:'M3 10 12 3l9 7v10H15v-6H9v6H3z',
     practice:'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h7 M9 12 18 3l3 3-9 9-4 1z M16 5l3 3',
     words:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
@@ -24,6 +29,7 @@
     list:'M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1'
   };
   function icon(name,size=20){return `<svg class="cd-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
+  window.deskIcon61=icon;
   // Three original stationery drawings, with matching line weights.
   function draw(name){
     const art={
@@ -45,7 +51,7 @@
   function moreMenu(){
     const dlg=document.createElement('dialog');
     dlg.className='cd-sheet';
-    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.6.0 Preview</small>`;
+    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.6.1 Preview</small>`;
     document.body.append(dlg);
     dlg.addEventListener('close',()=>dlg.remove());
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()});
@@ -58,7 +64,8 @@
     if(k==='more')return moreMenu();
     if(k==='weekly'||k==='schedule'){const link=document.createElement('button');link.dataset[k==='schedule'?'ttOpen':'wsOpen']='';link.hidden=true;document.body.append(link);link.click();link.remove();return}
     if(!saveCurrentDraft())return;
-    if(k==='notes'&&target.closest('.cd-tiles'))document.dispatchEvent(new Event('desk-notebook-home'));
+    if(k==='notes')document.dispatchEvent(new Event(target.closest('.cd-tiles')?'desk-notebook-home':'desk-notebook-list'));
+    if(k==='practice')document.dispatchEvent(new Event('desk-practice-list'));
     if(modules[k])studyTab=modules[k];
     routeDesktop(modules[k]?'learn':k==='home'?'todos':k);
     window.scrollTo(0,0);

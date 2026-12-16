@@ -33,19 +33,19 @@ acts.shelf60=()=>{
   const qs=members52(g.id),sub=set(qs.map(q=>practiceSubjectName(q.subject))).join('、'),h=records60(g.id);
   return {g,qs,sub,h,folder:g.folder||'未归档'}
  });
- panel('我的试卷',row(undo60?xn('undo60','撤销编辑'):'',primary('scan','导入试卷'),xn('import60','接收题组'),xn('demo60','示例卷'))+
- '<input id="paperSearch60" type="search" placeholder="试卷名、章节或考点"><div class="xgrid"><select aria-label="学科" id="subject60">'+options(['全部学科',...set(cards.flatMap(c=>c.qs.map(q=>practiceSubjectName(q.subject))))])+'</select><select aria-label="文件夹" id="folder60">'+options(['全部文件夹',...set(cards.map(c=>c.folder))])+'</select></div>'+
- '<select id="sort60" aria-label="排序">'+options(['按入库顺序倒排','按名称','最近练习','未完成优先'])+'</select><div id="shelfRows"></div>','shelf60');
+ panel('我的试卷',row(undo60?xn('undo60','撤销编辑'):'',primary('pdf61','导入 PDF'),xn('scan','图片切题'),xn('import60','接收题组'),xn('demo60','示例卷'))+
+ '<input id="paperSearch60" type="search" placeholder="试卷名、章节或考点"><details><summary>筛选与排序</summary><div class="xgrid"><select aria-label="学科" id="subject60">'+options(['全部学科',...set(cards.flatMap(c=>c.qs.map(q=>practiceSubjectName(q.subject))))])+'</select><select aria-label="文件夹" id="folder60">'+options(['全部文件夹',...set(cards.map(c=>c.folder))])+'</select></div>'+
+ '<select id="sort60" aria-label="排序">'+options(['按入库顺序倒排','按名称','最近练习','未完成优先'])+'</select></details><div id="shelfRows"></div>','shelf60');
  const draw=()=>{
   const search=$('#paperSearch60').value.trim().toLowerCase(),sub=$('#subject60'),folder=$('#folder60'),sort=$('#sort60').selectedIndex;
   const list=cards.filter(c=>(!folder.selectedIndex||c.folder===folder.value)&&(!sub.selectedIndex||c.qs.some(q=>practiceSubjectName(q.subject)===sub.value))&&[c.g.name,c.folder,c.g.chapter,...c.qs.flatMap(topics)].join(' ').toLowerCase().includes(search));
   const missing=c=>c.qs.filter(q=>!seen.has(q.id)).length;
   list.sort((a,b)=>sort===1?a.g.name.localeCompare(b.g.name,'zh'):sort===2?(b.h[0]?.at||0)-(a.h[0]?.at||0):sort===3?missing(b)-missing(a):0);
   $('#shelfRows').innerHTML=list.map(c=>{
-   const {g,qs,h}=c,done=qs.length-missing(c);
+   const {g,qs,h}=c,done=qs.length-missing(c),draft=progress61(qs);
    return `<article class="xbox"><small>${E([c.sub,c.folder,g.chapter].filter(Boolean).join(' / '))}</small><h3>${E(g.name)}</h3>
-   <progress max="${qs.length}" value="${done}"></progress><p>已练 ${done}/${qs.length}　最近 · ${score60(h[0])}</p>
-   ${row(primary('openSet52','整组作答',g.id),xn('manage60','管理',g.id),xn('history60','成绩 · '+h.length,g.id))}</article>`
+   <progress max="${qs.length}" value="${done}"></progress><p>已练 ${done}/${qs.length}　${draft?'草稿已答 '+draft+' 题':'最近 · '+score60(h[0])}</p>
+   ${row(draft?primary('continue61','继续答题',g.id):primary('openSet52','整组作答',g.id),xn('manage60','管理',g.id),xn('history60','成绩 · '+h.length,g.id))}</article>`
   }).join('')||hint('没有匹配的试卷。可以导入示例卷，或在刷题列表选择「合并题目」。')
  };
  for(const el of all('input,select',dlg))el.oninput=draw;
@@ -53,10 +53,14 @@ acts.shelf60=()=>{
 };
 acts.manage60=id=>{
  const qs=members52(id),g=qs[0]?.set52;if(!g)return note('试卷已移除');
- panel(g.name,row(primary('openSet52','整组作答',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id),xn('history60','历次成绩',id))+
- row(xn('arrange60','编辑与排序',id),xn('keys60','匹配答案 PDF',id),xn('print60','打印与答案册',id),xn('share60','分享题组',id),xn('copy60','复制试卷',id),xn('aiPaper60','AI 分析',id))+
- hint('组内 '+qs.length+' 题 · '+qs.reduce((n,q)=>n+(q.points60||1),0)+' 分。整组交卷只统计已答题，限时考试包含未答题。')+
- row(xn('shelf60','我的试卷'),xn('split52','解散题组',id)),'manage60')
+ const draft=progress61(qs);
+ panel(g.name,hint('共 '+qs.length+' 题 · '+qs.reduce((n,q)=>n+(q.points60||1),0)+' 分'+(draft?' · 草稿已答 '+draft+' 题':''))+
+ row(draft?primary('continue61','继续答题',id):primary('openSet52','整组作答',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id))+
+ hint('整组作答只计已答题。限时考试会把未答题计为零分。')+
+ '<h3>整理试卷</h3>'+row(xn('arrange60','编辑与排序',id),xn('keys60','匹配答案 PDF',id))+
+ '<h3>成绩与复盘</h3>'+row(xn('history60','历次成绩',id),xn('aiPaper60','AI 分析',id))+
+ '<h3>导出与分享</h3>'+row(xn('print60','打印与答案册',id),xn('share60','分享题组',id))+
+ '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('split52','解散题组',id,'fremove'))+xn('shelf60','‹ 我的试卷'),'manage60')
 };
 acts.print60=id=>{const qs=members52(id);print50(qs,qs[0].set52.name,qs.map(q=>q.points60||1))};
 acts.timed60=id=>{

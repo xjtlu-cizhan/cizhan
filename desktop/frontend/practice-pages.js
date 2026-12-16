@@ -21,6 +21,7 @@
  let separate=false;
  let screen='list', feedback='', limit=30, filterKey='';
  const t=studyText;document.addEventListener('desk-practice-home',()=>{screen='list';feedback='';limit=30;separate=false});
+ document.addEventListener('desk-practice-list',()=>{screen='list';feedback=''});
  const oldOpen=openPractice;
  openPractice=function(){screen='question';feedback='';return oldOpen()};
  const oldSubmit=submitPractice;
