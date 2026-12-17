@@ -1,0 +1,23 @@
+seed()
+assert page.locator('.tasks90 [data-x=goal]').count()==5
+assert ev("document.querySelector('.tasks90 b').getBoundingClientRect().height<40")
+ev("""state.questions[0].favorite=true;state.questions.slice(2,4).forEach(q=>q.set52={id:'g',name:'复习卷'});render()""")
+tab('practice')
+assert page.locator('.setCard progress').count()==1
+click('[data-view90="1"]')
+assert page.locator('[data-pb-id]').count()==8
+click('[data-view90="2"]')
+assert page.locator('[data-pb-id]').count()==1
+click('[data-pb-start]')
+assert ev("practiceState().round.ids.join()==='q0'")
+tab('notes')
+assert page.locator('.review90').is_visible()
+x('review60');x('exit')
+tab('words');click('[data-word-start]')
+assert page.locator('.word-prompt').is_visible()
+tab('home')
+x('guide')
+assert page.locator('#toolQuery61').is_visible()
+x('exit')
+assert ev("state.questions.length===8 && state.attempts.length===1")
+print('UI 90 PASS')

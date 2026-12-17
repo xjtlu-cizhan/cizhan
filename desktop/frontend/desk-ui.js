@@ -20,7 +20,7 @@
     settings:'M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     scores:'M6 3h12v5a6 6 0 1 1-12 0zM6 5H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v7m-5 0h10',
     arrow:'M4 12h15m-6-6 6 6-6 6',close:'M6 6l12 12M18 6 6 18',right:'m9 6 6 6-6 6',
-    more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    more:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0',
     bell:'M4 17h16l-2-4V9a6 6 0 1 0-12 0v4zM10 21h4M12 3V2',
     sound:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12',
     upload:'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',camera:'M3 6h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -42,7 +42,7 @@
   const modules={practice:'题库',words:'英语',notes:'错题本',clock:'计时',chart:'学习档案',scores:'成绩'};
   const core=['home','practice','words','notes'];
   const extraLinks=()=>['clock','schedule','weekly','chart',...(state.settings.stage==='high'||state.settings.examTabUni?['scores']:[]),'health','ai','settings'];
-  const names=()=>({home:tr('首页','Home'),practice:tr('刷题','Practice'),words:tr('背单词','Words'),notes:tr('错题本','Mistakes'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('更多','More'),bell:tr('提醒中心','Reminders')});
+  const names=()=>({home:tr('首页','Home'),practice:tr('刷题','Practice'),words:tr('背单词','Words'),notes:tr('错题本','Mistakes'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('我的','Me'),bell:tr('提醒中心','Reminders')});
   let selectedPage='home';
   function navBtn(k) {
     const active=selectedPage===k||(k==='more'&&!core.includes(selectedPage));
@@ -51,7 +51,7 @@
   function moreMenu(){
     const dlg=document.createElement('dialog');
     dlg.className='cd-sheet';
-    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.8.1 Preview</small>`;
+    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.9.0 Preview</small>`;
     document.body.append(dlg);
     dlg.addEventListener('close',()=>dlg.remove());
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()});
@@ -79,7 +79,7 @@
     document.body.dataset.screen=key;
     brand.innerHTML=`<i>${icon('words',23)}</i><strong>Campus Desk</strong>`;
     brand.dataset.desk='home';
-    nav.innerHTML=core.map(navBtn).join('')+navBtn('more')+`<small>${tr('学习工具','Tools')}</small>`+extraLinks().map(navBtn).join('');
+    nav.innerHTML=core.map(navBtn).join('')+navBtn('more')+`<small>${tr('学习中心','Study hub')}</small>`+extraLinks().map(navBtn).join('');
     const gear=one('#dataManagementGear');
     if(gear)gear.innerHTML=icon('data',18)+`<span>${tr('数据管理','Data')}</span>`;
     let title=key==='home'?tr('今日学习','Today'):names()[key];

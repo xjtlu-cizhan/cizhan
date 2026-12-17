@@ -88,11 +88,11 @@ acts.editDock61=()=>{pinDraft61=pins61().slice();finder61(true)};
 acts.saveDock61=()=>{put('home61',pinDraft61);leave();toast(studyText('已更新首页常用功能','Shortcuts updated'))};
 function finder61(edit=false){
  const cn=(a,b)=>studyText(a,b);
- panel(edit?cn('自定义常用功能','Edit shortcuts'):cn('全部工具','All tools'),
+ panel(edit?cn('自定义常用功能','Edit shortcuts'):cn('学习中心','Study hub'),
   '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('搜索功能，例如拍照、组卷、恢复','Search tools')+'"></label>'+
   (edit?'<div id="pinInfo61"></div>':'<div class="cats61"></div>')+'</div><div id="tools61"></div>'+
   (edit?'<div class="xsticky">'+row(xn('default61',cn('恢复默认','Defaults')),primary('saveDock61',cn('保存到首页','Save')) )+'</div>':
-  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 0.8.1 Preview</small>'),'finder61');
+  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 0.9.0 Preview</small>'),'finder61');
  const input=$('#toolQuery61'),out=$('#tools61'),cats=$('.cats61');
  let group=-1;
  const clean=s=>s.toLowerCase().replace(/\s/g,'');
@@ -220,7 +220,7 @@ function refine61(pb,nb,word){
   const imp=$('[data-shot]',list);
   if(imp){
    imp.innerHTML=ico61('upload',18)+studyText('导入文件','Import');
-   imp.insertAdjacentHTML('beforebegin','<button type="button" data-x="editQ">'+ico61('practice',18)+studyText('手动录题','Type in')+'</button>')
+   imp.insertAdjacentHTML('beforebegin','<button type="button" aria-label="手动录题" title="手动录题" data-x="editQ">'+ico61('practice',18)+studyText('手动录题','Type in')+'</button>')
   }
  }
  if(word&&!$('.word-prompt',word))word.insertAdjacentHTML('beforebegin',dock61(['library','flip70','wordTools','train60']));

@@ -44,7 +44,7 @@ window.scheduleMemory=(w,rating,at)=>{
  const next=memory.next(c,new Date(at),rating).card;
  w.memoryCard=JSON.parse(JSON.stringify(next));w.nextReviewAt=+next.due;w.nextReview=day(+next.due);w.reviewIntervalDays=next.scheduled_days;
 };
-const themes=['跟随系统','浅色','深色'],accents=['松绿','靛蓝','玫红'],sizes=['标准','大号','特大'],ui=()=>get('ui',{}),brand=['#087962','#4c57b9','#a33b62'];
+const themes=['跟随系统','浅色','深色'],accents=['松绿','靛蓝','玫红'],sizes=['标准','大号','特大'],ui=()=>get('ui',{}),brand=['#087f6b','#4c57b9','#a33b62'];
 const mq=matchMedia('(prefers-color-scheme:dark)');
 function paint(){
  const p=ui(),dark=(p.theme||themes[0])===themes[2]||((!p.theme||p.theme===themes[0])&&mq.matches);
@@ -756,7 +756,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.8.1 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 0.9.0 Preview',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -765,7 +765,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.8.1 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 0.9.0 Preview。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -827,7 +827,7 @@ function tools(where,buttons,cls=''){
 function enhance(){
  paint();const main=$('#content'),screen=document.body.dataset.screen;
  if(!main)return;
- const head=$('.workbench-header-actions');if(head){$('.xhub',head)?.remove();head.insertAdjacentHTML('afterbegin',xn('guide',studyText('全部工具','Tools'),'','xhub'))}
+ const head=$('.workbench-header-actions');if(head){$('.xhub',head)?.remove();head.insertAdjacentHTML('afterbegin',xn('guide',studyText('学习中心','Study hub'),'','xhub'))}
  if(['practice','words','notes','clock'].includes(screen))put('last',screen);
  if($('.cd-tiles',main)){
    const cfg=ui(),s=settings().sprint;
@@ -862,7 +862,7 @@ function enhance(){
  if(!$('.xfocus'))document.body.classList.remove('ximmersive');
  if(screen==='settings')tools($('.cd-settings-search'),xn('prefs','外观与目标')+xn('privacy','数据与隐私')+xn('updates','检查更新'));
  if(screen==='chart')tools($('.cd-studynav'),primary('stats','学习统计')+xn('scores','成绩与排名')+xn('sprint','考前冲刺'));
- featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);enhance70(pb,nb,word);enhance80(pb,nb,word,screen);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
+ featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);enhance70(pb,nb,word);enhance80(pb,nb,word,screen);studio90(main,pb,nb,word,screen);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
 }
 const prevSubmit=submitPractice;submitPractice=function(...p){const ok=prevSubmit(...p);if(ok){const a=state.attempts.at(-1);if(['correct','wrong'].includes(a.result))feedback(a.result==='correct')}return ok};
 const prevAnswer=answerWordChoice;answerWordChoice=function(...p){const v=prevAnswer(...p);if(v)feedback(state.wordPracticeEvents.at(-1)?.outcome==='correct');return v};
@@ -883,6 +883,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@learning80.js@@
 @@desk80.js@@
 @@vault80.js@@
+@@studio90.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
