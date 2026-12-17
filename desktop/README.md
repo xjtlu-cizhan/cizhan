@@ -1,4 +1,8 @@
-# Campus Desk 0.8.1 开发说明
+# Campus Desk 0.9.0 开发说明
+
+## 0.9.0 统一界面预览
+
+首页按今日任务组织，宽屏显示右栏。学习中心可搜索所有工具。刷题页的试卷视图优先展示题组并保留未组卷题目，题目视图按单题显示，收藏视图包含收藏的试卷与单题。错题本的存疑题、错因分析和知识库移入管理菜单。手机右上角的＋可录题和导入材料。沿用原有本地数据结构。
 
 在 desktop 目录使用 Node.js 22+、Python 3.10+ 执行 npm run web。生成的 dist/index.html 不入库。frontend/build.py 按顺序拼接 shell、math、reader、planner、study 五个 HTML 片段，再嵌入脚本、样式和字体。vendor/offline 中的资源按编号拼接。全部六项资源均按 checksums.json 校验 SHA-256。
 

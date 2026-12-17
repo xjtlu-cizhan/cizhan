@@ -52,9 +52,10 @@ async function openPDF60(id,start,qid){
  <button id="take60" class="primary">保存框选题目</button></div>
  <h3>本页查词</h3><div class="xrow"><input id="lookup60" placeholder="输入英文单词"><button id="look60">查词</button></div>
  <div id="tokens60"></div>${row(xn('exportDoc60','另存批注 PDF'),back?xn('openSet52','返回试卷',back):xn('docs60','书架'))}</section></div>`,'reader60');
- const c=$('#page60'),ctx=c.getContext('2d'),base=canvas(1,1),memo=$('#memo60'),tool=$('#tool60'),status=$('#status60'),jump=$('#pg60');
+ const c=$('#page60'),ctx=c.getContext('2d'),base=canvas(1,1),tool=$('#tool60'),status=$('#status60'),jump=$('#pg60');
+ let memo=$('#memo60');
  const msg=s=>status.textContent=s;
- navigation80(id,pdf,()=>alive,show,()=>page,memo);
+ navigation80(id,pdf,()=>alive,show,()=>page,()=>memo.value);
  function stroke(ct,line,w,h){
   const pts=line.points;if(!pts?.length)return;
   ct.save();ct.strokeStyle=line.high?(['rgba(255,195,0,.36)','rgba(16,198,152,.36)','rgba(241,82,132,.32)'][line.color80]||'rgba(255,195,0,.36)'):'#1854b4';ct.lineWidth=w*(line.high?.024:.003);ct.lineCap=ct.lineJoin='round';
@@ -77,13 +78,17 @@ async function openPDF60(id,start,qid){
    await p.render({canvasContext:base.getContext('2d'),viewport:vp}).promise;
    const txt=await p.getTextContent();plain=txt.items.map(t=>t.str).join(' ');
    const saved=await fetch60('pages',id+':'+page);if(!alive)return;
-   ann=saved||{};lines=ann.lines||[];memo.value=ann.memo||'';
+   ann=saved||{};lines=ann.lines||[];
+   // Create the editable control only once the corresponding page is ready.
+   const editor=memo.cloneNode(false);
+   editor.disabled=false;editor.value=ann.memo||'';editor.oninput=save;
+   memo.replaceWith(editor);memo=editor;
    c.width=base.width;c.height=base.height;paint();c.parentElement.scrollTo(0,0);
    $('#tokens60').innerHTML=english(plain).slice(0,35).map(k=>xn('lookup60',k,k)).join(' ')||hint('扫描页可手动输入查词');
    put('page60'+id,page);msg('选择荧光笔、手写或截题后拖动画布。');p.cleanup()
-  }catch(err){if(alive)msg('读取失败 · '+err.message)}finally{rendering=false;memo.disabled=false}
+  }catch(err){if(alive)msg('读取失败 · '+err.message)}finally{rendering=false}
  }
- memo.oninput=save;
+
  $('#prev60').onclick=()=>show(page-1);$('#next60').onclick=()=>show(page+1);jump.onchange=()=>show(+jump.value);
  $('#zoom60').onclick=e=>{zoom=zoom===1?1.75:1;c.style.width=(zoom*100)+'%';e.target.textContent=zoom===1?'放大':'适宽'};
  $('#look60').onclick=()=>{const w=$('#lookup60').value.trim().toLowerCase();if(w)lookup50(w)};

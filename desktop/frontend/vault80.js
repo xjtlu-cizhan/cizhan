@@ -35,7 +35,7 @@ acts.dual80=async()=>{
   }catch(e){if(live())note('打开失败 · '+e.message)}
  }))
 };
-function navigation80(id,pdf,live,show,current,memo){
+function navigation80(id,pdf,live,show,current,readMemo){
  const side=$('.side60'),box=document.createElement('details');box.className='xbox';
  box.innerHTML='<summary>全文搜索、书签与关联题</summary><div class="xrow"><input type="search" placeholder="搜索 PDF 文字"><button>查找</button></div><div class="chips80"></div><button>添加 / 移除书签</button><div class="chips80"></div><button>本页笔记转复习卡</button><div class="links80"></div>';
  side.append(box);
@@ -46,7 +46,7 @@ function navigation80(id,pdf,live,show,current,memo){
  }
  links(marks,get(key,[]));
  bm.onclick=()=>{const n=current(),list=get(key,[]),next=list.includes(n)?list.filter(i=>i!==n):[...list,n].sort((a,b)=>a-b);put(key,next);links(marks,next)};
- card.onclick=()=>card80($('.xtop h2',dlg).textContent+' · 第 '+current()+' 页',memo.value,'PDF 笔记');
+ card.onclick=()=>card80($('.xtop h2',dlg).textContent+' · 第 '+current()+' 页',readMemo(),'PDF 笔记');
  find.onclick=async()=>{
   const q=$('input',box).value.trim().toLowerCase().replace(/\s/g,'');if(!q)return;
   const hits=[];find.disabled=true;

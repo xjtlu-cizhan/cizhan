@@ -76,6 +76,6 @@ f.value.set_files(str(path))
 page.wait_for_function("document.querySelector('#moveStatus80').textContent.includes('已校验')")
 x('exit');tool('docs60');page.wait_for_selector('[data-x=read60]')
 assert page.locator('[data-x=read60]').count()==2
-demo();page.wait_for_function("document.querySelector('#memo60').value==='reading note'")
+demo();page.wait_for_function("document.querySelector('#memo60')?.value==='reading note'")
 x('exit')
 print('STUDIO 80 PASS')
