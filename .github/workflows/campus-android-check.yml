@@ -1,0 +1,59 @@
+name: Campus Desk 1.0.0 Android upgrade check
+on:
+  push:
+    branches: [codex/campus-desk-v1-assets]
+    paths: ['.github/workflows/campus-android-check.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-desk-android
+          run-id: 50323074527
+          github-token: ${{ github.token }}
+      - name: Check packages and boot an isolated Android device
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/xjtlu-cizhan/cizhan/releases/download/v0.9.0/CampusDesk-0.9.0-android-arm64.apk -o old.apk
+          echo "0b366f4ce36c0f4548a8e6e1930e33c0f432746b4c79b3764b5881d9cce557d5  old.apk" | sha256sum -c
+          echo "05c88a2be78445badb996d21bbc7cc6232003a226934570c13b5238f18c3ae2a  campus-desk-android-arm64.apk" | sha256sum -c
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64" >sdk.log
+          echo no | avdmanager create avd -n campus -k 'system-images;android-33;google_apis;x86_64' --device pixel_4
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-audio -memory 3072 > emulator.log 2>&1 &
+          timeout 210 adb wait-for-device || { tail -35 emulator.log; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell getprop ro.product.cpu.abilist
+          adb shell input keyevent 82
+          adb shell settings put system screen_off_timeout 600000
+          app=com.cizhan.campusdesk
+          for build in old campus-desk-android-arm64; do
+            adb install -r "$build.apk"
+            adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
+            adb shell am start -W -n "$app/.MainActivity"
+            sleep 25
+            adb exec-out screencap -p > "$build.png"
+            adb shell pidof "$app" || { adb logcat -d -b crash | tail -60; exit 1; }
+            adb shell am force-stop "$app"
+          done
+          adb shell am start -W -n "$app/.MainActivity"
+          sleep 12
+          adb shell input keyevent KEYCODE_HOME
+          sleep 5
+          adb shell am start -W -n "$app/.MainActivity"
+          sleep 6
+          adb shell pidof "$app"
+          adb exec-out screencap -p > resumed.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-upgrade-screens
+          path: '*.png'
+          if-no-files-found: ignore
