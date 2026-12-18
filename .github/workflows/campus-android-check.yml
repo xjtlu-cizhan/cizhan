@@ -12,28 +12,47 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: campus-desk-android
-          run-id: 50323074527
-          github-token: ${{ github.token }}
       - name: Check packages and boot an isolated Android device
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           curl -fsSL https://github.com/xjtlu-cizhan/cizhan/releases/download/v0.9.0/CampusDesk-0.9.0-android-arm64.apk -o old.apk
           echo "0b366f4ce36c0f4548a8e6e1930e33c0f432746b4c79b3764b5881d9cce557d5  old.apk" | sha256sum -c
-          echo "05c88a2be78445badb996d21bbc7cc6232003a226934570c13b5238f18c3ae2a  campus-desk-android-arm64.apk" | sha256sum -c
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           sdkmanager "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64" >sdk.log
-          echo no | avdmanager create avd -n campus -k 'system-images;android-33;google_apis;x86_64' --device pixel_4
+          echo no | avdmanager create avd -n campus -k 'system-images;android-33;google_apis;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
+          test -s "$ANDROID_AVD_HOME/campus.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/campus.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
+          fi
+          emulator -list-avds | grep campus
           sudo setfacl -m u:"$USER":rw /dev/kvm
           emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-audio -memory 3072 > emulator.log 2>&1 &
-          timeout 210 adb wait-for-device || { tail -35 emulator.log; exit 1; }
+          pid=$!
+          sleep 6
+          kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
+          timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
           adb shell getprop ro.product.cpu.abilist
           adb shell input keyevent 82
           adb shell settings put system screen_off_timeout 600000
           app=com.cizhan.campusdesk
+          run=50325355156
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 8ba60e3bc165103d51365cad100ed35f8a3e9136
+          for attempt in {1..30}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
+            if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
+            sleep 10
+          done
+          id=$(jq -er .id app.json)
+          digest=$(jq -er .digest app.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > android.zip
+          echo "${digest#sha256:}  android.zip" | sha256sum -c
+          unzip android.zip
+          sha256sum campus-desk-android-arm64.apk
           for build in old campus-desk-android-arm64; do
             adb install -r "$build.apk"
             adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
@@ -51,6 +70,8 @@ jobs:
           sleep 6
           adb shell pidof "$app"
           adb exec-out screencap -p > resumed.png
+          adb shell dumpsys activity activities | grep -m 1 'mResumedActivity' || true
+          adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
