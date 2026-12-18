@@ -26,6 +26,10 @@ def install():
         </receiver>
     </application>''')
         manifest.write_text(s)
+    if 'com.cizhan.campusdesk.FocusAlarm' not in s:
+        s=s.replace('<application','<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application',1)
+        s=s.replace('</application>','<receiver android:name="com.cizhan.campusdesk.FocusAlarm" android:exported="false"/>\n    </application>')
+        manifest.write_text(s)
     for folder in ('xml','layout'):(root/'res'/folder).mkdir(exist_ok=True,parents=True)
     (root/'res/xml/study_widget.xml').write_text('''<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="215dp" android:minHeight="110dp" android:initialLayout="@layout/study_today" android:updatePeriodMillis="0" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"/>''')
     (root/'res/layout/study_today.xml').write_text('''<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/study_widget" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#E3F5EF" android:gravity="center_vertical" android:padding="14dp" android:orientation="vertical">

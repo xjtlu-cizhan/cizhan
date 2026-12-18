@@ -1,0 +1,39 @@
+import json, fitz
+page.set_default_timeout(30000)
+page.on('dialog',lambda d:d.accept())
+seed()
+doc=fitz.open();p=doc.new_page();p.insert_text((40,80),'1. Evaluate x + 2.')
+pic=p.get_pixmap().tobytes()
+import base64
+img='data:image/png;base64,'+base64.b64encode(pic).decode()
+ev("""img=>{commitStudy(d=>{
+ d.questions[0].images=[img];d.questions[0].answerImages=[img];
+ d.questions[0].reflection100={thinking:'保留',note:'恢复'};
+ d.settings.apiKey='QA_SECRET_NOT_FOR_EXPORT';
+ d.examScores=[{id:'test',date:'2025-12-04',name:'期末',scores:[{subject:'高数',score:74,full:100}]}];
+ d.wordBooks=[{id:'wb',name:'本地',wordIds:[d.words[0].id]}];
+ d.inkPages=[{id:'hand',pages:[[['#000',2,[[1,1],[2,2]]]]]}]
+ });render()}""",img)
+x('guide');x('move80')
+with page.expect_download() as dl:x('pack80')
+raw=dl.value.path().read_bytes()
+assert b'QA_SECRET_NOT_FOR_EXPORT' not in raw
+old=page
+page=b.new_page(locale='zh-CN')
+page.on('pageerror',err);page.on('dialog',lambda d:d.accept())
+page.goto(app_url);page.wait_for_selector('.xplan')
+ev=page.evaluate
+x('guide');x('move80')
+def restore(data):
+ with page.expect_file_chooser() as f:x('unpack80')
+ f.value.set_files([dict(name='qa.json',mimeType='application/json',buffer=data)])
+before=ev('[state.questions.length,state.attempts.length]')
+restore(raw[:-30])
+page.wait_for_function("document.querySelector('#moveStatus80').textContent.includes('未完成')")
+assert before==ev('[state.questions.length,state.attempts.length]')
+restore(raw)
+page.wait_for_function("document.querySelector('#moveStatus80').textContent.includes('已校验')&&!deskDB.pending")
+page.reload();page.wait_for_selector('.xplan')
+assert ev("s=>{const q=state.questions.find(q=>q.id==='q0');return q?.images?.[0]===s&&q.answerImages?.[0]===s&&q.reflection100?.note==='恢复'}",img)
+assert ev("state.attempts.some(a=>a.id==='a')&&state.examScores?.some(e=>e.id==='test')&&state.wordBooks.some(b=>b.id==='wb')&&state.inkPages.some(p=>p.id==='hand')")
+print("CLEAN RESTORE PASS")

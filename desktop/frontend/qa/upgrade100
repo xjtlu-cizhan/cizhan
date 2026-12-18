@@ -1,5 +1,4 @@
 # Supply the 0.9.0 npm run web output via DESK_BASE. Reuse the same origin and database.
-from base64 import b64encode
 url=page.url
 base=Path(os.environ['DESK_BASE'])
 page.route(url,lambda route:route.fulfill(path=base,content_type="text/html"))

@@ -153,6 +153,12 @@ function guess80(text,q){
 function match80(group,ans){
  const {keys,duplicates}=keyMap60(ans.text),count=new Map();
  for(const q of group.items)count.set(q.number60,(count.get(q.number60)||0)+1);
+ const allKeys=set([...keys.keys(),...ans.items.map(v=>v.number60).filter(Boolean)]);
+ const duplicatesInPaper=[...count].filter(([,n])=>n>1).map(([k])=>k);
+ const conflicts=set([...duplicates,...duplicatesInPaper,...allKeys.filter(k=>ans.items.filter(v=>v.number60===k).length>1)]);
+ const missing=[...count.keys()].filter(k=>!allKeys.includes(k));
+ const extras=allKeys.filter(k=>!count.has(k));
+ group.check='缺答案 '+(missing.join('、')||'无')+' · 重号 '+(conflicts.join('、')||'无')+' · 未匹配答案 '+(extras.join('、')||'无');
  for(const q of group.items){
   const n=q.number60,rows=ans.items.filter(v=>v.number60===n);
   if(count.get(n)>1||duplicates.has(n)||rows.length>1){q.warn80='题号重复';continue}
@@ -172,7 +178,7 @@ function reviewBatch80(groups){
  editor('核对图片与题干');
  $('[data-set-mode]',dlg).value='+';$('[data-set-mode]',dlg).dispatchEvent(new Event('change',{bubbles:true}));
  $('#batch').before(Object.assign(document.createElement('p'),{className:'hero80',textContent:'待核对 '+groups.length+' 份 · '+list.length+' 题 · 参考答案 '+list.filter(q=>q.answer).length+' · 解析 '+list.filter(q=>q.explanation).length+' · 缺答案或题号冲突 '+list.filter(q=>!q.answer||q.warn80).length}));
- $('#batch').dataset.pending=g.id;
+ $('#batch').dataset.pending=g.id;if(g.check)$('#batch').insertAdjacentHTML('beforebegin',hint(g.check+'。请逐题核对答案后勾选确认。'));
  if(groups.length>1)$('#batch').insertAdjacentHTML('beforebegin',xn('skip80','跳过此卷，核对下一份'));
  acts.skip80=async()=>{if(confirm('跳过本卷？原始 PDF 仍在书架。')){clearTimeout(timer80);await work80('draft',null);await advance80(g.id)}}
 }
@@ -213,7 +219,7 @@ function draftEvents80(){
 acts.join80=i=>{
  const d=readDraft80(),q=d.rows[+i],v=d.rows[+i+1];if(!v)return note('没有下一题');
  if(!confirm('将下一题的文字和图片接入本题？请重新检查答案。'))return;
- q.stem+='\n'+v.stem;q.options.push(...v.options.filter(Boolean));q.extra70=[...q.extra70||[],v.image,...v.extra70||[]].filter(Boolean);
+ q.stem+='\n'+v.stem;q.options.push(...v.options.filter(Boolean));q.original100=[...q.original100||[],...v.original100||[]];q.extra70=[...q.extra70||[],v.image,...v.extra70||[]].filter(Boolean);
  if(!q.image)q.image=q.extra70.shift();q.answer=[q.answer,v.answer].filter(Boolean).join(' ');q.explanation+='\n'+v.explanation;q.answerImages=[...q.answerImages||[],...v.answerImages||[]];q.verified=false;
  d.rows.splice(+i+1,1);restoreEdit80(d);checkpoint80()
 };

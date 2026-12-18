@@ -1434,7 +1434,13 @@ function tick() {
     if (s.status === 'study' && el >= s.target) {
         const n = (s.pomoDone || 0) + 1;
         if (!commitStudy(d => { d.activeSession.pomoDone = n; })) return;
+        const stop=s.segments.at(-1).start+s.target;
         changeSession('rest');
+        // A suspended WebView may first tick long after the focus interval ended.
+        if(state.activeSession?.status==='rest'&&el>s.target+1000){
+          commitStudy(d=>{const segments=d.activeSession.segments;segments.at(-2).end=stop;segments.at(-1).start=stop});
+          render()
+        }
         const restMin = pomoRestMs(state.activeSession) / MIN;
         notify(L(`完成第 ${n} 个番茄，休息 ${restMin} 分钟。`, `Pomodoro ${n} done — take a ${restMin}-minute break.`));
     } else if (s.status === 'rest' && el >= pomoRestMs(s) && s.restAlertFor !== s.segments.length) {
@@ -2251,6 +2257,13 @@ function scoresPanel() {
     const short = e => e.name.length > 6 ? e.name.slice(0, 6) + '…' : e.name;
     const chart = list.length > 1 ? lineChart(list.map(e => ({ v: totalOf(e), label: e.name + ' ' + e.date, short: short(e) })), { target: tTotal && list.every(e => fullOf(e) === lf) ? tTotal : null, label: L('总分趋势', 'Total score trend') })
         : `<p class="muted">${L('再记一次考试，就能看到趋势线。', 'Add one more exam to see the trend.')}</p>`;
+    const ratePoints=list.filter(e=>fullOf(e)>0).map(e=>({v:Math.round(1000*totalOf(e)/fullOf(e))/10,label:e.name+' '+e.date,short:short(e)}));
+    const percentiles=['class','grade'].map(k=>{
+      const n=latest[k+'Size'],r=latest[k+'Rank'];
+      if(!n||!r||n<r)return '';
+      return '<p>'+(k==='class'?L('班级','Class'):L('年级','Grade'))+' · '+r+' / '+n+' · '+L('百分位 ','Percentile ')+fmt(100*(n-r)/n)+'%</p>'
+    }).join('');
+    const rateChart=ratePoints.length>1?'<h3>'+L('得分率趋势（%）','Score rate (%)')+'</h3>'+lineChart(ratePoints,{label:L('得分率','Score rate')}):'';
     const rankCharts = [['classRank', L('班级排名', 'Class rank')], ['gradeRank', L('年级排名', 'Grade rank')]].map(([key, label]) => {
         const points = list.map(e => ({ v: Number.isSafeInteger(+e[key]) && +e[key] > 0 ? +e[key] : null, label: e.name + ' ' + e.date, short: short(e) }));
         if (!points.some(p => p.v != null)) return '';
@@ -2275,7 +2288,9 @@ function scoresPanel() {
       <div class="gk-summary"><div class="gk-latest"><span class="muted" data-user-text>${esc(latest.name)} · ${latest.date}</span><div class="gk-total"><strong>${fmt(lt)}</strong><span>/ ${fmt(lf)}</span></div>
         <p>${prev ? totalDelta + ' ' + L('比上次（' + esc(prev.name) + '）', 'vs last (' + esc(prev.name) + ')') : L('第一次记录', 'First record')}</p></div>
         <div class="gk-ranks">${rankBit('classRank', L('班级排名', 'Class rank'))}${rankBit('gradeRank', L('年级排名', 'Grade rank'))}<p><b>${L('得分率', 'Score rate')}</b>${Math.round(lt / lf * 100)}%</p></div></div>
-      ${weakHTML}
+      ${latest.target100?'<p>'+L('目标总分 ','Target ')+latest.target100+' · '+L('距目标 ','Gap ')+fmt(latest.target100-lt)+'</p>':''}
+      ${percentiles?percentiles+'<small>'+L('百分位 =（实际参考人数 − 排名）÷ 实际参考人数 × 100%。班级和年级分别计算，不含本人，不推算缺失数据。','Percentile = (participants − rank) / participants × 100%. Each group uses its own attendance.')+'</small>':''}
+      ${weakHTML}${rateChart}
       <h3>${L('总分趋势', 'Total score trend')}</h3>${chart}
       <h3>${L('排名趋势', 'Rank trends')}</h3>${rankCharts || `<p class="muted">${L('添加或编辑考试，填入班级或年级排名即可查看。', 'Enter a class or grade rank when adding or editing an exam.')}</p>`}
       <h3>${L('分科', 'By subject')}</h3><div class="gk-sub-grid">${cards}</div>
@@ -2286,7 +2301,7 @@ function openExamDialog(id) {
     const e = id ? (state.examScores || []).find(x => x.id === id) : null;
     const base = isHigh() ? comboSubjects() : (typeof activeSubjects === 'function' ? activeSubjects() : []);
     const prev = exams().at(-1);
-    const rowsData = e ? e.scores : (base.length ? base : examSubjects(exams())).map(s => ({ subject: s, score: '', full: scoreOf(prev || {}, s)?.full || (isHigh() ? defaultFull(s) : 100) }));
+    const rowsData = e ? (e.scores||[]) : (base.length ? base : examSubjects(exams())).map(s => ({ subject: s, score: '', full: scoreOf(prev || {}, s)?.full || (isHigh() ? defaultFull(s) : 100) }));
     const row = (r = { subject: '', score: '', full: 100 }) => `<div class="gk-row"><input class="gk-sub" maxlength="12" value="${esc(r.subject)}" aria-label="${L('科目', 'Subject')}" placeholder="${L('科目', 'Subject')}"><input class="gk-score" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(r.score)}" aria-label="${L('得分', 'Score')}" placeholder="${L('得分', 'Score')}"><span>/</span><input class="gk-full" type="number" inputmode="decimal" min="1" step="1" value="${esc(r.full)}" aria-label="${L('满分', 'Full marks')}"><button type="button" class="gk-icon" data-gk-row-del aria-label="${L('移除这一科', 'Remove subject')}">×</button></div>`;
     const dg = document.createElement('dialog'); dg.className = 'gk-dialog';
     dg.innerHTML = `<form><h2>${e ? L('编辑考试', 'Edit exam') : L('添加考试', 'Add exam')}</h2>
@@ -2298,6 +2313,7 @@ function openExamDialog(id) {
       <button type="button" data-gk-row-add>${L('＋ 添加科目', '+ Add subject')}</button>
       <div class="formgrid"><label>${L('班级排名（可选）', 'Class rank (optional)')}<input type="number" min="1" step="1" name="classRank" value="${esc(e?.classRank || '')}"></label>
       <label>${L('年级排名（可选）', 'Grade rank (optional)')}<input type="number" min="1" step="1" name="gradeRank" value="${esc(e?.gradeRank || '')}"></label></div>
+      <div class="formgrid">${[['classSize',L('班级参考人数','Class participants')],['gradeSize',L('年级参考人数','Grade participants')],['target100',L('目标总分','Target total')]].map(([key,title])=>`<label>${title}<input type="number" min="1" step="${key==='target100'?0.5:1}" name="${key}" value="${esc(e?.[key]||'')}"></label>`).join('')}</div>
       <p class="gk-err" role="status"></p>
       <div class="button-row gk-actions"><button type="button" data-gk-close>${L('取消', 'Cancel')}</button><button class="primary" type="submit">${L('保存', 'Save')}</button></div></form>`;
     document.body.append(dg);
@@ -2325,11 +2341,15 @@ function openExamDialog(id) {
         }
         if (!scores.length) { err.textContent = L('至少填写一科分数。', 'Enter at least one score.'); return; }
         const rank = k => { const v = Math.round(+f.get(k)); return v > 0 ? v : null; };
+        const target100=+f.get('target100')||null;
+        if(['class','grade'].some(k=>rank(k+'Size')&&rank(k+'Rank')>rank(k+'Size'))||target100>scores.reduce((n,s)=>n+s.full,0)){
+          err.textContent=L('排名不得大于参考人数，目标不得超过满分。','Check the rank, participation and target.');return
+        }
         const ok = commitStudy(d => {
             d.examScores = Array.isArray(d.examScores) ? d.examScores : [];
             let x = e && d.examScores.find(z => z.id === e.id);
             if (!x) { x = { id: uid(), createdAt: Date.now() }; d.examScores.push(x); }
-            Object.assign(x, { name, date, scores, classRank: rank('classRank'), gradeRank: rank('gradeRank'), stage: isHigh() ? 'high' : 'uni', updatedAt: Date.now() });
+            Object.assign(x, { name, date, scores, target100, classSize:rank('classSize'), gradeSize:rank('gradeSize'), classRank: rank('classRank'), gradeRank: rank('gradeRank'), stage: isHigh() ? 'high' : 'uni', updatedAt: Date.now() });
         });
         if (ok) { close(); render(); toast(L('考试成绩已保存。', 'Exam saved.')); }
     };
@@ -2889,6 +2909,7 @@ async function runQuestion(id, kind, { textOnly = false } = {}) {
     if (results.get(id)?.phase === 'running') return;
     if (!configured()) { results.set(id, { kind, phase: 'setup' }); return refreshAssist(id); }
     if (!textOnly && imageOnly(q)) { results.set(id, { kind, phase: 'image' }); return refreshAssist(id); }
+    if (!confirm(L('将题干、选项和相关作答文字发送给已配置的 AI 服务，继续？','Send question text, options and related answers to the configured AI service?'))) return;
     if (!budgetGate()) return;
     if (typeof saveCurrentDraft === 'function' && !saveCurrentDraft()) return;
     const ctrl = new AbortController(), r = { kind, phase: 'running', text: '', ctrl };
@@ -2978,6 +2999,7 @@ function similarDialog(id) {
     $d('#aiSimGo').onclick = async () => {
         if (ctrl) { ctrl.abort(); return; }
         if (!budgetGate()) return;
+        if(!confirm(L('将原题文字发送给已配置的 AI 生成同类题，继续？','Send the original question text to generate practice questions?')))return;
         const n = Number($d('#aiSimCount').value) || 3, type = $d('#aiSimType').value, level = $d('#aiSimLevel').value;
         ctrl = new AbortController();
         $d('#aiSimGo').textContent = L('取消生成', 'Cancel'); $d('#aiSimList').innerHTML = ''; $d('#aiSimAddRow').hidden = true;

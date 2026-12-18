@@ -1,6 +1,6 @@
 
 // 0.5 • local practice studio
-const levelLabels=['还不会','看懂解析','独立完成','反复答对','稳定掌握'],intervals50=[1,2,4,8,21];
+const levelLabels=['还不会','看懂解析','独立完成','反复答对','稳定掌握'],intervals50=[1,3,7,10,15];
 const levelOf=q=>masteredQuestion(q)?5:Math.min(4,Number(q.level50)||1);window.levelShown50=levelOf;
 function markLevel(q,n,at,source){
  q.level50=n;q.levelAt50=at;q.mastered=q.slain=n===5;q.mastery=q.mastered?'mastered':'learning';
@@ -13,7 +13,7 @@ window.levelResult50=(d,a)=>{
  if(!q.level50&&!prior.some(wasWrongAttempt)&&a.result!=='wrong')return;
  updateArchive70(q,a,prior);
  const t=a.assessedAt||a.at,level=levelOf(q);
- const n=a.result==='wrong'?Math.max(1,Math.min(2,level-1)):level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
+ const n=a.result==='wrong'?1:level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
  markLevel(q,n,t,'答题');(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
 };
 window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评');(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
@@ -285,7 +285,7 @@ function manageQuestions(merge,selectedId){
  '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),primary('apply52','合并'))+'</div>':
  hint('当前筛选范围 · 最近入库的排在前面。点题图可展开查看。')+
  '<input id="search51" type="search" placeholder="搜索题干、项目、知识点" aria-label="搜索题目"><div id="rows51"></div>'+
- '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),xn('tag70','添加考点'),xn('project70','设项目'),xn('delete51','删除所选','','fremove'))+'</div>','manage51');
+ '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),xn('tag70','添加考点'),xn('project70','设项目'),xn('copySelection','复制所选'),xn('delete51','删除所选','','fremove'))+'</div>','manage51');
  const picks=new Set(selectedId?[selectedId]:[]), list=$('#rows51'),search=$('#search51'),del=$(merge?'[data-x=apply52]':'[data-x=delete51]');
  const source=$('#source52',dlg),select=$('[data-set-mode]',dlg);
  if(merge){
@@ -329,8 +329,14 @@ function manageQuestions(merge,selectedId){
     else q.notebookProject=v
   }})){leave();toast('已更新 '+picks.size+' 道题')}
  };
+ acts.copySelection=()=>{
+  if(!picks.size)return note('请先选择题目');
+  const name=prompt('复制到新试卷，原题及历史保留。请输入卷名')?.trim();if(!name)return;
+  const g={id:uid(),name};
+  if(storeData(d=>{let n=0;for(const q of d.questions)if(picks.has(q.id))linkPaper(q,g,n++)})){leave();toast('已复制到新试卷')}
+ };
  acts.delete51=()=>removeQuestions51(picks);
- onClose=()=>{for(const key of ['apply52','next51','prev51','select51','clear51','tag70','project70','delete51'])delete acts[key]};
+ onClose=()=>{for(const key of ['copySelection','apply52','next51','prev51','select51','clear51','tag70','project70','delete51'])delete acts[key]};
  draw()
 };
 function purgeRecord(d,key){
@@ -351,7 +357,7 @@ function binRows50(){
  return list.sort((a,b)=>b.t-a.t)
 }
 function bin50(){
- const list=binRows50();panel('回收站',hint('移出的错题可恢复到错题本，题库和资料删除后保留 30 天。超过期限后下次打开应用时清理。历史作答统计保留。')+(list.map(r=>{
+ const list=binRows50();panel('回收站',paperTrash()+hint('移出的错题可恢复到错题本，题库和资料删除后保留 30 天。超过期限后下次打开应用时清理。历史作答统计保留。')+(list.map(r=>{
  const id=JSON.stringify([r.k,r.id]);return `<article class="xbox"><small>${({question:'题库',note:'错题本',clip:'资料'})[r.k]} · 剩余 ${Math.max(0,30-Math.floor((now()-r.t)/dayMs))} 天</small><p>${E(r.title.slice(0,110))}</p>${row(xn('recover50','恢复',id),xn('purge50','彻底移出',id))}</article>`
  }).join('')||'<div class="xbox">还没有移出的内容</div>')+row(xn('restore','从校验备份恢复'),xn('backup','下载校验备份')),'trash')
 }
@@ -390,7 +396,7 @@ acts.lex50=id=>{
  const d=dialog50('题目词汇',`<div class="ftool">${found.slice(0,180).map(k=>`<button data-lex="${E(k)}">${E(k)}</button>`).join('')}</div>`);d.onclick=e=>{const k=e.target.dataset.lex;if(k)lookup50(k,id)}
 };
 function search50(){
- panel('全局搜索',`<input id="find50" type="search" placeholder="搜索功能、试卷、题目、单词或资料"><div class="ftool">${['全部','功能','试卷','题目','错题','单词','资料','卡片','笔记','待办'].map((t,i)=>`<button data-filter="${t}" class="${i?'':'fsel'}">${t}</button>`).join('')}</div><div id="matches50"></div>`,'find');
+ panel('全局搜索',`<input id="find50" type="search" placeholder="搜索功能、试卷、题目、单词或资料"><div class="ftool">${['全部','收藏','最近','试卷','题目','错题','单词','词书','笔记','待办','考试','功能','资料','卡片'].map((t,i)=>`<button data-filter="${t}" class="${i?'':'fsel'}">${t}</button>`).join('')}</div><div id="matches50"></div>`,'find');
  const mistakes=new Set(mistakeEntries().map(r=>r.q.id)),answers=new Map(state.attempts.map(a=>[a.id,a.questionId]));
  const entries=[],add=(kind,id,title,extra='',act='')=>entries.push({kind,id,title,extra,act,query:norm(title+' '+extra)});
  for(const [key,[,cn,en,,tags]] of entries61)if(key!=='find50'){
@@ -399,20 +405,44 @@ function search50(){
  for(const g of groups60())add('试卷',g.id,g.name,[g.folder,g.chapter].filter(Boolean).join(' · '),'openSet52');
  for(const q of state.questions.filter(live50))add(mistakes.has(q.id)?'错题':'题目',q.id,q.stem,[q.subject,...topics(q),q.notebookProject,q.explanation,...(q.options||[]).map(o=>o.text)].filter(Boolean).join(' · '),'open50');
  for(const w of words())add('单词',wordKey(w),w.word,wordGloss(w),'info');
+ for(const b of state.wordBooks||[])add('词书',b.id,b.name,'','book');
+ for(const e of state.examScores||[])add('考试',e.id,e.name,[e.date,...(e.scores||[]).map(s=>s.subject+' '+s.score+'/'+s.full)].join(' · '),'scoreInfo');
+ for(const q of state.questions)if(q.reflection100&&!q.binAt)add('笔记',q.id,q.stem,q.reflection100.thinking+' '+q.reflection100.note,'open50');
+ for(const w of words())if(w.notes100)add('笔记',wordKey(w),w.word,w.notes100,'info');
  for(const c of state.clips50||[])if(!c.binAt)add('资料',c.id,c.name,(c.tags||'')+' '+c.text,'clip50');
  for(const c of state.studyCards||[])add('卡片',c.id,c.front,c.back,'findCard50');
+ for(const m of personal80())add('笔记',m.id,m.title,m.body||'','showMemo100');
  for(const t of state.tasks) add('待办',t.id,t.title,t.date+' '+(t.notes||''),'task50');
  for(const r of state.errorLogs||[]){const id=answers.get(r.id),q=queryQ(id);if(q&&!q.binAt)add('笔记',id,r.note||r.reasons.join('、'),r.reasons.join('、')+' '+q.stem,'open50')}
+ const saved=new Set([...paperPrefs70().star,...state.questions.filter(q=>q.favorite).map(q=>q.id),...words().filter(w=>w.savedWord).map(wordKey),...state.tasks.filter(t=>t.star100).map(t=>t.id)]);
+ const recent=get('order70',[]).map(r=>r.id);
+ const input=$('#find50');
+ input.insertAdjacentHTML('afterend','<div class="xrow" id="history100"></div>');
+ const history=get('history100',[]);
+ $('#history100').innerHTML=history.map((v,i)=>xn('recall100',v,i)).join('')+(history.length?xn('resetHistory','清除历史'):'');
+ acts.recall100=i=>{input.value=history[i];draw()};
+ acts.resetHistory=()=>{put('history100',null);search50()};
  let filter='全部',cap=30;
- const draw=()=>{const val=norm($('#find50').value),list=entries.filter(x=>(filter!=='全部'||val||x.kind!=='功能')&&(filter==='全部'||filter===x.kind||filter==='题目'&&x.kind==='错题')&&x.query.includes(val));
- $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${E(v.title.slice(0,90))}</strong><span>${E(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
+ const highlight=text=>{
+  const key=input.value.trim().toLowerCase(),i=key?text.toLowerCase().indexOf(key):-1;
+  return i<0?E(text):E(text.slice(0,i))+'<mark>'+E(text.slice(i,i+key.length))+'</mark>'+E(text.slice(i+key.length))
+ };
+ onClose=()=>{const v=input.value.trim().slice(0,60);if(v)put('history100',set([v,...get('history100',[])]).slice(0,6));delete acts.recall100;delete acts.resetHistory};
+
+ const draw=()=>{const val=norm($('#find50').value),list=entries.filter(x=>(filter!=='全部'||val||x.kind!=='功能')&&(filter==='全部'||filter==='收藏'&&saved.has(x.id)||filter==='最近'&&recent.includes(x.id)||filter===x.kind||filter==='题目'&&x.kind==='错题')&&x.query.includes(val));
+ if(filter==='最近')list.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id));
+ $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
  if($('#findMore'))$('#findMore').onclick=()=>{cap+=40;draw()}
  };
  all('[data-filter]',dlg).forEach(b=>b.onclick=()=>{filter=b.dataset.filter;all('[data-filter]',dlg).forEach(a=>a.classList.toggle('fsel',a===b));cap=30;draw()});
  $('#find50').oninput=()=>{cap=30;draw()};draw();$('#find50').focus()
 }
 acts.find50=search50;acts.findCard50=id=>{cardList=state.studyCards.filter(c=>c.id===id);cardIndex=0;reviewCard()};
-acts.task50=id=>{const t=state.tasks.find(t=>t.id===id);if(t)panel('待办详情',`<h3>${E(t.title)}</h3><small>${E(t.date)}</small><p>${E(t.notes)}</p>`)};
+acts.task50=id=>{
+ const t=state.tasks.find(t=>t.id===id);if(!t)return;
+ recent70('task',id);
+ panel('待办详情',`<h3>${E(t.title)}</h3><small>${E(t.date)}</small><p>${E(t.notes)}</p>`+row(planTarget(t)?primary('openLinked','开始学习',id):'',xn('plan','学习计划'),xn('pinTask',t.star100?'取消收藏':'收藏',id)),'task')
+};
 function clipList50(){
  const cs=(state.clips50||[]).filter(c=>!c.binAt);
  panel('学习资料',row(primary('materials','导入资料'),xn('find50','搜索'),xn('bin50','回收站'))+hint('保留核对后的文字，可用于查词、拆题和制作卡片。原文件请另行保存。')+cs.map(c=>`<article class="xbox"><b>${E(c.name)}</b>${hint(c.tags+' · '+c.text.length+' 字')}${row(xn('clip50','打开',c.id),xn('clipBin50','移入回收站',c.id))}</article>`).join(''),'clips')
@@ -456,7 +486,7 @@ function featureEnhance(root){
  const dif=difficulty50();for(const b of all('.pb-row[data-pb-id]')){const q=queryQ(b.dataset.pbId);if(q&&$('small',b))$('small',b).textContent+=' · '+dif(q)}}
  typeset50($('.pb-page,.nb-page',root))
 }
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')){e.preventDefault();search50()}})
+document.addEventListener('keydown',e=>{if(!e.target.closest('input,textarea,select,[contenteditable]')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('dialog[open]')){e.preventDefault();search50()}})
 
 acts.match50=()=>{
  const pairs=new Map(),raw=$('#keys50').value.trim().replace(/(\d+)[．.、:：)）\s]+([a-hA-H√×]+)(?=\s+\d+)/g,'$1.$2\n');
@@ -502,7 +532,7 @@ function cleanPage50(){
  ctx.putImageData(p,0,0);return c
 }
 acts.allScan50=()=>withScan50(async(update,alive,gate)=>{
- const flags=['cleanInk','light50','doSplit'].map(id=>[id,$('#'+id).checked]);
+ const flags=['cleanInk','light50','doSplit','keepOriginal'].map(id=>[id,$('#'+id).checked]);
  while(src&&alive()){
  await gate();
  update('正在处理第 '+(atPhoto+1)+' / '+photoQueue.length+' 页');
@@ -531,7 +561,7 @@ acts.adjust50=()=>{
  $('#boxUndo',ui).onclick=()=>{ops.pop();paint()};$('#boxReset',ui).onclick=()=>{ops=[];paint()};
  $('#boxSave',ui).onclick=async()=>{
  const imgs=boxes().length?boxes().map(o=>{const [x,y,l,t]=area(o),p=canvas(l,t);p.getContext('2d').drawImage(base,x,y,l,t,0,0,l,t);return p}):segments(base,$('#doSplit').checked);
- bound.push([drafts.length,atPhoto]);drafts.push(...imgs.map(i=>({image:i.toDataURL('image/jpeg',.9),stem:'',origin60:photoQueue[atPhoto]?.origin60})));ui.close();await acts.skipPhoto()
+ const original100=await originalPhoto();if(mode!=='scan')return;bound.push([drafts.length,atPhoto]);drafts.push(...imgs.map(i=>({original100,image:i.toDataURL('image/jpeg',.9),stem:'',origin60:photoQueue[atPhoto]?.origin60})));ui.close();await acts.skipPhoto()
  };paint()
 };
 

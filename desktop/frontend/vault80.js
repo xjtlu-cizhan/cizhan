@@ -84,7 +84,7 @@ const crypto80=window.crypto80=(()=>{
   }
  }
 })();
-const extraKey80=k=>/^(?:groupAnswer52\.|conf80\.|page60[\da-f]{64}$|bm80\.[\da-f]{64}$|notes80$|courses80$)/.test(k);
+const extraKey80=k=>/^(?:paperAnswer100\.|run$|lastSet61$|layout70$|position100\.|scratch100\.|groupAnswer52\.|conf80\.|page60[\da-f]{64}$|bm80\.[\da-f]{64}$|notes80$|courses80$)/.test(k);
 acts.move80=async()=>{
  const p=pageSeq,docs=await catalog60();if(p!==pageSeq)return;
  panel('资料备份与迁移','<div class="hero80"><strong>学习记录 ＋ 阅读资料</strong>'+hint('包含题库、错题、词本、个人知识笔记、课程目标、书架 PDF、批注、书签和录入草稿。独立媒体库、计时中的模考和密码不包含在内。')+'</div>'+
@@ -125,7 +125,14 @@ async function migration80(file){
   let obj=JSON.parse(await file.text());
   if(obj.format==='campusdesk.aes.8')obj=JSON.parse(await crypto80.unseal(obj,pass));
   if(obj.format!=='campusdesk.move.8'||await checksum(obj.content)!==obj.sha256)throw Error('格式不符或内容损坏');
-  const data=JSON.parse(obj.content),d=normalizeState(data.study),pdfs=[];
+  const data=JSON.parse(obj.content);
+  if(!Array.isArray(data?.study?.questions)||!Array.isArray(data.study.words)||
+    !['files','pages','extras'].every(k=>Array.isArray(data[k])&&data[k].every(pair=>Array.isArray(pair)&&typeof pair[0]==='string'&&pair.length>=2)))throw Error('迁移包结构错误');
+  for(const [k,v] of data.extras){
+   if(!extraKey80(k)||(/^(notes80|courses80|bm80[.])/.test(k)&&!Array.isArray(v)) ||
+      (k==='run'&&(!Array.isArray(v?.ids)||!Array.isArray(v.a)||v.a.length!==v.ids.length)))throw Error('无效记录 '+k)
+  }
+  const d=normalizeState(data.study),pdfs=[];
   for(const [id,name,str] of data.files){
    const bytes=bytes70(str),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
    if(hash!==id)throw Error('PDF 校验失败');

@@ -75,12 +75,12 @@ function studio90(main,pb,nb,word,screen){
     if(empty)empty.textContent=t90('暂无匹配的收藏。可以在「我的试卷」中收藏试卷，也可以在答题时收藏单题。','No matches. Save a paper or a question to find it here.')
    }
    const map=new Map();
-   for(const q of state.questions)if(q.set52&&!q.binAt)map.set(q.id,q.set52.id);
+   for(const q of state.questions)if(q.set52&&!q.binAt)map.set(q.id,window.paperLinks(q).map(g=>g.id));
    const stats=new Map();
    for(const a of state.attempts){
-    const id=map.get(a.questionId);if(!id||!graded60(a))continue;
+    if(!graded60(a))continue;for(const id of map.get(a.questionId)||[]){
     if(!stats.has(id))stats.set(id,[]);
-    stats.get(id).push(a)
+    stats.get(id).push(a)}
    }
    for(const card of all('.setCard',pb)){
     const rows=stats.get(card.dataset.id);

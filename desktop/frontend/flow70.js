@@ -25,6 +25,10 @@ function recentBar70(){
  const paperMap=new Map(groups60().map(p=>[p.id,p.name]));
  const books=new Map((state.wordBooks||[]).map(b=>[b.id,b.name]));
  const history=get('order70',[]).map(({type,id})=>{
+  if(type==='task'||type==='note'){
+   const task=type==='task',title=task?state.tasks.find(t=>t.id===id)?.title:queryQ(id)?.stem;
+   return title?xn(task?'task50':'open50',title.slice(0,35),id):''
+  }
   const paper=type==='set',name=paper?paperMap.get(id):books.get(id);
   return !name?'':'<button data-x="'+(paper?'openSet52':'book')+'" data-id="'+E(id)+'">'+ico61(paper?'notes':'words',18)+'<span>'+E(name)+'</span></button>'
  }).filter(Boolean).slice(0,4);

@@ -14,6 +14,25 @@ try{
  await new Promise((ok,fail)=>{const tx=db.transaction('app'),r=tx.objectStore('app').openCursor();
  r.onsuccess=()=>{const c=r.result;if(c){cache.set(c.key,c.value);c.continue()}};
  tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)});
+ // Snapshot before any 1.0 migration writes. Never overwrite this recovery point.
+ const primary='wbshare-campus-v1',snapshot=primary+'-before-1.0';
+ const old=cache.get(primary)??localStorage.getItem(primary);
+ if(old && !cache.has('_campus100')){
+   const previous=JSON.parse(old);
+   if(!previous||typeof previous!=='object'||Array.isArray(previous))throw Error('旧版数据格式异常');
+   await new Promise((ok,fail)=>{
+     const tx=db.transaction('app','readwrite'),store=tx.objectStore('app');
+     store.add(old,snapshot);store.add(true,'_campus100');
+     tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);
+   });
+   cache.set(snapshot,old);
+ }else if(!old && !cache.has('_campus100')){
+   await new Promise((ok,fail)=>{
+     const tx=db.transaction('app','readwrite');
+     tx.objectStore('app').put(true,'_campus100');
+     tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
+   })
+ }
  let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
  const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
  function flush(){

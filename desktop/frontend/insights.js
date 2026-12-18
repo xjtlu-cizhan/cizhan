@@ -109,7 +109,7 @@ acts.space60=async()=>{
  panel('本机空间与备份',hint('浏览器估算占用 '+(size?mb(size.usage):'未知')+' · PDF 原件 '+mb(docs.reduce((s,f)=>s+f.size,0)))+
  row(xn('docs60','管理 PDF'),xn('bin50','回收站'),xn('duplicate60','查找重复题'),xn('clean60','清理失效答题草稿'))+
  '<h3>自动备份 · 最近 7 个备份日</h3>'+hint('本机每日生成一份，同日手动备份会更新当天版本。未提交的草稿、PDF 原件和批注需另行保存。')+
- row(primary('backup','导出校验备份'),xn('restore','导入备份'),xn('snapshot60','立即备份'))+
+ (deskDB.read(KEY+'-before-1.0')?row(xn('rollback100','恢复升级前学习库')):'')+row(xn('move80','完整备份与恢复（含 PDF）'),primary('backup','导出校验备份'),xn('restore','导入备份'),xn('snapshot60','立即备份'))+
  history.map(h=>'<div class="xline">'+E(h.date)+' · '+mb(h.size)+row(xn('getBackup60','下载',h.date),xn('restore70','恢复',h.date))+'</div>').join('')+
  row(xn('updates','检查更新'),xn('prefs','外观偏好')),'space60')
 };
