@@ -12,7 +12,8 @@ def err(e):
  errors.append(str(e));print('ERR',e,e.stack[:420])
 page.on('pageerror',err)
 if int(sys.argv[1])<=700:page.add_init_script("Object.defineProperty(navigator,'userAgent',{value:'Android'})")
-page.goto(Path('desktop/dist/index.html').resolve().as_uri())
+app_url=os.getenv('DESK_URL') or Path('desktop/dist/index.html').resolve().as_uri()
+page.goto(app_url)
 page.wait_for_function("typeof state!=='undefined' && !!document.querySelector('.xplan')",timeout=10000)
 ev=page.evaluate
 def shot(n):

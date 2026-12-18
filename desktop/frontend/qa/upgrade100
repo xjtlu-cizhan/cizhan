@@ -1,0 +1,25 @@
+# Supply the 0.9.0 npm run web output via DESK_BASE. Reuse the same origin and database.
+from base64 import b64encode
+url=page.url
+base=Path(os.environ['DESK_BASE'])
+page.route(url,lambda route:route.fulfill(path=base,content_type="text/html"))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+assert ev("""commitStudy(d=>{
+ d.questions[0].images=['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlJkAAAAASUVORK5CYII='];
+ d.questions[0].set52={id:'legacy',name:'春季练习'};
+ d.settings.suite={goals:[7,8,9,10,11]};
+ d.examScores=[{name:'阶段考',id:'first',score:72,fullScore:90,subject:'数学',date:'2026-04-24'}];
+ d.words[0].savedWord=true
+})""")
+ev("localStorage.setItem('desk40.groupAnswer52.q0','[\"B\"]')")
+page.wait_for_function("!deskDB.pending")
+before=ev("[state.questions,state.attempts,state.words[0],state.examScores,state.settings.suite]")
+page.unroute(url)
+page.reload()
+page.wait_for_selector('.xplan')
+assert before==ev("[state.questions,state.attempts,state.words[0],state.examScores,state.settings.suite]")
+tab('practice');x('openSet52')
+assert page.is_checked('[name=choice52-0][value=B]')
+print("UPGRADE PASS")
