@@ -28,7 +28,7 @@ function enhance80(pb,nb,word,screen){
 acts.dismiss80=()=>{put('seen80',true);$('.banner80')?.remove()};
 acts.whats80=()=>{
  acts.dismiss80();
- panel('新版指南 · 0.9.0','<div class="hero80"><strong>新版学习中心</strong><p>首页点任务开始学习，右上角「＋」录入材料。在刷题页切换试卷、题目与收藏。点学习中心可搜索统计、目标和资料。</p><strong>从试卷到复习</strong><p>选择试卷和答案，核对后保存。打开「我的试卷 → 管理 → 小问与分值」，输入 3+5 即可分开作答。交卷后按步骤给分。</p></div>'+
+ panel('新版指南 · 1.0.0','<div class="hero80"><strong>新版学习中心</strong><p>首页点任务开始学习，右上角「＋」录入材料。在刷题页切换试卷、题目与收藏。点学习中心可搜索统计、目标和资料。</p><strong>从试卷到复习</strong><p>选择试卷和答案，核对后保存。打开「我的试卷 → 管理 → 小问与分值」，输入 3+5 即可分开作答。交卷后按步骤给分。</p></div>'+
  quickButton70('pair80','pdf','试卷与答案配对','多份 PDF、双栏切题、继续录入')+quickButton70('inbox80','list','待核对','找回猜对的题与校订记录')+
  quickButton70('know80','notes','知识库','反例、公式、关联题、记忆卡')+quickButton70('insight80','weekly','学习诊断','首答、复发、用时与错因')+
  quickButton70('move80','data','资料迁移','含 PDF 原件和阅读批注')+hint('电脑快捷键：Alt + I 配对录入，Alt + K 知识库，Alt + G 目标成绩。首页常用工具可拖动排序。'),'guideVersion80')
@@ -56,7 +56,7 @@ acts.limits80=()=>{
 acts.tutor80=id=>{
  const q=queryQ(id),prompts=['只给出第一个必要提示，先提一个引导问题，不给出答案。','判断命题是否成立。若不成立给最简单的反例并逐项验证；若成立则解释条件。','按入门、标准、深入三档解释核心知识点，列出使用条件。','保留数学公式与原文，逐句中英对照翻译。','改变条件或解题角度，设计两道同考点变式，单列答案与校核。'];
  panel('AI 引导','<article class="xbox">'+E(q.stem)+'</article>'+hint('使用题干与选项文字。图片题请先识别或补全题干。')+row(...['只提示一步','寻找反例','分层讲解','双语翻译','变式训练'].map((s,i)=>xn('assist80',s,i)),xn('limits80','AI 用量')),'tutor80');
- acts.assist80=i=>aiRead(prompts[i],qtext(q))
+ acts.assist80=i=>aiRead(prompts[i],qtext(q),id)
 };
 // General vocabulary practice uses only the selected book.
 const usage80=[

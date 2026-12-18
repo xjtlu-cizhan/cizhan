@@ -1,0 +1,89 @@
+body.desk36:not(.xnight){--ink:#1d2939;--sub:#667085;--pine:#087f70;--mint:#e6f5f1;--soft:#f6f8fa;--edge:#e2e8ec}
+.desk36 :is(button,a,summary,input,textarea,select):focus-visible{outline:3px solid #299e9a;outline-offset:2px}
+.desk36 :is(.hero90,.review90){background:var(--main)!important}
+.desk36 .hero90 .hills90{opacity:.88}
+.desk36 .due100{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.desk36 .due100 button,.desk36 .agenda100 button{display:flex;align-items:center;gap:10px;padding:14px 16px;text-align:left;border-radius:14px;color:var(--pine);min-height:54px}
+.desk36 :is(.due100,.agenda100) button span{flex:1;color:var(--ink);font-size:15px;min-width:0}
+.desk36 .due100 b{font:700 22px Arial;color:var(--pine)}
+.desk36 .agenda100,.desk36 .advice100{padding:4px 16px;background:var(--paper);border:1px solid var(--edge);border-radius:16px;margin-bottom:14px}
+.desk36 .agenda100 button{width:100%;padding:14px 0;border:none;gap:14px;border-radius:0}
+.desk36 .agenda100 button+button{border-top:1px solid var(--edge)}
+.desk36 .agenda100 button span{display:grid;gap:4px}
+.desk36 .agenda100 small{font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desk36 .advice100 p{margin:0 0 10px;line-height:1.7;font-size:15px}
+.desk36 .intro100{display:flex;justify-content:space-between;margin-bottom:10px}
+.desk36 .intro100 button,#rail100{background:none;color:var(--pine);border:0}
+.desk36 aside nav .cd-weekly,.desk36 aside nav .cd-chart,.desk36 aside .sidebottom .quote-actions{display:none!important}
+.desk36 #rail100{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px;flex-shrink:0;margin-top:8px}
+.desk36:not(.compact100) #rail100 svg{transform:rotate(180deg)}
+.desk36 .workbench-header-actions button.add70{width:auto;padding:0 12px;display:flex;align-items:center;gap:4px}
+.desk36 .add70 span{font-size:15px}
+.desk36 aside nav small{padding:8px 14px 2px;margin:6px 0 0}
+.desk36 aside nav small:first-child{border:none;padding-top:0}
+.desk36 aside .brand{margin-bottom:14px}
+.desk36 aside nav{gap:2px!important}
+.desk36 aside nav button.cd-tab{min-height:42px;padding-block:6px}
+.desk36 #sx .xbody{overflow-wrap:anywhere}
+.desk36 #sx mark{color:#663e00;background:#ffe4a1}
+.desk36 .nb-row img{float:left;width:76px;height:58px;object-fit:cover;object-position:left top;border-radius:8px;margin-right:12px}
+.desk36 .nb-rates{display:grid!important;grid-template-columns:repeat(4,1fr)!important}
+.desk36 .nb-rates button{width:100%!important}
+.desk36 .nb-rates button small{white-space:normal}
+.desk36 .nb-row span{overflow-wrap:anywhere}
+.desk36 .setCard small{white-space:normal}
+.desk36 .setCard .cd-num{color:var(--pine)}
+.desk36 .xtop h2{overflow-wrap:anywhere}
+.desk36 .scratch100 textarea{min-height:110px}
+.desk36 .xtop time{white-space:nowrap;font-variant-numeric:tabular-nums}
+.desk36 .chart100{width:100%;height:auto;max-height:185px}
+.desk36 .chart100 text{fill:var(--ink);font:13px Arial}
+@media(min-width:701px){
+ body.desk36.compact100{--rail:80px}
+ .desk36.compact100 aside :is(.brand strong,small,button span),.desk36.compact100 aside .sidebottom:after{display:none!important}
+ .desk36.compact100 aside :is(.brand,button.cd-tab,#rail100){justify-content:center;padding-inline:0}
+ .desk36.compact100 aside button.cd-tab{min-height:44px}
+}
+@media(max-width:850px){
+ .desk36 #rail100 span{display:none}
+ .desk36 .workbench-header-actions button.add70 span{display:none}
+ .desk36 .workbench-header-actions button.add70{padding:0}
+}
+@media(max-width:700px){
+ .desk36 #rail100{display:none}
+ .desk36 .due100{gap:8px;margin-bottom:12px}
+ .desk36 .due100 button{gap:6px;padding:10px;min-height:52px}
+ .desk36 .due100 button span{font-size:14px}
+ .desk36 .due100 button svg:last-child{display:none}
+ .desk36 .nb-rates{grid-template-columns:1fr 1fr!important}
+ .desk36 .agenda100{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 10px}
+ .desk36 .agenda100 button{min-width:0;padding:10px 0;gap:5px}
+ .desk36 .agenda100 button+button{border:0}
+ .desk36 .agenda100 button>svg:last-child{display:none}
+ .desk36 .agenda100 small{font-size:12px}
+ body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert),body.desk36 :is(#content,#sx,.cd-sheet,dialog[open]) button,body.desk36 :is(#workbenchLanguage,aside nav button.cd-tab){min-height:44px!important;min-width:44px!important}
+ .desk36 .workbench-header-actions{gap:2px!important}
+ body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert){width:44px}
+ .desk36 .side90{display:contents}
+ .desk36 #content:has(.side90){display:flex;flex-direction:column}
+ .desk36 #content:has(.side90)>.xplan{display:contents}
+ .desk36 :is(.hero90,.resume61,.due100,.agenda100,.advice100,.intro100){order:-1}
+ .desk36 .hero90{order:-6}
+ .desk36 .resume61{order:-5}
+ .desk36 .due100{order:-4}
+ .desk36 .agenda100{order:-3}
+ .desk36 .advice100{order:-2}
+}
+@media(max-width:390px){body.desk36 main>header{flex-wrap:wrap}.desk36 .cd-date{display:none!important}}
+@media(prefers-reduced-motion:no-preference){.desk36.xmotion button{transition:background-color .18s,color .18s}}
+.desk36 .workbench-header-actions button.add70 span{color:white!important}
+.desk36 .agenda100 button.launch70{border-radius:0!important}
+.desk36 .cd-tab.cd-chart,.desk36 .cd-tab.cd-weekly{display:none}
+.desk36 .xbody [draggable]{cursor:grab}
+.desk36 .xbody [data-item] img{max-height:400px;object-fit:contain}
+.desk36 .xtop time{font-size:14px}
+.desk36 #sx .turn70{flex-wrap:wrap;gap:4px}
+.desk36 .workbench-header-actions button{min-height:44px}
+.desk36 .pb-page [data-task52]{min-width:0}
+.desk36 .xanswers{scroll-margin-block:72px}
+@media(max-width:365px){body.desk36 .workbench-header-actions{flex-wrap:wrap!important;max-width:100%}}

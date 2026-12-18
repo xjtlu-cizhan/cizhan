@@ -41,17 +41,17 @@
   }
   const modules={practice:'题库',words:'英语',notes:'错题本',clock:'计时',chart:'学习档案',scores:'成绩'};
   const core=['home','practice','words','notes'];
-  const extraLinks=()=>['clock','schedule','weekly','chart',...(state.settings.stage==='high'||state.settings.examTabUni?['scores']:[]),'health','ai','settings'];
-  const names=()=>({home:tr('首页','Home'),practice:tr('刷题','Practice'),words:tr('背单词','Words'),notes:tr('错题本','Mistakes'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('我的','Me'),bell:tr('提醒中心','Reminders')});
+  const extraLinks=()=>['clock','schedule','plan','scores','stats','ai','health','data','settings'];
+  const names=()=>({home:tr('今日','Today'),practice:tr('刷题','Practice'),words:tr('背单词','Words'),notes:tr('错题本','Mistakes'),plan:tr('学习计划','Planner'),stats:tr('学习统计','Statistics'),data:tr('数据管理','Data'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('我的','Me'),bell:tr('提醒中心','Reminders')});
   let selectedPage='home';
   function navBtn(k) {
     const active=selectedPage===k||(k==='more'&&!core.includes(selectedPage));
-    return `<button class="cd-tab cd-${k}" data-desk="${k}" ${active?'aria-current="page"':''}>${icon(k)}<span>${names()[k]}</span></button>`;
+    return `<button aria-label="${names()[k]}" title="${names()[k]}" class="cd-tab cd-${k}" data-desk="${k}" ${active?'aria-current="page"':''}>${icon(({plan:"list",stats:"chart"})[k]||k)}<span>${names()[k]}</span></button>`;
   }
   function moreMenu(){
     const dlg=document.createElement('dialog');
     dlg.className='cd-sheet';
-    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 0.9.0 Preview</small>`;
+    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 1.0.0</small>`;
     document.body.append(dlg);
     dlg.addEventListener('close',()=>dlg.remove());
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()});
@@ -62,6 +62,11 @@
     e.preventDefault();
     const k=target.dataset.desk;
     if(k==='more')return moreMenu();
+    if(['plan','stats','scores','data'].includes(k)&&!target.dataset.routeOnly){
+      if(!saveCurrentDraft())return;
+      if(k==='data')return one('#dataManagementGear')?.click();
+      return window.studyAction(k);
+    }
     if(k==='weekly'||k==='schedule'){const link=document.createElement('button');link.dataset[k==='schedule'?'ttOpen':'wsOpen']='';link.hidden=true;document.body.append(link);link.click();link.remove();return}
     if(!saveCurrentDraft())return;
     if(k==='notes')document.dispatchEvent(new Event(target.closest('.cd-tiles')?'desk-notebook-home':'desk-notebook-list'));
@@ -79,7 +84,8 @@
     document.body.dataset.screen=key;
     brand.innerHTML=`<i>${icon('words',23)}</i><strong>Campus Desk</strong>`;
     brand.dataset.desk='home';
-    nav.innerHTML=core.map(navBtn).join('')+navBtn('more')+`<small>${tr('学习中心','Study hub')}</small>`+extraLinks().map(navBtn).join('');
+    const label=(cn,en)=>'<small>'+tr(cn,en)+'</small>';
+    nav.innerHTML=label('学习中心','Study')+core.map(navBtn).join('')+navBtn('more')+label('学习工具','Tools')+extraLinks().slice(0,6).map(navBtn).join('')+label('个人管理','Personal')+extraLinks().slice(6).map(navBtn).join('')+navBtn('chart')+navBtn('weekly');
     const gear=one('#dataManagementGear');
     if(gear)gear.innerHTML=icon('data',18)+`<span>${tr('数据管理','Data')}</span>`;
     let title=key==='home'?tr('今日学习','Today'):names()[key];
@@ -240,7 +246,7 @@
       panel.classList.add('cd-reading');
       if(nb){
         panel.querySelectorAll('[data-nb-rate]').forEach(b=>{
-          const d=[1,2,4,8,21][+b.dataset.nbRate-1];
+          const d=[1,3,7,10,15][+b.dataset.nbRate-1];
           b.insertAdjacentHTML('beforeend',`<small>${tr(d===1?'明天复习':d+' 天后复习',d===1?'Tomorrow':'In '+d+' days')}</small>`)
         });
         const retry=one('[data-review-mistake]',panel);

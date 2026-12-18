@@ -2,7 +2,7 @@
  // All import paths use the same stable group identity, independent of the title.
  window.deskSets={
   fields(defaultName=''){
-   const groups=new Map(state.questions.filter(q=>q.set52&&!q.binAt).map(q=>[q.set52.id,q.set52.name]));
+   const groups=new Map(state.questions.filter(q=>q.set52&&!q.binAt).flatMap(q=>(window.paperLinks?.(q)||[q.set52]).map(g=>[g.id,g.name])));
    return `<div class="setFields"><label>保存方式<select data-set-mode>
     <option value="">单题保存</option><option value="+">合并为新题组</option>
     ${[...groups].map(([id,name])=>'<option value="'+esc(id)+'">加入 · '+esc(name)+'</option>').join('')}
@@ -11,13 +11,13 @@
   read(root){
    const select=root.querySelector('[data-set-mode]');
    if(!select?.value)return null;
-   if(select.value!=='+')return state.questions.find(q=>q.set52?.id===select.value)?.set52;
+   if(select.value!=='+')return state.questions.flatMap(q=>window.paperLinks?.(q)||[q.set52]).find(g=>g?.id===select.value);
    const name=root.querySelector('[data-set-name]').value.trim()||'练习 · '+today()+' · '+new Date().toTimeString().slice(0,8);
    return {id:uid(),name}
   }
  };
  const originalMatch=questionMatches;
- questionMatches=(q,p)=>originalMatch(q,q.set52&&p.query&&q.set52.name.toLowerCase().includes(p.query.trim().toLowerCase())?{...p,query:''}:p);
+ questionMatches=(q,p)=>originalMatch(q,q.set52&&p.query&&(window.paperLinks?.(q)||[q.set52]).some(g=>g.name.toLowerCase().includes(p.query.trim().toLowerCase()))?{...p,query:''}:p);
  let separate=false, favorites=false;
  let screen='list', feedback='', offset70=0, length70=0, filterKey='';
  const t=studyText;document.addEventListener('desk-practice-home',()=>{screen='list';feedback='';offset70=0;favorites=false;separate=false});
@@ -35,16 +35,19 @@
    if(filterKey!==signature){filterKey=signature;offset70=0}
    const history=new Map();for(const a of state.attempts)history.set(a.questionId,a);
    const grouped=new Map(),entries=[], starred=new Set(window.starredPapers90?.()||[]);
+   const links=q=>window.paperLinks?.(q)||(q.set52?[q.set52]:[]);
    for(const q of items){
-     if(favorites&&!q.favorite&&!starred.has(q.set52?.id))continue;
-     if(separate||!q.set52||q.referenceOnly||(favorites&&!starred.has(q.set52.id))){entries.push({q});continue}
-     const id=q.set52.id;
-     if(!grouped.has(id)){const entry={set:q.set52,count:0};grouped.set(id,entry);entries.push(entry)}
-     grouped.get(id).count++
+     const papers=links(q).filter(g=>!favorites||starred.has(g.id));
+     if(favorites&&!q.favorite&&!papers.length)continue;
+     if(separate||!papers.length||q.referenceOnly){entries.push({q});continue}
+     for(const group of papers){
+       if(!grouped.has(group.id)){const entry={set:group,count:0};grouped.set(group.id,entry);entries.push(entry)}
+       grouped.get(group.id).count++
+     }
    }
    const totals=new Map();
-   for(const q of state.questions)if(q.set52&&!q.binAt&&!q.referenceOnly){
-     const id=q.set52.id,info=totals.get(id)||{n:0,done:0};
+   for(const q of state.questions)if(!q.binAt&&!q.referenceOnly)for(const {id} of links(q)){
+     const info=totals.get(id)||{n:0,done:0};
      info.n++;if(history.has(q.id))info.done++;totals.set(id,info)
    }
    entries.sort((a,b)=>Number(!!b.set)-Number(!!a.set));
@@ -101,7 +104,7 @@
    else if('pbNext'in d){screen='question';feedback=''}
    else if('pbId'in d || 'pbStart'in d){
       const p=practiceState();let items=practiceQueue(p);
-      if(favorites){const star=new Set(window.starredPapers90?.()||[]);items=items.filter(q=>q.favorite||star.has(q.set52?.id))}
+      if(favorites){const star=new Set(window.starredPapers90?.()||[]);items=items.filter(q=>q.favorite||window.paperLinks(q).some(g=>star.has(g.id)))}
       const resume=!favorites&&'pbStart'in d&&p.round?.ids.length&&!p.round.completed;
       if(!resume){
         const ids=items.map(q=>q.id),index='pbId'in d?ids.indexOf(d.pbId):0;

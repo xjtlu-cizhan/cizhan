@@ -92,7 +92,7 @@ function finder61(edit=false){
   '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('搜索功能，例如拍照、组卷、恢复','Search tools')+'"></label>'+
   (edit?'<div id="pinInfo61"></div>':'<div class="cats61"></div>')+'</div><div id="tools61"></div>'+
   (edit?'<div class="xsticky">'+row(xn('default61',cn('恢复默认','Defaults')),primary('saveDock61',cn('保存到首页','Save')) )+'</div>':
-  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 0.9.0 Preview</small>'),'finder61');
+  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 1.0.0</small>'),'finder61');
  const input=$('#toolQuery61'),out=$('#tools61'),cats=$('.cats61');
  let group=-1;
  const clean=s=>s.toLowerCase().replace(/\s/g,'');
@@ -141,17 +141,17 @@ acts.assistant61=()=>showIn('ai');
 acts.reset61=()=>changeFilters({query:'',subject:'全部',mode:'全部',type:'全部',mastery:'未掌握',source:'bank'});
 acts.pdf61=()=>{scan();acts.pdfScan50()};
 acts.retry61=()=>paper('错题重练');
-acts.continue61=id=>{acts.openSet52(id);if(mode==='set52'&&$('.xanswers button:not(.done)',dlg))acts.blank52()};
+acts.continue61=id=>{acts.openSet52(id);if(!get('position100.'+id)&&mode==='set52'&&$('.xanswers button:not(.done)',dlg))acts.blank52()};
 function progress61(qs){
- return qs.reduce((n,q)=>n+Number(!!(get(draftKey52(q.id),[]).length||written52(q.id))),0)
+ return qs.reduce((n,q)=>n+Number(!!(paperAnswer(q).length||written52(q,q.set52.id))),0)
 }
 function pending61(){
  const exam=get('run');
- if(exam)return ['examOpen',studyText('模考正在计时','Exam running'),exam.title||studyText('暂离后继续计时','Time keeps running'),''];
+ if(exam)return ['examOpen',studyText('模考正在计时','Exam running'),(exam.title||'')+' · '+nFilled(exam)+' / '+exam.ids.length,''];
  const last=get('lastSet61');
  if(last){
   const qs=members52(last),n=progress61(qs);
-  if(n)return ['continue61',qs[0].set52.name,studyText('已答 '+n+' / '+qs.length+' 题 · 草稿已保存',n+' / '+qs.length+' answered · Saved'),last]
+  if(qs.length&&(n||get('position100.'+last)))return ['continue61',qs[0].set52.name,studyText('已答 '+n+' / '+qs.length+' 题 · 草稿已保存',n+' / '+qs.length+' answered · Saved'),last]
  }
  const r=practiceState().round;
  if(r?.ids?.length&&!r.completed&&(r.index>0||get('activeRound61')===r.id)&&r.ids.some(id=>{const q=queryQ(id);return q&&live50(q)}))return ['round61',studyText('上次的练习','Last practice'),studyText('第 '+Math.min(r.index+1,r.ids.length)+' / '+r.ids.length+' 题',Math.min(r.index+1,r.ids.length)+' / '+r.ids.length),'']

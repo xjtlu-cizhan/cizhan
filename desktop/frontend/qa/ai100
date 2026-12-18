@@ -1,0 +1,16 @@
+page.on('dialog',lambda d:d.accept())
+page.set_default_timeout(15000)
+seed()
+ev("""window.campusDeskAI={configured:()=>true,providerLabel:()=>'QA',
+ request:async({signal})=>({content:'**讲解** $x^2$ <img onerror="throw 1">'})}""")
+tab('notes');click('[data-nb-open]');x('tutor80');x('assist80')
+page.wait_for_selector('.sx-aiResult math')
+assert page.locator('.sx-aiResult img').count()==0
+assert page.locator('.sx-aiResult strong').count()>0
+x('attachAI');assert ev("state.questions[1].explanation.includes('讲解')")
+ev("void (window.campusDeskAI.request=async()=>{throw Error('offline')})")
+x('againAI')
+page.wait_for_selector('.sx-aiError')
+ev("void (window.campusDeskAI.request=({signal})=>new Promise((ok,no)=>signal.addEventListener('abort',()=>{window.testAbort=true;no(Error('cancel'))})))")
+x('againAI');x('cancelAI');assert ev('window.testAbort')
+print('MOCK AI SAFE RENDER, SAVE, ERROR, RETRY AND CANCEL PASS')

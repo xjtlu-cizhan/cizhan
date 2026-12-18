@@ -6,7 +6,7 @@
  mistakeEntries=()=>previousEntries().filter(r=>!r.q.binAt&&!(r.q.solved70>=r.last.at)&&!(r.q.notebookArchived>=r.last.at));
  const previousFilter=filteredMistakes;
  filteredMistakes=()=>previousFilter().filter(r=>(!group||r.q.notebookProject===group)&&(view==='全部'||(view==='待复习'?due(r):masteredQuestion(r.q))));
- const levels=['不会','看懂','独立','熟练','掌握'];
+ const levels=['完全不会','比较模糊','基本掌握','基本掌握','熟练掌握'];
  const reviews=q=>q.notebookReviews||[];
  const lastReview=q=>reviews(q).at(-1);
  window.deskReviewDue=due;
@@ -29,9 +29,9 @@
    <p class="muted">${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(q.notebookProject||'')} ${tag((q.knowledge||[]).join(' · '))}</p>
    <article><h3>题目</h3><p class="nb-stem">${tag(q.stem)}</p>${bankImages(q).map(src=>`<img class="question-image" src="${tag(src)}" alt="原题">`).join('')}
    ${q.code?`<pre>${tag(q.code)}</pre>`:''}${(q.options||[]).map(o=>`<p>${tag(o.id)}　${tag(o.text)}</p>`).join('')}</article>
-   <details class="nb-card"><summary>我的作答 · 点击查看</summary><p>${tag((last.answer||[]).join('、')||last.responseText||(last.ink50?'已提交手写答案':'尚未记录作答'))}</p></details>
+   <details class="nb-card"><summary>我的错误答案</summary><p>${tag((last.answer||[]).join('、')||last.responseText||(last.ink50?'已提交手写答案':'尚未记录作答'))}</p></details>
    <details class="nb-card"><summary>正确答案与解析</summary>${supportHTML(q)}${button('nb-analysis',q.id,'添加解析图片或 PDF')}</details>
-   <article><h3>这道题掌握了吗？</h3><div class="nb-rates">${levels.map((v,i)=>button('nb-rate',i+1,v)).join('')}</div>
+   <article><h3>这道题掌握了吗？</h3><div class="nb-rates">${[1,2,3,5].map(n=>button('nb-rate',n,levels[n-1])).join('')}</div>
    ${review?`<p class="muted">下次复习 · ${tag(review.day)}</p>${button('nb-next','','复习下一题')}`:''}</article>
    <details class="nb-card"><summary>复习记录 · ${reviews(q).length}</summary>${reviews(q).slice().reverse().map(r=>`<p>${tag(ScheduleCore.day(r.at))} · ${tag(r.rating)} → ${tag(r.day)}</p>`).join('')||'暂无复习记录'}</details></section>`;
  }

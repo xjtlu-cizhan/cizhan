@@ -13,8 +13,9 @@ function setFlags70(id){
  const p=paperPrefs70();
  return ['pin','star'].map(k=>'<button data-x="'+k+'70" data-id="'+E(id)+'" aria-pressed="'+p[k].includes(id)+'">'+(p[k].includes(id)?'已':'')+(k==='pin'?'置顶':'收藏')+'</button>').join('')
 }
+let activeWork;
 function workMode70(id){
- const nav=$('.setHead52',dlg),cards=all('[data-task52]',dlg);
+ const nav=$('.setHead52',dlg),cards=all('[data-task52]',dlg),index=new Map(state.questions.map(q=>[q.id,q]));
  nav.insertAdjacentHTML('beforeend','<div class="modes70">'+['整卷','逐题','分屏'].map((title,i)=>xn('view70',title,i)).join('')+'</div>');
  cards.forEach((c,i)=>{
   const question=document.createElement('div'),answer=document.createElement('div');
@@ -22,14 +23,37 @@ function workMode70(id){
   const first=$('.xchoice,textarea',c);
   while(c.firstChild&&c.firstChild!==first)question.append(c.firstChild);
   answer.append(...c.childNodes);c.append(question,answer);
-  const q=queryQ(c.dataset.task52);
+  const q=index.get(c.dataset.task52);
   answer.insertAdjacentHTML('beforeend','<details><summary>查看答案与解析</summary><p>'+tex50(q.answer?.join('、')||'暂无答案')+'</p><p>'+tex50(questionGuidance(q).explanation)+'</p>'+images52(solutionPictures(q))+'</details>');
   maskImages70(question,q);
  });
  const bottom=$('.setBottom52',dlg);
- bottom.insertAdjacentHTML('beforebegin','<div class="turn70">'+xn('move70','‹ 上一题','-1')+'<b></b>'+xn('move70','下一题 ›','1')+'</div>');
+ bottom.insertAdjacentHTML('beforebegin','<div class="turn70">'+xn('move70','‹ 上一题','-1')+'<b></b>'+xn('jumpCard','答题卡')+xn('move70','下一题 ›','1')+'</div>');
  const turn=$('.turn70',dlg);
- let pos=0,layout=0;
+ const key='position100.'+id,prev=get(key,{});
+ let pos=Math.max(0,cards.findIndex(c=>c.dataset.task52===prev.qid)),layout=0;
+ const timer=document.createElement('time');$('.xtop h2',dlg).after(timer);
+ const ranges=prev.ranges||[];let since=now(),stopped=false;
+ const record=()=>{
+  if(stopped)return;
+  const t=now();
+  if(t>since){
+   const last=ranges.at(-1);
+   if(last&&last.end===since)last.end=t;else ranges.push({start:since,end:t})
+  }
+  since=t;put(key,{qid:cards[pos].dataset.task52,ranges});if(get('lastSet61')!==id)put('lastSet61',id);
+ };
+ const tick=()=>{
+  const ms=ranges.reduce((s,r)=>s+r.end-r.start,0)+now()-since;
+  timer.textContent=(pos+1)+'/'+cards.length+' · '+clock(Math.floor(ms/1000))
+ };
+ activeWork={stop(){record();stopped=true;return ranges}};
+ const interval=setInterval(tick,1000);
+ window.addEventListener('pagehide',record);
+ const visibility=()=>{if(document.hidden)record();else since=now()};
+ document.addEventListener('visibilitychange',visibility);
+
+
  const draw=()=>{
   dlg.classList.toggle('single70',layout!==0);dlg.classList.toggle('split70',layout===2);
   all('[data-x=view70]',dlg).forEach((b,i)=>b.setAttribute('aria-pressed',String(layout===i)));
@@ -41,11 +65,12 @@ function workMode70(id){
   $('button',turn).disabled=pos===0;$('button:last-child',turn).disabled=pos===cards.length-1
  };
  acts.view70=n=>{layout=+n;put('layout70',layout);draw()};
- acts.jump52=n=>{if(!cards[+n])return;pos=+n;draw();cards[pos].scrollIntoView({block:'start'})};
+ acts.jump52=n=>{if(!cards[+n])return;pos=+n;draw();record();tick();cards[pos].scrollIntoView({block:'start'})};
  acts.move70=n=>acts.jump52(pos+Number(n));
- dlg.querySelector('.xbody').addEventListener('focusin',e=>{const c=e.target.closest('[data-task52]');if(c)pos=+c.dataset.index});
- layout=Number(get('layout70',0));draw();
- onClose=()=>{delete acts.move70;delete acts.view70;delete acts.jump52}
+ dlg.querySelector('.xbody').addEventListener('focusin',e=>{const c=e.target.closest('[data-task52]');if(c){pos=+c.dataset.index;record();tick()}});
+ layout=Number(get('layout70',0));draw();tick();
+ if(prev.qid)cards[pos].scrollIntoView({block:'start'});
+ onClose=()=>{activeWork?.stop();activeWork=null;clearInterval(interval);window.removeEventListener('pagehide',record);document.removeEventListener('visibilitychange',visibility);delete acts.move70;delete acts.view70;delete acts.jump52}
 }
 function analysis70(rows){
  const graded=rows.filter(graded60),lost=rows.filter(a=>['wrong','blank'].includes(a.result)),slow=rows.filter(a=>a.elapsed>120000);
@@ -53,7 +78,7 @@ function analysis70(rows){
  for(const a of lost){const q=queryQ(a.questionId);if(q)for(const t of topics(q))weaknesses.set(t,(weaknesses.get(t)||0)+1)}
  const key=[...weaknesses].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([s,n])=>s+' × '+n).join('、');
  const boxes=rows.map((a,i)=>'<button class="result70 '+(['correct','wrong','blank'].includes(a.result)?a.result:'pending')+'" data-x="locate70" data-id="'+i+'">'+(i+1)+({correct:' ✓',wrong:' ×',blank:' —'}[a.result]||' ?')+'</button>').join('');
- return '<section class="analysis70"><h3>复盘清单</h3>'+hint('已判正确率 '+accuracy60(graded)+' · 失分或未答 '+lost.length+' 题'+(rows.some(a=>Number.isFinite(a.elapsed))?' · 超过 2 分钟 '+slow.length+' 题':''))+
+ return '<section class="analysis70"><h3>复盘清单</h3>'+resultSummary(rows)+hint('已判正确率 '+accuracy60(graded)+' · 失分或未答 '+lost.length+' 题'+(rows.some(a=>Number.isFinite(a.elapsed))?' · 超过 2 分钟 '+slow.length+' 题':''))+
  (key?hint('优先回顾 '+key):'')+'<div class="xanswers">'+boxes+'</div>'+hint('✓ 正确　× 答错　— 未答　? 待自评')+
  row(...slow.map(a=>xn('locate70','第 '+(rows.indexOf(a)+1)+' 题 · '+Math.round(a.elapsed/1000)+' 秒',rows.indexOf(a))),xn('aiWeak70','分析薄弱点'))+'</section>'
 }

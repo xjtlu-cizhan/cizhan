@@ -45,8 +45,8 @@ assert '5 / 10 分' in page.locator('#sx').inner_text()
 click('#sx details summary');x('right')
 assert '10 / 10 分' in page.locator('#sx').inner_text()
 x('exit');tab('notes');click('[data-nb-open]');shot('n50')
-assert page.locator('[data-nb-rate]').count()==5
-click('[data-nb-rate="4"]');assert ev('state.questions[1].level50===4')
+assert page.locator('[data-nb-rate]').count()==4
+click('[data-nb-rate="5"]');assert ev('state.questions[1].level50===5')
 tab('home');x('find50');page.fill('#find50','integral');x('open50')
 x('lex50');click('[data-lex=integral]');click('#collect50')
 assert ev("!!wordV2('integral').questionLinks.length")

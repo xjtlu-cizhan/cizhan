@@ -15,7 +15,7 @@ acts.parts80=id=>{
    const q=qs[i];
    if(sum80(p)>999||p.length>26||p.some(v=>!Number.isInteger(v)||v<=0))return note('请核对第 '+(i+1)+' 题分数');
    if(p.length>1&&['单选','多选','判断'].includes(q.type))return note('第 '+(i+1)+' 题为客观选择题，只能设置整题分值');
-   if(get('run')?.ids.includes(q.id)||get(draftKey52(q.id),[]).length&&JSON.stringify(q.parts80)!==JSON.stringify(validParts80(p,sum80(p))))return note('请先提交进行中的试卷，再调整小问')
+   if(get('run')?.ids.includes(q.id)||paperAnswer(q).length&&JSON.stringify(q.parts80)!==JSON.stringify(validParts80(p,sum80(p))))return note('请先提交进行中的试卷，再调整小问')
   }
   const map=new Map(qs.map((q,i)=>[q.id,values[i]]));
   if(storeData(d=>{for(const q of d.questions)if(map.has(q.id)){const p=map.get(q.id);q.points60=sum80(p);q.parts80=validParts80(p,q.points60)}})){render();acts.manage60(id)}
@@ -113,7 +113,7 @@ acts.folder80=()=>{
  acts.moveFolder80=()=>{
   const ids=new Set(all('[data-folder80]:checked').map(e=>gs[e.dataset.folder80].id)),folder=$('#folder80').value.split('/').map(v=>v.trim()).filter(Boolean).join(' / ');
   if(!ids.size)return note('请选择试卷');
-  if(storeData(d=>{for(const q of d.questions)if(ids.has(q.set52?.id))q.set52.folder=folder})){render();acts.shelf60()}
+  if(storeData(d=>{for(const q of d.questions)for(const m of memberships(q))if(ids.has(m.group.id))m.group.folder=folder})){render();acts.shelf60()}
  }
 };
 acts.spot80=()=>{

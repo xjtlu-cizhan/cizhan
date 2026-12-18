@@ -3,7 +3,7 @@
 header{display:flex;align-items:center;justify-content:space-between}strong{font-size:18px}
 button{background:#06765e;color:white;border:0;border-radius:12px;font:inherit;cursor:pointer;width:100%;padding:10px}
 p{line-height:1.8;white-space:pre-line}progress{width:100%;accent-color:#057760;height:14px;margin-top:8px}
-</style><header><strong>今日学习</strong><span></span></header><progress max="100" value="0"></progress><p></p><button>回到工作台 ↗</button>
+</style><header><strong>今日学习</strong><span></span></header><div id="clock"></div><progress max="100" value="0"></progress><p></p><button>回到工作台 ↗</button>
 <script>
 function paint(){
  const data=JSON.parse(localStorage.getItem('desk40.widget70')||'null');
@@ -12,6 +12,13 @@ function paint(){
  document.querySelector('progress').value=data.pct;
  document.querySelector('p').textContent=data.text
 }
-paint();window.addEventListener('storage',paint);
+function tick(){
+ const s=JSON.parse(localStorage.getItem('desk40.clock100')||'null');
+ const el=document.querySelector('#clock');
+ if(!s){el.textContent='';return}
+ const ms=s.elapsed+(s.active?Date.now()-s.start:0),v=Math.floor(Math.max(0,s.target?s.target-ms:ms)/1000);
+ el.textContent=s.title+' · '+(s.active?'专注':'休息')+' '+Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
+}
+paint();tick();setInterval(tick,1000);window.addEventListener('storage',()=>{paint();tick()});
 document.querySelector('button').onclick=()=>window.__TAURI_INTERNALS__.invoke('desk_widget',{open:false})
 </script></html>

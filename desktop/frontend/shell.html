@@ -474,7 +474,7 @@ function submitPractice(expectedId){
  let round=structuredClone(activeRound()),q=currentQuestion(),value=currentAnswer();if(!q||q.id!==expectedId||round.completed||value?.id!==q.id)return false;
  let answer=value.answer.length?value.answer:value.text.trim()?[value.text.trim()]:[];let processImages=state.questionDrafts?.[q.id]?.processImages||[];if(!answer.length&&!processImages.length&&!window.hasDeskInk?.(q.id)){toast('先填写最终答案、选择选项或上传解答过程，再提交。');return false}
  submissionBusy=true;let grading=gradeFinalAnswer(q,answer),result=grading.result;
- let p=practiceState(),attempt={id:uid(),questionId:q.id,answer,responseText:value.text,processImages:structuredClone(processImages),result,originalResult:result,grading,at:Date.now(),roundId:round.id,source:round.source||'practice',review:'待复习',runtimeContext:q.runtimeContext||''};
+ let p=practiceState(),attempt={studyRanges:window.practiceTime100?.(q.id),id:uid(),questionId:q.id,answer,responseText:value.text,processImages:structuredClone(processImages),result,originalResult:result,grading,at:Date.now(),roundId:round.id,source:round.source||'practice',review:'待复习',runtimeContext:q.runtimeContext||''};
  let next=round.index+1;if(p.mastery==='未掌握')while(next<round.ids.length&&masteredQuestion(state.questions.find(q=>q.id===round.ids[next])||{}))next++;round.index=next;round.completed=next>=round.ids.length;
  let ok=commitStudy(d=>{recordDraft(d,value);window.stampAttempt50?.(d,attempt);d.attempts.push(attempt);if(result==='wrong')(d.questionReview??={})[q.id]='待复习';d.practice={...p,round}});
  submissionBusy=false;if(!ok)return false;lastSubmitTime=Date.now();render();toast(result==='correct'?'回答正确，已保存。':result==='wrong'?'已保存并加入错题本。':'已保存，请核对作答并自评。');return true;
@@ -2754,6 +2754,12 @@ function focusSlices(at=Date.now(),source=state){
         const factor=session.status==='ended'&&Number.isFinite(session.studyMs)?Math.min(1,Math.max(0,session.studyMs)/physical):1;
         for(const row of rows)if(row.end>row.start)intervals.push({...row,factor});
     }
+    // Union timed question work with the same civil-day slices as focus sessions.
+    const subjects100=new Map((source.questions||[]).map(q=>[q.id,q.subject]));
+    for(const a of source.attempts||[])for(const r of a.studyRanges||[]){
+        if(!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.end<=r.start||r.end-r.start>86400000*7)continue;
+        intervals.push({start:r.start,end:Math.min(at,r.end),subject:subjects100.get(a.questionId)||'其他',sessionId:'practice-'+a.id,factor:1});
+    }
     intervals.sort((a,b)=>a.start-b.start||String(a.sessionId).localeCompare(String(b.sessionId)));
     const result=[...legacy];let boundary=-Infinity;
     for(const row of intervals){
@@ -3508,7 +3514,7 @@ const legacyWordPanelBeforeStages=wordPanel;
 for(const key of ['wordStudyGroups','wordStageProgress','wordPracticeEvents'])if(!portableCollections.includes(key))portableCollections.push(key);
 let wordAudio=null,wordSpeechToken=0,wordVisiblePrompt=null;
 function stopWordPronunciation(){wordSpeechToken++;if(wordAudio){wordAudio.pause();wordAudio.currentTime=0;wordAudio=null;}window.speechSynthesis?.cancel();}
-function wordAudioStatus(message){const node=document.querySelector('#wordAudioStatus');if(node)node.textContent=message;}
+function wordAudioStatus(message){const node=document.querySelector('#wordAudioStatus');if(node)node.textContent=message;if(/失败|不可用|不支持|未找到|超时/.test(message))toast(message);}
 async function pronounceWord(key){
     stopWordPronunciation();const token=wordSpeechToken,w=wordV2(key);if(!w)return;
     const cached=w.pronunciation?.dataURL||(typeof bundledWordAudio==='undefined'?null:bundledWordAudio[key]);

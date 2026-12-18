@@ -12,7 +12,7 @@ function infer60(q){
 const num60=q=>q.stem.match(/^\s*(?:(?:Question|Q|第)\s*)?(\d{1,3})\s*(?:题|[.)、:：．])/i)?.[1]||q.stem.match(/\.pdf\s*·\s*第\s*(\d+)\s*题/i)?.[1];
 function groups60(){
  const m=new Map();
- for(const q of state.questions)if(live50(q)&&q.set52)m.set(q.set52.id,q.set52);
+ for(const q of state.questions)if(live50(q))for(const {group} of memberships(q))m.set(group.id,group);
  return [...m.values()].reverse()
 }
 function records60(id){
@@ -33,7 +33,7 @@ acts.shelf60=()=>{
   const qs=members52(g.id),sub=set(qs.map(q=>practiceSubjectName(q.subject))).join('、'),h=records60(g.id);
   return {g,qs,sub,h,folder:g.folder||'未归档'}
  });
- panel('我的试卷',row(primary('pair80','试卷配对'),xn('folder80','整理文件夹'),undo60?xn('undo60','撤销编辑'):'',xn('pdf61','导入 PDF'),xn('scan','图片切题'),xn('import60','接收题组'),xn('demo60','示例卷'))+
+ panel('我的试卷',row(primary('pair80','试卷配对'),xn('combine','合并试卷'),xn('folder80','整理文件夹'),undo60?xn('undo60','撤销编辑'):'',xn('pdf61','导入 PDF'),xn('scan','图片切题'),xn('import60','接收题组'),xn('demo60','示例卷'))+
  '<input id="paperSearch60" type="search" placeholder="试卷名、章节或考点"><label class="xcheck"><input type="checkbox" id="stars70">只看收藏</label><details><summary>筛选与排序</summary><div class="xgrid"><select aria-label="学科" id="subject60">'+options(['全部学科',...set(cards.flatMap(c=>c.qs.map(q=>practiceSubjectName(q.subject))))])+'</select><select aria-label="文件夹" id="folder60">'+options(['全部文件夹',...set(cards.flatMap(c=>c.folder.split(' / ').map((_,i,a)=>a.slice(0,i+1).join(' / '))))])+'</select></div>'+
  '<select id="sort60" aria-label="排序">'+options(['按入库顺序倒排','按名称','最近练习','未完成优先','最近得分率最低优先'])+'</select></details><div id="shelfRows"></div>','shelf60');
  const draw=()=>{
@@ -63,7 +63,7 @@ acts.manage60=id=>{
  '<h3>整理试卷</h3>'+row(xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
  '<h3>成绩与复盘</h3>'+row(xn('history60','历次成绩',id),xn('compare80','两次对比',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
  '<h3>导出与分享</h3>'+row(xn('print60','打印与答案册',id),xn('share60','导出题组',id),xn('near70','局域网传送',id))+
- '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('split52','解散题组',id,'fremove'))+xn('shelf60','‹ 我的试卷'),'manage60')
+ '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('split52','解散题组',id,'fremove'),xn('removePaper','删除试卷',id,'fremove'))+xn('shelf60','‹ 我的试卷'),'manage60')
 };
 acts.print60=id=>{const qs=members52(id);print50(qs,qs[0].set52.name,qs.map(q=>q.points60||1))};
 acts.timed60=id=>{
@@ -87,7 +87,7 @@ acts.inspect60=rid=>{
 };
 let undo60=null;
 function remember60(ids){
- undo60=new Map(state.questions.filter(q=>ids.has(q.id)).map(q=>[q.id,structuredClone({set52:q.set52,order60:q.order60,number60:q.number60,points60:q.points60,knowledge:q.knowledge})]))
+ undo60=new Map(state.questions.filter(q=>ids.has(q.id)).map(q=>[q.id,structuredClone({papers100:q.papers100,set52:q.set52,order60:q.order60,number60:q.number60,points60:q.points60,knowledge:q.knowledge})]))
 }
 acts.undo60=()=>{
  if(!undo60)return note('本次打开期间没有可撤销的编辑');
@@ -115,12 +115,13 @@ acts.arrange60=id=>{
   remember60(new Set(qs.map(q=>q.id)));
   if(storeData(d=>{
    const map=new Map(d.questions.map(q=>[q.id,q]));
-   for(const q of d.questions)if(q.set52?.id===id)q.set52=group;
+   for(const q of d.questions)if(inPaper(q,id))inPaper(q,id).group=group;
    boxes.forEach((b,i)=>{
     const q=map.get(qs[b.dataset.index60].id);
-    q.order60=i;q.number60=+$('[data-serial60]',b).value;q.points60=+$('[type=number]',b).value;
+    if(q.set52?.id===id)q.order60=i;else inPaper(q,id).order=i;
+    q.number60=+$('[data-serial60]',b).value;q.points60=+$('[type=number]',b).value;
     q.knowledge=$('[type=text]',b).value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
-    if(kind!=='save'&&selected.includes(b))q.set52=sub
+    if(kind!=='save'&&selected.includes(b)){unlinkPaper(q,id);if(sub)linkPaper(q,sub,i)}
    })
   })){render();acts.shelf60();note('已保存，可撤销最近一次编辑')}
  };
