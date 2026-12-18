@@ -61,7 +61,7 @@ body.desk36:not(.xnight){--ink:#1d2939;--sub:#667085;--pine:#087f70;--mint:#e6f5
  .desk36 .agenda100 button+button{border:0}
  .desk36 .agenda100 button>svg:last-child{display:none}
  .desk36 .agenda100 small{font-size:12px}
- body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert),body.desk36 :is(#content,#sx,.cd-sheet) button{min-height:44px;min-width:44px}
+ body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert),body.desk36 :is(#content,#sx,.cd-sheet,dialog[open]) button,body.desk36 :is(#workbenchLanguage,aside nav button.cd-tab){min-height:44px!important;min-width:44px!important}
  .desk36 .workbench-header-actions{gap:2px!important}
  body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert){width:44px}
  .desk36 .side90{display:contents}

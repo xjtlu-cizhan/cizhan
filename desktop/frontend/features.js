@@ -58,7 +58,7 @@ function paintInk(c,lines){
 }
 function inkPad(id,kind,record){
  const q=queryQ(id);if(!q)return;
- const exam=mode==='set52'?'group52':run&&mode==='exam'?run.id:'',key=inkKey(id,kind,exam);
+ const exam=mode==='set52'?paperInkScope(q,$('[data-x=submit52]',dlg).dataset.id,kind):run&&mode==='exam'?run.id:'',key=inkKey(id,kind,exam);
  let pages=structuredClone(record||inkFind(key)?.pages||[[]]),index=0,undo=[],redo=[],color='#182f43',width=5,erasing=false,active=null;
  const d=dialog50(record?'手写作答记录':'手写'+kind,`<div class="ftopic">${tex50(q.stem)}${bankImages(q).map(src=>'<img src="'+E(src)+'" alt="题图">').join('')}${(q.options||[]).map(o=>'<div>'+E(o.id)+'　'+tex50(o.text)+'</div>').join('')}</div>
  ${record?'':`<div class="ftool"><button data-color="#182f43">黑笔</button><button data-color="#1661cf">蓝笔</button><button data-color="#c74448">红笔</button><button data-color="#ffcf0070">荧光笔</button><button id="ferase">橡皮</button><button id="fwidth">细笔</button><button id="fundo">撤销</button><button id="fredo">重做</button><button id="fclear">清页</button></div>`}
@@ -70,13 +70,13 @@ function inkPad(id,kind,record){
  const savePage=()=>{
  const ok=storeData(draft=>{draft.inkPages??=[];let p=inkFind(key,draft);if(!p){p={id:key,questionId:id,kind,exam};draft.inkPages.push(p)}p.pages=structuredClone(pages);p.at=now()});
  msg.textContent=ok?'笔迹已记录 · '+(kind==='答题'?'交卷后可自评手写答案':'草稿不参与交卷'):'保存失败，请先导出图片';
- if(ok&&exam&&run&&kind==='答题'){run.ink??={};run.ink[run.i]=!!hasLines(pages);checkpoint()}
+ if(ok&&mode==='exam'&&run&&kind==='答题'){run.ink??={};run.ink[run.i]=!!hasLines(pages);checkpoint()}
  };
  function move(i){index=i;undo=[];redo=[];show()}
  bind('#fprev',()=>move(index-1));bind('#fnext',()=>move(index+1));bind('#fplus',()=>{pages.push([]);move(pages.length-1)});
  bind('#fout',()=>c.toBlob(blob=>download('手写'+kind+'-'+(index+1)+'.png',blob,'image/png')));
  show();if(record)return;
- d.addEventListener('close',()=>{if(exam&&run&&mode==='exam')examQuestion();else if(exam==='group52'&&mode==='set52')progress52();else if(!exam)render()});
+ d.addEventListener('close',()=>{if(exam&&run&&mode==='exam')examQuestion();else if(mode==='set52')progress52();else if(!exam)render()});
  all('[data-color]',d).forEach(b=>b.onclick=()=>{color=b.dataset.color;erasing=false;show()});
  bind('#ferase',()=>{erasing=!erasing;show()});bind('#fwidth',e=>{width=width===5?10:5;e.target.textContent=width===5?'细笔':'粗笔'});
  const push=()=>{undo.push(pages[index].slice());if(undo.length>35)undo.shift();redo=[]};

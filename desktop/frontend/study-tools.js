@@ -11,6 +11,7 @@ function unlinkPaper(q,id,recoverable=false){
  if(recoverable)(q.removedPapers??=[]).push(m);
  q.papers100=(q.papers100||[]).filter(r=>r.group.id!==id);
  if(q.set52?.id===id){
+  q.legacyPaper100??=id;
   const next=q.papers100.shift();
   if(next){q.set52=next.group;q.order60=next.order}
   else{delete q.set52;delete q.order60}

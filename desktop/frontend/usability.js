@@ -143,7 +143,7 @@ acts.pdf61=()=>{scan();acts.pdfScan50()};
 acts.retry61=()=>paper('错题重练');
 acts.continue61=id=>{acts.openSet52(id);if(!get('position100.'+id)&&mode==='set52'&&$('.xanswers button:not(.done)',dlg))acts.blank52()};
 function progress61(qs){
- return qs.reduce((n,q)=>n+Number(!!(paperAnswer(q).length||written52(q.id))),0)
+ return qs.reduce((n,q)=>n+Number(!!(paperAnswer(q).length||written52(q,q.set52.id))),0)
 }
 function pending61(){
  const exam=get('run');

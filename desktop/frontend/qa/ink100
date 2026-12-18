@@ -1,0 +1,36 @@
+import fitz,re
+page.on('dialog',lambda d:d.accept())
+page.set_default_timeout(8000)
+def doodle(action):
+ x(action)
+ c=page.locator('canvas.ipad50');c.scroll_into_view_if_needed()
+ b=c.bounding_box();X=b['x']+55;Y=b['y']+45
+ page.mouse.move(X,Y);page.mouse.down()
+ for dx,dy in [(12,14),(26,-12),(4,-8),(15,23),(48,14)]:page.mouse.move(X+dx,Y+dy,steps=6)
+ page.mouse.up()
+ click('#fundo');click('#fredo');shot('pad');click('[data-fdone]');page.wait_for_timeout(140)
+seed()
+ev("""commitStudy(d=>{
+ const q=d.questions[0];q.set52={id:'original',name:'原卷'};
+ q.papers100=[{group:{id:'combined',name:'合卷'},order:0}];
+ const id=JSON.stringify([q.id,'答题','group52']);
+ d.inkPages=[{id,kind:'答题',exam:'group52',questionId:q.id,pages:[[['#000',2,[[1,1],[2,2]]]]]}]
+});render()""")
+tab('practice')
+def enter(paper):
+ click('.setCard[data-id="'+paper+'"]')
+ page.wait_for_selector('#count52')
+enter('original')
+assert '1 / 1' in page.inner_text('#count52')
+x('exit');enter('combined')
+assert '0 / 1' in page.inner_text('#count52')
+doodle('answerInk')
+assert '1 / 1' in page.inner_text('#count52')
+assert ev("state.inkPages.length===2")
+x('submit52')
+assert ev("state.attempts.at(-1).ink50[0][0][2].length>2 && state.inkPages.length===1")
+x('exit');enter('original')
+assert '1 / 1' in page.inner_text('#count52')
+x('submit52')
+assert ev("state.attempts.at(-1).ink50[0][0][2].length===2 && !state.inkPages.length")
+print('INK ISOLATION AND 0.9 LEGACY HANDWRITING PASS')

@@ -1651,7 +1651,7 @@ body.desk36:not(.xnight){--ink:#1d2939;--sub:#667085;--pine:#087f70;--mint:#e6f5
  .desk36 .agenda100 button+button{border:0}
  .desk36 .agenda100 button>svg:last-child{display:none}
  .desk36 .agenda100 small{font-size:12px}
- body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert),body.desk36 :is(#content,#sx,.cd-sheet) button{min-height:44px;min-width:44px}
+ body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert),body.desk36 :is(#content,#sx,.cd-sheet,dialog[open]) button,body.desk36 :is(#workbenchLanguage,aside nav button.cd-tab){min-height:44px!important;min-width:44px!important}
  .desk36 .workbench-header-actions{gap:2px!important}
  body.desk36 .workbench-header-actions button:is(.xhub,.fsearch,.add70,.cd-alert){width:44px}
  .desk36 .side90{display:contents}
@@ -15091,7 +15091,7 @@ if(typeof workbenchLocale==='object')Object.assign(workbenchLocale.words,{
  '今日计划':'Today’s plan','收起':'Dismiss','学习工具':'Study tools','工具':'Tools','我的答案':'My answer','开始学习':'Start','查看成果':'Results','继续上次':'Resume','考前冲刺':'Exam sprint','学习统计':'Insights','自定义':'Customize','初次使用？':'New here?','查看学习工具':'Explore tools','新学词':'New','复习词':'Review','复习错题':'Mistakes','专注分钟':'Focus (min)','调整目标与主题':'Goals & theme','今日任务':'Today’s tasks','从今天开始':'Get started','继续模考':'Resume exam','学习偏好':'Preferences','每天的目标':'Daily goals','首页顺序':'Home layout','显示与交互':'Appearance','强调色':'Accent','跟随系统':'System','浅色':'Light','深色':'Dark','标准':'Default','大号':'Large','特大':'Larger','松绿':'Pine','玫红':'Rose','靛蓝':'Indigo','答题振动':'Haptic feedback','左右滑动切题':'Swipe to navigate','页面动效':'Animations','保存设置':'Save settings','使用指南':'Guide','学习入口':'Shortcuts','冲刺倒计时':'Countdown','待办与周报':'Tasks & summary','学习卡片':'Flashcards','听音辨词':'Listening','听写':'Dictation','连续听词':'Audio loop','词库中心':'Word lists','我的词本':'My books','先学词卡':'Flashcards','更多训练':'More drills','背词训练':'Word practice','单词训练':'Vocabulary','补充例句与词组':'Edit examples','易混词':'Confusable words','复习收藏':'Review saved words','记得':'Good','轻松':'Easy','忘记':'Again','困难':'Hard','到期复习':'Due now','收藏夹':'Saved words','沉浸模式':'Focus mode','练习与模考':'Practice & exams','组卷与练习':'Build a session','组卷模考':'Mock exam','练习模式':'Practice mode','顺序练习':'In order','随机练习':'Random','专项练习':'By topic','模拟考试':'Mock exam','错题重练':'Retry mistakes','收藏练习':'Favorites','近七天错题':'Recent mistakes','高频错题':'Frequent mistakes','薄弱专项':'Weak topics','考前重点':'Exam priorities','随机错题':'Mixed mistakes','题量':'Questions','限时（分钟）':'Minutes','预览题目':'Preview','试题 PDF':'Paper PDF','附答案 PDF':'PDF with key','开始模考':'Start exam','交卷':'Submit','暂离':'Leave','标疑':'Flag','已标疑':'Flagged','考试报告':'Exam report','错题组卷':'Retry mistakes','错因分析':'Analyze mistakes','记录错因':'Error log','智能切题':'Scan','拍照切题':'Scan pages','选择图片':'Select photos','连续拍照':'Camera','手工录题':'New question','＋ 录题':'+ Add','课件学习':'Materials','拍照与批量切题':'Scan pages','核对内容':'Check text','拆分题目':'Split questions','保存入库':'Save questions','提取英文词汇':'Extract terms','提取要点与卡片':'Create cards','翻译材料':'Translate','双语与变式':'Study aids','翻译原题':'Translate question','生成变式':'Similar questions','今天':'Today','近七天':'7 days','近 30 天':'30 days','成绩与排名':'Scores & ranks','错因分布':'Causes','周报':'Weekly','导出周报':'Export week','分析与建议':'AI suggestions','弱项组卷':'Practice weak topics','新学单词':'New words','复习与掌握':'Retention','刷题正确率':'Accuracy','单词复习答对率':'Recall','数据与隐私':'Privacy','账号与同步':'Account & sync','备份与反馈':'Backup & feedback','上移':'Up','下移':'Down','检查更新':'Check updates','外观与目标':'Appearance & goals'
 });
 learningFields.word.push('notes100','uk100','us100','questionLinks','memoryCard','savedWord');
-learningFields.question.push('papers100','removedPapers','reflection100','original100','set52','level50','levelAt50','binAt','notebookReviews','notebookArchived','notebookProject','solved70','masks70');
+learningFields.question.push('legacyPaper100','papers100','removedPapers','reflection100','original100','set52','level50','levelAt50','binAt','notebookReviews','notebookArchived','notebookProject','solved70','masks70');
 const acts={},dlg=document.createElement('dialog');
 dlg.id='sx';document.body.append(dlg);
 let mode='',onClose=null, pageSeq=0;
@@ -16006,7 +16006,7 @@ function paintInk(c,lines){
 }
 function inkPad(id,kind,record){
  const q=queryQ(id);if(!q)return;
- const exam=mode==='set52'?'group52':run&&mode==='exam'?run.id:'',key=inkKey(id,kind,exam);
+ const exam=mode==='set52'?paperInkScope(q,$('[data-x=submit52]',dlg).dataset.id,kind):run&&mode==='exam'?run.id:'',key=inkKey(id,kind,exam);
  let pages=structuredClone(record||inkFind(key)?.pages||[[]]),index=0,undo=[],redo=[],color='#182f43',width=5,erasing=false,active=null;
  const d=dialog50(record?'手写作答记录':'手写'+kind,`<div class="ftopic">${tex50(q.stem)}${bankImages(q).map(src=>'<img src="'+E(src)+'" alt="题图">').join('')}${(q.options||[]).map(o=>'<div>'+E(o.id)+'　'+tex50(o.text)+'</div>').join('')}</div>
  ${record?'':`<div class="ftool"><button data-color="#182f43">黑笔</button><button data-color="#1661cf">蓝笔</button><button data-color="#c74448">红笔</button><button data-color="#ffcf0070">荧光笔</button><button id="ferase">橡皮</button><button id="fwidth">细笔</button><button id="fundo">撤销</button><button id="fredo">重做</button><button id="fclear">清页</button></div>`}
@@ -16018,13 +16018,13 @@ function inkPad(id,kind,record){
  const savePage=()=>{
  const ok=storeData(draft=>{draft.inkPages??=[];let p=inkFind(key,draft);if(!p){p={id:key,questionId:id,kind,exam};draft.inkPages.push(p)}p.pages=structuredClone(pages);p.at=now()});
  msg.textContent=ok?'笔迹已记录 · '+(kind==='答题'?'交卷后可自评手写答案':'草稿不参与交卷'):'保存失败，请先导出图片';
- if(ok&&exam&&run&&kind==='答题'){run.ink??={};run.ink[run.i]=!!hasLines(pages);checkpoint()}
+ if(ok&&mode==='exam'&&run&&kind==='答题'){run.ink??={};run.ink[run.i]=!!hasLines(pages);checkpoint()}
  };
  function move(i){index=i;undo=[];redo=[];show()}
  bind('#fprev',()=>move(index-1));bind('#fnext',()=>move(index+1));bind('#fplus',()=>{pages.push([]);move(pages.length-1)});
  bind('#fout',()=>c.toBlob(blob=>download('手写'+kind+'-'+(index+1)+'.png',blob,'image/png')));
  show();if(record)return;
- d.addEventListener('close',()=>{if(exam&&run&&mode==='exam')examQuestion();else if(exam==='group52'&&mode==='set52')progress52();else if(!exam)render()});
+ d.addEventListener('close',()=>{if(exam&&run&&mode==='exam')examQuestion();else if(mode==='set52')progress52();else if(!exam)render()});
  all('[data-color]',d).forEach(b=>b.onclick=()=>{color=b.dataset.color;erasing=false;show()});
  bind('#ferase',()=>{erasing=!erasing;show()});bind('#fwidth',e=>{width=width===5?10:5;e.target.textContent=width===5?'细笔':'粗笔'});
  const push=()=>{undo.push(pages[index].slice());if(undo.length>35)undo.shift();redo=[]};
@@ -16553,7 +16553,7 @@ function sourcePicker52(qs){
 function merge52(ids,group){
  if(!group||(!state.questions.some(q=>inPaper(q,group.id))&&ids.size<2))return note('新建题组请至少选择两题');
  if(state.questions.some(q=>ids.has(q.id)&&q.set52&&q.set52.id!==group.id)&&!confirm('已分组的题目将移到这个题组，继续吗？'))return;
- if(storeData(d=>{for(const q of d.questions)if(ids.has(q.id)&&!q.binAt&&!inPaper(q,group.id))q.set52=group})){
+ if(storeData(d=>{for(const q of d.questions)if(ids.has(q.id)&&!q.binAt&&!inPaper(q,group.id)){if(q.set52)q.legacyPaper100??=q.set52.id;q.set52=group}})){
   document.dispatchEvent(new Event('desk-practice-home'));leave();toast('已加入题组 · '+ids.size+' 题')
  }
 }
@@ -16568,9 +16568,17 @@ const draftKey52=(id,g)=>'paperAnswer100.'+JSON.stringify([g,id]);
 function paperAnswer(q){
  const saved=get(draftKey52(q.id,q.set52.id));
  if(saved!==null)return saved;
- return q.extraMembership?[]:get('groupAnswer52.'+q.id,[])
+ return legacyScope(q,q.set52.id)?get('groupAnswer52.'+q.id,[]):[]
 }
-const written52=id=>hasLines(inkAnswer(id,'group52'));
+// Old drafts belong to the original paper even after that paper is removed and restored.
+function legacyScope(q,paper){
+ return (q.legacyPaper100??(q.extraMembership?null:q.set52?.id))===paper
+}
+function paperInkScope(q,paper,kind='答题'){
+ if(legacyScope(q,paper)&&inkFind(inkKey(q.id,kind,'group52')))return 'group52';
+ return 'paper100.'+paper
+}
+const written52=(q,paper)=>hasLines(inkAnswer(q.id,paperInkScope(q,paper)));
 function answer52(box){
  const field=$('.answer70 textarea',box);
  return field?(field.value.trim()?[field.value.trim()]:[]):all('input:checked',box).map(c=>c.value)
@@ -16578,15 +16586,17 @@ function answer52(box){
 function progress52(){
  if(mode!=='set52')return;
  let count=0;
+ const setID=$('[data-x=submit52]',dlg)?.dataset.id;
+ const bank=new Map(state.questions.map(q=>[q.id,q]));
  for(const box of all('[data-task52]',dlg)){
-  const filled=!!answer52(box).length||written52(box.dataset.task52);
+  const q=bank.get(box.dataset.task52),written=q&&written52(q,setID);
+  const filled=!!answer52(box).length||written;
   const i=box.dataset.index;
   $('#jump52-'+i,dlg).classList.toggle('done',!!filled);
   const pen=$('[data-x=answerInk]',box);
-  pen.textContent=written52(box.dataset.task52)?'已手写 ✓':'手写答题';
+  pen.textContent=written?'已手写 ✓':'手写答题';
   if(filled)count++
  }
- const setID=$('[data-x=submit52]',dlg)?.dataset.id;
  if(count&&setID&&get('lastSet61')!==setID)put('lastSet61',setID);
  $('#count52').textContent='已答 '+count+' / '+all('[data-task52]',dlg).length
 }
@@ -16604,7 +16614,7 @@ function task52(q,i){
  <h3>${tex50(q.stem)}</h3>${q.code?'<pre>'+E(q.code)+'</pre>':''}${images52(bankImages(q))}
  ${choice?opts.map(o=>`<label class="xchoice"><input name="choice52-${i}" type="${q.type==='多选'?'checkbox':'radio'}" value="${E(o.id)}" ${a.includes(String(o.id))?'checked':''}>${E(o.id)}　${tex50(o.text)}</label>`).join(''):
  `<textarea aria-label="第 ${i+1} 题答案" rows="2" placeholder="输入答案或手写作答">${E(a[0])}</textarea>`}
- ${q.origin60?.id?xn('origin60','原文 · 第 '+q.origin60.page+' 页',q.id):''}${inkButtons(q.id,'group52')}</article>`
+ ${q.origin60?.id?xn('origin60','原文 · 第 '+q.origin60.page+' 页',q.id):''}${inkButtons(q.id,paperInkScope(q,q.set52.id))}</article>`
 }
 acts.openSet52=id=>{
  const qs=members52(id);if(!qs.length)return;
@@ -16636,7 +16646,7 @@ acts.submit52=id=>{
  const bank=new Map(state.questions.map(q=>[q.id,q]));
  const boxes=all('[data-task52]',dlg),rows=boxes.map((box,i)=>({i,q:bank.get(box.dataset.task52),answer:answer52(box)}));
  if(rows.some(r=>!r.q||r.q.binAt||!inPaper(r.q,id)))return note('题组已变化，请重新打开。');
- const done=rows.filter(r=>r.answer.length||written52(r.q.id));
+ const done=rows.filter(r=>r.answer.length||written52(r.q,id));
  if(!done.length)return note('请先作答，或用手写答题记录答案');
  if(!confirm('提交 '+done.length+' 题？剩余 '+(rows.length-done.length)+' 题不计入记录。'))return;
  const roundId=uid(),t=now(),worked=activeWork?.stop()||[];
@@ -16645,13 +16655,14 @@ acts.submit52=id=>{
   for(const r of done){
    const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
    const a={id:uid(),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
-   window.stampAttempt50(d,a,'group52');d.attempts.push(a);r.attempt=a.id;
+   const inkScope=paperInkScope(q,id);
+   window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';
-   keys.add(inkKey(q.id,'答题','group52'))
+   keys.add(inkKey(q.id,'答题',inkScope))
   }
   d.inkPages=(d.inkPages||[]).filter(p=>!keys.has(p.id))
  }))return;
- for(const {q} of done){put(draftKey52(q.id,id),null);if(q.set52?.id===id)put('groupAnswer52.'+q.id,null);put('conf80.'+q.id,null)}
+ for(const {q} of done){put(draftKey52(q.id,id),null);if(legacyScope(q,id))put('groupAnswer52.'+q.id,null);put('conf80.'+q.id,null)}
  put('position100.'+id,null);render();results52(id,rows)
 };
 function results52(id,rows){
@@ -17477,7 +17488,7 @@ acts.pdf61=()=>{scan();acts.pdfScan50()};
 acts.retry61=()=>paper('错题重练');
 acts.continue61=id=>{acts.openSet52(id);if(!get('position100.'+id)&&mode==='set52'&&$('.xanswers button:not(.done)',dlg))acts.blank52()};
 function progress61(qs){
- return qs.reduce((n,q)=>n+Number(!!(paperAnswer(q).length||written52(q.id))),0)
+ return qs.reduce((n,q)=>n+Number(!!(paperAnswer(q).length||written52(q,q.set52.id))),0)
 }
 function pending61(){
  const exam=get('run');
@@ -19015,6 +19026,34 @@ function studio90(main,pb,nb,word,screen){
  }
 }
 
+if(typeof workbenchLocale==='object')Object.assign(workbenchLocale.words,{
+ '学科':'Subject','最近使用':'Recent','查看原图':'Original image','安排学习任务':'Schedule a task','试卷':'Paper','错题':'Mistake','词书':'Word book','课程':'Class',
+ '添加计划':'Add task','学习日历':'Study calendar','课程表':'Timetable','起始日':'Start date','一天':'Day','一周':'Week','30 天':'30 days',
+ '未完成顺延':'Reschedule overdue tasks','已逾期':'Overdue','普通':'Normal','重要':'Important','紧急':'Urgent','恢复':'Restore','完成':'Done','编辑':'Edit',
+ '还没有安排。可以添加学习计划，或根据考试时间生成每日任务。':'Add a study task or create a daily exam plan.',
+ '没有过期的学习任务':'No overdue tasks','请先关联学习内容':'Link study material first','原内容已移除，请重新关联':'Material removed. Choose another link.',
+ '编辑学习计划':'Edit study task','添加学习计划':'New study task','任务名称':'Task','日期':'Date','优先级':'Priority','重复':'Repeat','不重复':'Once',
+ '每天':'Daily','每周':'Weekly','每月':'Monthly','总次数':'Occurrences','关联内容':'Study material','子任务（每行一项）':'Subtasks, one per line',
+ '保存计划':'Save plan','请核对名称、日期和重复次数':'Check the task name, date and repeat count','学习计划已保存':'Task saved','关联任务':'Linked task',
+ '迷你悬浮窗':'Mini timer','熟词与错词':'Known and missed words','复习错词':'Review missed words','查找熟词或错词':'Search known or missed words',
+ '恢复学习':'Resume learning','暂无待练错词':'No missed words to review','已恢复学习':'Learning resumed','已标为熟词，可在熟词列表恢复':'Marked as known. Restore it under known words.',
+ '使用指南':'Getting started','完整备份与恢复':'Full backup and restore','隐私与反馈':'Privacy and feedback','开源许可':'Open source licenses',
+ 'AI 历史':'AI history','AI 参考':'AI response','请核对':'Verify before use','重新生成':'Regenerate','追加到解析':'Append to explanation',
+ '已追加到原解析':'Appended to explanation','仅保存在本机，最多保留最近 20 条回复。':'The last 20 responses are kept on this device.',
+ '删除这条回复？':'Delete this response?','请先在 AI 助手中配置模型':'Configure a model in AI Assistant first','已取消':'Canceled','请求失败':'Request failed',
+ '联网查词失败或未收录此词。本地释义与复习不受影响。':'Lookup failed or no entry found. Local definitions and review are still available.',
+ '合并试卷':'Merge papers','恢复试卷':'Restore paper','已恢复试卷':'Paper restored','新试卷名称':'New paper name','合并':'Merge','合并并保留原卷':'Merge and keep originals',
+ '选择两份以上试卷。合并按选卷顺序引用原题，自动跳过重复题。':'Select two or more papers. Shared questions appear once, in selection order.',
+ '请填写卷名并选中至少两份试卷':'Name the paper and select at least two papers','文字草稿':'Draft','收藏本题':'Favorite question',
+ '按错因与章节组卷':'Practice by cause and chapter','原始图片':'Original images','解题思路与个人笔记':'Approach and notes','思路':'Approach',
+ '保存笔记':'Save notes','已保存笔记':'Notes saved','下次复习':'Next review','调整复习日':'Reschedule','请选择复习日期':'Choose a review date',
+ '错题组卷':'Practice mistakes','章节或项目':'Chapter or project','至少答错几次':'Minimum incorrect attempts','当前条件没有匹配题目':'No matching questions',
+ '拖动排序':'Drag to reorder','上移':'Move up','下移':'Move down','保留原图':'Keep original','低正确率优先':'Lowest accuracy first','待复习':'Due',
+ '完全不会':'New','比较模糊':'Uncertain','基本掌握':'Familiar','熟练掌握':'Mastered','手动安排':'Manual','试卷管理':'Papers','回收站':'Trash',
+ '导出周报图片':'Save weekly report','班级人数':'Class size','年级人数':'Grade size','得分率趋势':'Percentage trend','得分率':'Percentage','目标成绩':'Target',
+ '搜索历史':'Search history','清空历史':'Clear history','全部结果':'All results','复习日期':'Review date','移除试卷':'Remove paper','笔记':'Notes',
+ '联网释义':'Online definition','英式音标':'UK pronunciation','美式音标':'US pronunciation','答错的题目已自动收录到错题本。':'Missed questions were added to Mistakes.'
+});
 // These controls use the same routed screens and durable records as the native shell.
 window.studyAction=k=>{if(['scores','stats','plan'].includes(k))acts[k]()};
 acts.collapse=()=>{
@@ -19142,6 +19181,7 @@ function unlinkPaper(q,id,recoverable=false){
  if(recoverable)(q.removedPapers??=[]).push(m);
  q.papers100=(q.papers100||[]).filter(r=>r.group.id!==id);
  if(q.set52?.id===id){
+  q.legacyPaper100??=id;
   const next=q.papers100.shift();
   if(next){q.set52=next.group;q.order60=next.order}
   else{delete q.set52;delete q.order60}

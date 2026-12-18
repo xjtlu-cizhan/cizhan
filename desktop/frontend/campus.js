@@ -1,3 +1,31 @@
+if(typeof workbenchLocale==='object')Object.assign(workbenchLocale.words,{
+ '学科':'Subject','最近使用':'Recent','查看原图':'Original image','安排学习任务':'Schedule a task','试卷':'Paper','错题':'Mistake','词书':'Word book','课程':'Class',
+ '添加计划':'Add task','学习日历':'Study calendar','课程表':'Timetable','起始日':'Start date','一天':'Day','一周':'Week','30 天':'30 days',
+ '未完成顺延':'Reschedule overdue tasks','已逾期':'Overdue','普通':'Normal','重要':'Important','紧急':'Urgent','恢复':'Restore','完成':'Done','编辑':'Edit',
+ '还没有安排。可以添加学习计划，或根据考试时间生成每日任务。':'Add a study task or create a daily exam plan.',
+ '没有过期的学习任务':'No overdue tasks','请先关联学习内容':'Link study material first','原内容已移除，请重新关联':'Material removed. Choose another link.',
+ '编辑学习计划':'Edit study task','添加学习计划':'New study task','任务名称':'Task','日期':'Date','优先级':'Priority','重复':'Repeat','不重复':'Once',
+ '每天':'Daily','每周':'Weekly','每月':'Monthly','总次数':'Occurrences','关联内容':'Study material','子任务（每行一项）':'Subtasks, one per line',
+ '保存计划':'Save plan','请核对名称、日期和重复次数':'Check the task name, date and repeat count','学习计划已保存':'Task saved','关联任务':'Linked task',
+ '迷你悬浮窗':'Mini timer','熟词与错词':'Known and missed words','复习错词':'Review missed words','查找熟词或错词':'Search known or missed words',
+ '恢复学习':'Resume learning','暂无待练错词':'No missed words to review','已恢复学习':'Learning resumed','已标为熟词，可在熟词列表恢复':'Marked as known. Restore it under known words.',
+ '使用指南':'Getting started','完整备份与恢复':'Full backup and restore','隐私与反馈':'Privacy and feedback','开源许可':'Open source licenses',
+ 'AI 历史':'AI history','AI 参考':'AI response','请核对':'Verify before use','重新生成':'Regenerate','追加到解析':'Append to explanation',
+ '已追加到原解析':'Appended to explanation','仅保存在本机，最多保留最近 20 条回复。':'The last 20 responses are kept on this device.',
+ '删除这条回复？':'Delete this response?','请先在 AI 助手中配置模型':'Configure a model in AI Assistant first','已取消':'Canceled','请求失败':'Request failed',
+ '联网查词失败或未收录此词。本地释义与复习不受影响。':'Lookup failed or no entry found. Local definitions and review are still available.',
+ '合并试卷':'Merge papers','恢复试卷':'Restore paper','已恢复试卷':'Paper restored','新试卷名称':'New paper name','合并':'Merge','合并并保留原卷':'Merge and keep originals',
+ '选择两份以上试卷。合并按选卷顺序引用原题，自动跳过重复题。':'Select two or more papers. Shared questions appear once, in selection order.',
+ '请填写卷名并选中至少两份试卷':'Name the paper and select at least two papers','文字草稿':'Draft','收藏本题':'Favorite question',
+ '按错因与章节组卷':'Practice by cause and chapter','原始图片':'Original images','解题思路与个人笔记':'Approach and notes','思路':'Approach',
+ '保存笔记':'Save notes','已保存笔记':'Notes saved','下次复习':'Next review','调整复习日':'Reschedule','请选择复习日期':'Choose a review date',
+ '错题组卷':'Practice mistakes','章节或项目':'Chapter or project','至少答错几次':'Minimum incorrect attempts','当前条件没有匹配题目':'No matching questions',
+ '拖动排序':'Drag to reorder','上移':'Move up','下移':'Move down','保留原图':'Keep original','低正确率优先':'Lowest accuracy first','待复习':'Due',
+ '完全不会':'New','比较模糊':'Uncertain','基本掌握':'Familiar','熟练掌握':'Mastered','手动安排':'Manual','试卷管理':'Papers','回收站':'Trash',
+ '导出周报图片':'Save weekly report','班级人数':'Class size','年级人数':'Grade size','得分率趋势':'Percentage trend','得分率':'Percentage','目标成绩':'Target',
+ '搜索历史':'Search history','清空历史':'Clear history','全部结果':'All results','复习日期':'Review date','移除试卷':'Remove paper','笔记':'Notes',
+ '联网释义':'Online definition','英式音标':'UK pronunciation','美式音标':'US pronunciation','答错的题目已自动收录到错题本。':'Missed questions were added to Mistakes.'
+});
 // These controls use the same routed screens and durable records as the native shell.
 window.studyAction=k=>{if(['scores','stats','plan'].includes(k))acts[k]()};
 acts.collapse=()=>{
