@@ -1,0 +1,43 @@
+name: Campus Desk 1.0.0 Windows upgrade check
+on:
+  push:
+    branches: [codex/campus-desk-v1-assets]
+    paths: ['.github/workflows/campus-windows-check.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  upgrade:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: campus-desk-windows
+          run-id: 50323074527
+          github-token: ${{ github.token }}
+      - name: Install 0.9.0 then upgrade in place
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = (Get-ChildItem -Recurse -Filter "*setup.exe" | Select-Object -First 1).FullName
+          Invoke-WebRequest "https://github.com/xjtlu-cizhan/cizhan/releases/download/v0.9.0/CampusDesk-0.9.0-windows-x64-setup.exe" -OutFile old.exe
+          if ((Get-FileHash old.exe).Hash -ne 'c5d24afc50a50b9ef2364923318323ecdec0f32b6500d42ac9ae34802710eca9') { throw "Baseline hash mismatch" }
+          if ((Get-FileHash $exe).Hash -ne 'e3d4dc14c82b4e02eb4fb4a0a301adbfffc72a41697395720df29f9112b3339f') { throw "Candidate hash mismatch" }
+          function Test-CampusInstall($installer,$version) {
+            $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "Setup failed, exit code $($setup.ExitCode)" }
+            $app = Get-Item "$env:LOCALAPPDATA\Campus Desk\campus-desk.exe"
+            Write-Output "$($app.FullName) $($app.VersionInfo.ProductVersion)"
+            if (!$app.VersionInfo.ProductVersion.StartsWith($version)) { throw "Version mismatch" }
+            $process = Start-Process $app.FullName -PassThru
+            Start-Sleep -Seconds 12
+            $process.Refresh()
+            if ($process.HasExited) { throw "Early exit" }
+            Write-Output "Running $version, window $($process.MainWindowTitle), responding $($process.Responding)"
+            Stop-Process -Id $process.Id -Force
+            Start-Sleep -Seconds 3
+          }
+          Test-CampusInstall (Resolve-Path old.exe).Path '0.9.0'
+          Test-CampusInstall $exe '1.0.0'
