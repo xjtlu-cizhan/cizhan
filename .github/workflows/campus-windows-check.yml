@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $exe = (Get-ChildItem -Recurse -Filter "*setup.exe" | Select-Object -First 1).FullName
+          $exe = (Get-Item -LiteralPath "release/bundle/nsis/Campus Desk_1.0.0_x64-setup.exe").FullName
           Invoke-WebRequest "https://github.com/xjtlu-cizhan/cizhan/releases/download/v0.9.0/CampusDesk-0.9.0-windows-x64-setup.exe" -OutFile old.exe
           if ((Get-FileHash old.exe).Hash -ne 'c5d24afc50a50b9ef2364923318323ecdec0f32b6500d42ac9ae34802710eca9') { throw "Baseline hash mismatch" }
           if ((Get-FileHash $exe).Hash -ne 'c926c8e2dfc223ddb00cb8297aba291c66be732d80bcd517d3850dc233a8d8a8') { throw "Candidate hash mismatch" }
