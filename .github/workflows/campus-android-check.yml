@@ -22,11 +22,11 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          sdkmanager "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64" >sdk.log
-          echo no | avdmanager create avd -n campus -k 'system-images;android-33;google_apis;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
+          sdkmanager "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >sdk.log
+          echo no | avdmanager create avd -n campus -k 'system-images;android-30;google_apis;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
           test -s "$ANDROID_AVD_HOME/campus.avd/config.ini"
           if [ ! -s "$ANDROID_AVD_HOME/campus.ini" ]; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
           fi
           emulator -list-avds | grep campus
           sudo setfacl -m u:"$USER":rw /dev/kvm
