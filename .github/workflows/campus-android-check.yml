@@ -9,6 +9,14 @@ permissions:
 jobs:
   android:
     if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 30
+            flavor: google_apis
+          - api: 34
+            flavor: google_apis_playstore
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -22,11 +30,11 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          sdkmanager "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64" >sdk.log
-          echo no | avdmanager create avd -n campus -k 'system-images;android-30;google_apis;x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
+          sdkmanager "platform-tools" "emulator" "system-images;android-${{ matrix.api }};${{ matrix.flavor }};x86_64" >sdk.log
+          echo no | avdmanager create avd -n campus -k 'system-images;android-${{ matrix.api }};${{ matrix.flavor }};x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
           test -s "$ANDROID_AVD_HOME/campus.avd/config.ini"
           if [ ! -s "$ANDROID_AVD_HOME/campus.ini" ]; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-${{ matrix.api }}\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
           fi
           emulator -list-avds | grep campus
           sudo setfacl -m u:"$USER":rw /dev/kvm
@@ -37,7 +45,13 @@ jobs:
           timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
           adb shell getprop ro.product.cpu.abilist
+          adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
+          adb shell wm size 720x1500
+          adb shell wm density 300
+          adb shell settings put global hide_error_dialogs 1
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          sleep 12
           adb shell settings put system screen_off_timeout 600000
           app=com.cizhan.campusdesk
           run=50325355156
@@ -57,7 +71,9 @@ jobs:
             adb install -r "$build.apk"
             adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
             adb shell am start -W -n "$app/.MainActivity"
-            sleep 25
+            sleep 22
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+            adb logcat -d -s chromium | grep -iE 'webview|console|syntaxerror|typeerror' | tail -15 | cut -c1-280 || true
             adb exec-out screencap -p > "$build.png"
             adb shell pidof "$app" || { adb logcat -d -b crash | tail -60; exit 1; }
             adb shell am force-stop "$app"
@@ -70,11 +86,20 @@ jobs:
           sleep 6
           adb shell pidof "$app"
           adb exec-out screencap -p > resumed.png
+          adb shell uiautomator dump /sdcard/window.xml || true
+          adb exec-out cat /sdcard/window.xml > screen.xml
+          python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25])'
+          adb shell input tap 215 1375
+          sleep 4
+          adb exec-out screencap -p > aftertap.png
+          adb shell input keyevent KEYCODE_BACK
+          sleep 3
+          adb exec-out screencap -p > afterback.png
           adb shell dumpsys activity activities | grep -m 1 'mResumedActivity' || true
           adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-upgrade-screens
+          name: Android-upgrade-screens-${{ matrix.api }}
           path: '*.png'
           if-no-files-found: ignore
