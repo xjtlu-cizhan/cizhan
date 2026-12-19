@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: 30
+          - api: 35
             flavor: google_apis
           - api: 34
             flavor: google_apis_playstore
@@ -38,6 +38,7 @@ jobs:
           fi
           emulator -list-avds | grep campus
           sudo setfacl -m u:"$USER":rw /dev/kvm
+          adb start-server
           emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-audio -memory 3072 > emulator.log 2>&1 &
           pid=$!
           sleep 6
@@ -71,7 +72,7 @@ jobs:
             adb install -r "$build.apk"
             adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
             adb shell am start -W -n "$app/.MainActivity"
-            sleep 22
+            sleep 16
             adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
             adb logcat -d -s chromium | grep -iE 'webview|console|syntaxerror|typeerror' | tail -15 | cut -c1-280 || true
             adb exec-out screencap -p > "$build.png"
