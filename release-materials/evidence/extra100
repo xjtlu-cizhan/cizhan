@@ -1,0 +1,43 @@
+import fitz
+page.set_default_timeout(15000)
+page.on('dialog',lambda d:d.accept())
+seed()
+ev("commitStudy(d=>{d.questions[1].chapter='函数';d.errorLogs=[{id:'a',reasons:['概念不清']}]})")
+tab('notes');ev("document.querySelector('[data-x=mistakePaper]').closest('details').open=true");x('mistakePaper')
+for key,value in [('subject100','高数'),('chapter100','函数'),('cause100','概念不清'),('state100','待复习')]:
+ page.select_option('#'+key,value)
+page.fill('#errors100','2')
+x('printMistakes')
+assert page.locator('#tmpl80').count()==0 and page.locator('#errors100').is_visible()
+page.fill('#errors100','1')
+x('printMistakes')
+hashes=[]
+for i,title in enumerate(('纯题目','附答案','详细解析')):
+ page.select_option('#tmpl80',title)
+ with page.expect_download(timeout=30000) as download:x('runPrint')
+ contents=download.value.path().read_bytes()
+ with fitz.open(stream=contents,filetype='pdf') as doc:
+  print(title,len(doc),len(contents))
+  assert len(doc)>0
+  hashes.append([p.get_pixmap().digest for p in doc])
+assert len({tuple(v) for v in hashes})==3
+print('3 DISTINCT MISTAKE PDFS PASS')
+x('exit')
+tab('home');click('.links90 [data-x=plan]');x('editPlan')
+page.fill('#pt100','CtrlS-qa')
+page.keyboard.press('Control+s')
+assert ev('state.tasks.some(t=>t.title==="CtrlS-qa")')
+page.keyboard.press('Escape')
+page.wait_for_selector('#sx',state='hidden')
+page.keyboard.press('Control+n')
+page.wait_for_selector('#sx[open]')
+print('CTRL+S ESC CTRL+N PASS')
+page.context.grant_permissions(['clipboard-read','clipboard-write'])
+ev("""async ()=>{const c=document.createElement('canvas');c.width=500;c.height=320;
+ const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,500,320);g.fillStyle='black';g.font='32px Arial';g.fillText('1. Find y.',20,50);
+ const blob=await new Promise(ok=>c.toBlob(ok));await navigator.clipboard.write([new ClipboardItem({'image/png':blob})])}""")
+page.keyboard.press('Control+v')
+page.wait_for_selector('#corners')
+assert ev('document.querySelector("#corners").width>0')
+x('rotate100')
+print('CTRL+V TO IMAGE AND ROTATE PASS')

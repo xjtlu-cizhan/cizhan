@@ -1,0 +1,17 @@
+page.set_default_timeout(15000)
+notices=[]
+def confirm(dialog):
+ notices.append(dialog.message)
+ dialog.accept()
+page.on('dialog',confirm)
+page.context.set_offline(True)
+tab('words');x('wordTools');x('flash');x('reveal')
+ev("Object.defineProperty(window,'speechSynthesis',{value:undefined,configurable:true});void 0")
+x('say')
+page.wait_for_function("document.querySelector('#sx').innerText.includes('语音不可用')")
+x('definition100')
+page.wait_for_function("document.querySelector('#sx').innerText.includes('联网查词失败')")
+assert any('dictionaryapi.dev' in msg for msg in notices)
+x('grade')
+assert ev('state.words.some(w=>w.memoryCard?.reps>0)')
+print('OFFLINE AUDIO FAILURE, LOOKUP CONSENT, NETWORK FAILURE AND LOCAL REVIEW PASS')

@@ -34,7 +34,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
             jq -e '.head_sha == env.CANDIDATE and .event == "pull_request" and .conclusion == "success"'
           mkdir out
-          cp release-materials/CampusDesk-1.0.0-*-Screenshots.pdf out/
+          cp release-materials/{CampusDesk-1.0.0-*-Screenshots.pdf,TEST-REPORT.md,SHA256SUMS.txt} out/
           cd app
           cp desktop/release/CHANGELOG.md ../out/
           git archive --prefix=CampusDesk-1.0.0/ -o ../out/CampusDesk-1.0.0-Source.zip HEAD README.md desktop scripts campus-desk .github/workflows/apps.yml index.html server.py sw.js *.bat
@@ -51,9 +51,9 @@ jobs:
           unzip -p out/CampusDesk-1.0.0-Windows.zip '*.exe' > out/CampusDesk-1.0.0-windows-x64-setup.exe
           unzip -p android.zip '*.apk' > out/CampusDesk-1.0.0-android-arm64.apk
           cd out
-          test "$(ls -1 | wc -l)" -eq 7
-          test "$(wc -l < ../release-materials/initial-checks.txt)" -eq 7
-          sha256sum --strict -c ../release-materials/initial-checks.txt
+          test "$(ls -1 | wc -l)" -eq 9
+          test "$(wc -l < SHA256SUMS.txt)" -eq 8
+          sha256sum --strict -c SHA256SUMS.txt
       - name: Upload missing files only to the reviewed draft ID
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,4 +85,4 @@ jobs:
             echo "Verified $name"
           done
           draft
-          jq -e '(.assets|length)==7' current.json
+          jq -e '(.assets|length)==9' current.json
