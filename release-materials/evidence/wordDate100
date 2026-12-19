@@ -1,0 +1,32 @@
+import json
+page.on("dialog",lambda d:d.accept())
+page.set_default_timeout(20000)
+seed()
+tab('notes');click('[data-nb-open=q1]');click('[data-nb-rate="1"]')
+assert not ev('deskReviewDue(mistakeEntries()[0])')
+page.clock.set_fixed_time(ev('Date.now()+86400000')/1000)
+assert ev('deskReviewDue(mistakeEntries()[0])')
+ev("""commitStudy(d=>{for(const [i,result] of ['correct','correct','wrong'].entries()){
+ const a={id:'review-'+i,questionId:'q1',result,at:Date.now()+i};
+ levelResult50(d,a);d.attempts.push(a)
+}})""")
+dates=ev('state.questions[1].notebookReviews.slice(-3).map(r=>r.day)')
+assert dates[1]>dates[0]>dates[2],dates
+print('CROSS-DAY AND NEW ERRORS PASS',dates)
+tab('home');x('guide');x('train60');x('library')
+data={'format':'wbshare.words.v1','name':'Local QA','bookId':'localQA','words':[dict(word=w,meaning='测试'+str(i)) for i,w in enumerate(['abacus','prestidigitation','limestone','aeroplane','umbilical','cyclotron'])]}
+with page.expect_file_chooser() as f:x('importBook')
+f.value.set_files([dict(name='words.json',mimeType='application/json',buffer=json.dumps(data).encode())])
+click('#confirmBook')
+assert ev('state.wordBooks.find(b=>b.id==="localQA").wordIds.length===6')
+tab('home');x('guide');x('train60');click('[data-x=challenge60][data-id=spell]')
+page.fill('#wordInput60','badanswer');x('judge60')
+event=ev("state.wordPracticeEvents.at(-1)")
+assert event['outcome']=='wrong' and event['wordKey'] in [r['word'] for r in data['words']],event
+page.wait_for_function("!deskDB.pending")
+page.reload();page.wait_for_selector('.xplan')
+assert ev("state.wordPracticeEvents.at(-1)")==event
+assert ev('state.wordBooks.find(b=>b.id==="localQA").wordIds.length===6')
+tab('words');x('savedWords100');x('retryWords100')
+assert event['wordKey'] in page.inner_text('#sx').lower()
+print('IMPORT, SPELLING, PERSISTENCE, RETRY PASS')

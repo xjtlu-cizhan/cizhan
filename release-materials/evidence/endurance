@@ -1,0 +1,39 @@
+import time,json,platform,statistics
+page.set_default_timeout(60000)
+perf=page.context.new_cdp_session(page);perf.send('Performance.enable')
+def memory():
+ return round(perf.send("Runtime.getHeapUsage")["usedSize"]/1048576,1)
+seed()
+ev("""commitStudy(d=>{
+ const q=d.questions[0],w=d.words[0];
+ d.questions=Array.from({length:10000},(_,i)=>({...q,id:'perfQ'+i,stem:'Algebra '+i,knowledge:['Algebra']}));
+ d.words=Array.from({length:20000},(_,i)=>({...w,id:'perfW'+i,word:'practice'+i,meaning:'词义 '+i,history:[]}));
+ d.attempts=[];d.wordBooks=[]
+})""")
+page.wait_for_function("!deskDB.pending&&!deskDB.failed")
+t=time.perf_counter();page.reload()
+page.wait_for_function("document.querySelector('.xplan')&&typeof state!=='undefined'&&!deskDB.pending",timeout=90000)
+load=round((time.perf_counter()-t)*1000)
+assert ev('state.questions.length>=10000&&state.words.length>=20000')
+print('ENV',platform.platform(),b.version,ev('[state.questions.length,state.words.length]'),'LOAD_MS',load,flush=True)
+page.context.set_offline(True)
+t=time.perf_counter();x('find50')
+index=round((time.perf_counter()-t)*1000)
+elapsed=[]
+def query(v):
+ return ev("""async v=>{
+ const field=document.querySelector('#find50'),t=performance.now();
+ field.value=v;field.dispatchEvent(new Event('input',{bubbles:true}));
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ return performance.now()-t
+ }""",v)
+mem=[memory()];start=time.monotonic()
+for i in range(1500):
+ val=['practice19999','Algebra9999','practice','Algebra'][i%4]
+ elapsed.append(query(val))
+ assert page.locator('.fresult').count()>0 and page.locator('.fresult').count()<=30
+ if i%100==99:mem.append(memory())
+print(json.dumps(dict(load_ms=load,index_ms=index,p50_ms=round(statistics.median(elapsed),2),p95_ms=round(sorted(elapsed)[1424],2),heap_mb=mem,elapsed_seconds=round(time.monotonic()-start,2))))
+x('exit');tab('practice')
+assert page.locator('.pb-row').count()<=30
+print('LOAD PASS')

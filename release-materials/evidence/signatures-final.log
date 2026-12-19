@@ -1,0 +1,18 @@
+APK com.cizhan.campusdesk 0.9.0 9000 24 ['lib/arm64-v8a/libcampus_desk_lib.so']
+sign True True True []
+cert 7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5
+windows release/bundle/msi/Campus Desk_0.9.0_x64_en-US.msi 12619776
+Tauri Ed25519 signature and trusted comment verified
+windows release/bundle/nsis/Campus Desk_0.9.0_x64-setup.exe 11745186
+bootstrap machine 0x14c security directory 0
+file version 0 9 0 0
+Tauri Ed25519 signature and trusted comment verified
+APK com.cizhan.campusdesk 1.0.0 1000000 24 ['lib/arm64-v8a/libcampus_desk_lib.so']
+sign True True True []
+cert 7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5
+windows release/bundle/msi/Campus Desk_1.0.0_x64_en-US.msi 12640256
+Tauri Ed25519 signature and trusted comment verified
+windows release/bundle/nsis/Campus Desk_1.0.0_x64-setup.exe 11763769
+bootstrap machine 0x14c security directory 0
+file version 1 0 0 0
+Tauri Ed25519 signature and trusted comment verified
