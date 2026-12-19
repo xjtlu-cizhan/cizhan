@@ -18,14 +18,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            native_windows.py
+            /native_windows.py
+            /app/desktop/frontend/qa/upgrade100
           sparse-checkout-cone-mode: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 8ba60e3bc165103d51365cad100ed35f8a3e9136
-          persist-credentials: false
-          path: app
-          sparse-checkout: desktop/frontend/qa
       - run: python -m pip install --disable-pip-version-check playwright==1.56.0
       - uses: actions/download-artifact@v4
         with:
