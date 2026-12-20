@@ -1,5 +1,5 @@
 acts.read80=async()=>{
- const seq=pageSeq,docs=await catalog60();if(seq!==pageSeq)return;
+ const seq=pageSeq,docs=(await catalog60()).filter(isPdfD);if(seq!==pageSeq)return;
  const select=docs.map(d=>'<option value="'+d.id+'">'+E(d.name)+'</option>').join('');
  panel('资料中心','<div class="hero80"><strong>我的资料 · '+docs.length+' 份 PDF</strong>'+
  row(primary('docs60','书架与批注'),xn('materials','导入课件'),xn('clips50','文字笔记'))+
@@ -136,7 +136,7 @@ async function migration80(file){
   for(const [id,name,str] of data.files){
    const bytes=bytes70(str),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');
    if(hash!==id)throw Error('PDF 校验失败');
-   pdfs.push([id,new File([bytes],name,{type:'application/pdf'})])
+   pdfs.push([id,new File([bytes],name,{type:/[.]pdf$/i.test(name)?'application/pdf':'application/octet-stream'})])
   }
   if(seq!==pageSeq||!confirm('合并 '+d.questions.length+' 题、'+d.words.length+' 词、'+pdfs.length+' 份 PDF 和相关批注？请只导入可信的迁移包。'))return;
   await campusDeskSync.createBackup(true);

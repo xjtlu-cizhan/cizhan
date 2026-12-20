@@ -34,12 +34,12 @@ def resource(name):
 def embed(match):
     return base64.b64encode(resource(match.group(1))).decode('ascii')
 html=re.sub(r'@@offline:([a-z-]+)@@',embed,html)
-for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css','near70.js','flow70.js','study70.js','capture70.js','flow70.css','intake80.js','practice80.js','learning80.js','desk80.js','vault80.js','desk80.css','studio90.js','campus.js','study-tools.js','organizer.js','safety101.js','depth110.js'):
+for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css','near70.js','flow70.js','study70.js','capture70.js','flow70.css','intake80.js','practice80.js','learning80.js','desk80.js','vault80.js','desk80.css','studio90.js','campus.js','study-tools.js','organizer.js','safety101.js','depth110.js','source120.js'):
  key='@@'+n+'@@'
  assert html.count(key)==1,n
  html=html.replace(key,read(n))
 html=html.replace('@@appVersion@@',json.loads(read('../package.json'))['version'])
-html=html.replace('</head>','<style>'+read('studio90.css')+read('campus.css')+read('depth110.css')+'</style></head>',1)
+html=html.replace('</head>','<style>'+read('studio90.css')+read('campus.css')+read('source120.css')+read('depth110.css')+'</style></head>',1)
 # Reuse the word dictionary and bilingual examples already distributed with 词斩.
 origin=read('../../index.html')
 def dataset(key):

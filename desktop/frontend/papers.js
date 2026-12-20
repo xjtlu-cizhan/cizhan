@@ -61,7 +61,7 @@ acts.manage60=id=>{
  row(draft?primary('continue61','继续答题',id):primary('openSet52','整组作答',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id))+
  hint('整组作答只计已答题。限时考试会把未答题计为零分。')+
  '<h3>整理试卷</h3>'+row(xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
- '<h3>成绩与复盘</h3>'+row(xn('history60','历次成绩',id),xn('compare80','两次对比',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
+ '<h3>成绩与复盘</h3>'+row(xn('paper120',trD('原卷作答','PDF exam'),id),xn('history60','历次成绩',id),xn('compare80','两次对比',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
  '<h3>导出与分享</h3>'+row(xn('print60','打印与答案册',id),xn('share60','导出题组',id),xn('near70','局域网传送',id))+
  '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('split52','解散题组',id,'fremove'),xn('removePaper','删除试卷',id,'fremove'))+xn('shelf60','‹ 我的试卷'),'manage60')
 };

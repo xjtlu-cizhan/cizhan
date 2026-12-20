@@ -310,7 +310,7 @@ function wordInfo(w){
  <p>${E(w.notes100)}</p><h3>${E(meaning||'待补充释义')}</h3>${exampleOf(w)?'<blockquote>'+E(exampleOf(w))+'</blockquote>':''}
  ${row(...(w.questionLinks||[]).filter(id=>queryQ(id)&&!queryQ(id).binAt).slice(0,8).map(id=>xn('open50','原题 · '+queryQ(id).stem.slice(0,32),id)))}${w.phrases?'<p>'+E(w.phrases)+'</p>':''}${family(w)}
  ${w.nextReview?hint('下次复习 '+w.nextReview+(w.nextReviewAt?' '+stamp(w.nextReviewAt):'')):''}
- ${row(xn('depth110',t90('挖空与听写','Cloze & dictation'),k))}${relate80(k)}${row(xn('editWord','编辑词条与笔记',k),xn('master100',masteredWord(w)?'恢复学习':'标为熟词',k),xn('definition100','查英英释义',k),xn('aiWord','AI 详解与辨析',k))}`
+ ${(w.contexts120||[]).map(o=>hint(o.sentence)+xn('jump120',o.name+' · P'+o.page,o.id+':'+o.page)).join('')}${row(xn('depth110',t90('挖空与听写','Cloze & dictation'),k))}${relate80(k)}${row(xn('editWord','编辑词条与笔记',k),xn('master100',masteredWord(w)?'恢复学习':'标为熟词',k),xn('definition100','查英英释义',k),xn('aiWord','AI 详解与辨析',k))}`
 }
 acts.say=k=>{if(!window.speechSynthesis&&!wordV2(k)?.pronunciation?.dataURL)return note('系统语音不可用，请启用英语语音服务');pronounceWord(k)};
 acts.star=(k,b)=>{if(storeData(d=>{let w=wordV2(k,d);w.savedWord=!w.savedWord}))b.textContent=wordV2(k).savedWord?'★ 已收藏':'☆ 收藏'};
@@ -586,7 +586,7 @@ acts.saveCards=()=>{const cards=all('[data-card]',dlg).filter(d=>$('input',d).ch
 acts.cards=()=>{cardList=(state.studyCards||[]).slice().sort((a,b)=>(a.nextReviewAt||0)-(b.nextReviewAt||0));cardIndex=0;reviewCard()};
 function reviewCard(){
  const q=cardList[cardIndex];if(!q)return materials();
- panel('课件复习',hint((cardIndex+1)+' / '+cardList.length+' · '+(q.source||'我的笔记'))+`<h3>${E(q.front)}</h3><details class="xbox"><summary>翻看答案</summary><p>${E(q.back)}</p>${row(xn('cardRate','忘记',1),xn('cardRate','困难',2),primary('cardRate','记得',3))}</details>${row(xn('cardQuiz','生成自测题'),xn('removeCard','删除卡片'))}`)
+ panel('课件复习',hint((cardIndex+1)+' / '+cardList.length+' · '+(q.source||'我的笔记'))+`<h3>${E(q.front)}</h3>${q.origin60?xn('back120',trD('查看来源','Source'),q.id):''}<details class="xbox"><summary>翻看答案</summary><p>${E(q.back)}</p>${/^data:image\/jpeg;base64,/.test(q.image120)?'<img class="sourcePicD" src="'+E(q.image120)+'">':''}${row(xn('cardRate','忘记',1),xn('cardRate','困难',2),primary('cardRate','记得',3))}</details>${row(xn('cardQuiz','生成自测题'),xn('removeCard','删除卡片'))}`)
 }
 acts.cardRate=g=>{if(storeData(d=>scheduleMemory(d.studyCards.find(x=>x.id===cardList[cardIndex].id),+g,now()))){cardIndex++;reviewCard()}};
 acts.removeCard=()=>{if(confirm('删除当前卡片？')&&storeData(d=>d.studyCards=d.studyCards.filter(x=>x.id!==cardList[cardIndex].id))){cardIndex++;reviewCard()}};
@@ -889,6 +889,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@organizer.js@@
 @@safety101.js@@
 @@depth110.js@@
+@@source120.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
