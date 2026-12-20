@@ -1,0 +1,57 @@
+name: Verify 1.4 paired transfer protocol
+on:
+  push:
+    branches: [codex/campus-140-assets]
+    paths: ['.github/workflows/campus-protocol-check.yml']
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: db87a8cdffc21e64e7393320df9c9f2f2d570bde
+          persist-credentials: false
+          sparse-checkout: desktop/src-tauri/src
+      - name: Run transport over the runner's own private interface
+        run: |
+          set -eu
+          cargo new --quiet wirecheck
+          cd wirecheck
+          cat >> Cargo.toml <<'END'
+          serde={version="1", features=["derive"]}
+          serde_json="1"
+          tokio={version="1",features=["rt-multi-thread","macros"]}
+          END
+          sed -e '/^#\[tauri::command\]/d' -e 's/tauri::async_runtime::spawn_blocking/tokio::task::spawn_blocking/' ../desktop/src-tauri/src/nearby.rs > src/main.rs
+          cat >> src/main.rs <<'END'
+          #[tokio::main]
+          async fn main() {
+              let payload="P".repeat(BLOCK+813);
+              let req=|offset:usize,data:&str| BlockRequest {pin:"123456".into(),offset,total:payload.len(),data:data.into()};
+              let a=open_pair(payload.clone()).unwrap();
+              assert_eq!(pair_block(a.clone(),req(0,"")).await.unwrap(),"WAIT");
+              assert_eq!(poll_pair("000000".into()).unwrap()["ready"],false);
+              assert_eq!(poll_pair("123456".into()).unwrap()["ready"],true);
+              for off in [0,BLOCK,BLOCK] {
+                  let part=pair_block(a.clone(),req(off,"")).await.unwrap();
+                  assert_eq!(part.split_once(':').unwrap().1,&payload[off..(off+BLOCK).min(payload.len())]);
+              }
+              stop_nearby();
+              assert!(poll_pair(String::new()).is_err());
+              println!("DOWNLOAD: user consent, two blocks, repeated read and revoke passed");
+              let b=open_pair(String::new()).unwrap();
+              assert_eq!(pair_block(b.clone(),req(0,&payload[..BLOCK])).await.unwrap(),"WAIT");
+              assert_eq!(poll_pair("123456".into()).unwrap()["offset"],0);
+              for offset in [0,0,BLOCK] {
+                  let end=(offset+BLOCK).min(payload.len());
+                  assert_eq!(pair_block(b.clone(),req(offset,&payload[offset..end])).await.unwrap(),end.to_string());
+              }
+              assert_eq!(poll_pair(String::new()).unwrap()["data"],payload);
+              stop_nearby();
+              println!("UPLOAD: idempotent retry and exact reassembly passed");
+          }
+          END
+          cargo run --quiet
