@@ -91,11 +91,12 @@ function campusLayout(main,pb,nb,word,screen){
  paintRail();
  const add=$('.add70');
  if(add){add.innerHTML='＋<span>'+t90('录入','Add')+'</span>';add.setAttribute('aria-label',t90('录入','Add'))}
- todayLayout(main);
+ todayLayout(main);if($('.hero90',main))hub110($('.hero90',main));
  if(pb?.classList.contains('cd-list'))paperLayout(pb);
  if(nb)mistakeLayout(nb);
  const qid=$('#activeQuestion',main)?.dataset.qid;
  if(qid!==viewed100?.id)viewed100=qid?{id:qid,start:now()}:null;
+ if(qid)$('#activeQuestion',main).insertAdjacentHTML('beforeend',xn('detail110',t90('关联与复盘','Review & links'),qid));
  if(qid&&queryQ(qid)?.original100?.length)$('#activeQuestion',main).insertAdjacentHTML('beforeend','<details><summary>查看原图</summary>'+images52(queryQ(qid).original100)+'</details>');
  organizerLayout(main,screen,word)
 }

@@ -17,7 +17,7 @@ window.paperLinks=q=>memberships(q).map(m=>m.group);
 const members52=id=>state.questions.flatMap(q=>{
  if(!live50(q))return [];
  const m=inPaper(q,id);
- return !m?[]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
+ return !m?[]:m.group.score110?[{...q,set52:m.group,order60:m.order,points60:m.group.score110,extraMembership:q.set52?.id!==id}]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
 }).sort((a,b)=>(a.order60??Infinity)-(b.order60??Infinity));
 // Scope new answers to a paper. Resolve unscoped 0.9 drafts on the original membership only.
 const draftKey52=(id,g)=>'paperAnswer100.'+JSON.stringify([g,id]);
@@ -99,7 +99,7 @@ acts.split52=id=>{
 };
 acts.submit52=id=>{
  if(mode!=='set52')return;
- const bank=new Map(state.questions.map(q=>[q.id,q]));
+ const bank=new Map(members52(id).map(q=>[q.id,q]));
  const boxes=all('[data-task52]',dlg),rows=boxes.map((box,i)=>({i,q:bank.get(box.dataset.task52),answer:answer52(box)}));
  if(rows.some(r=>!r.q||r.q.binAt||!inPaper(r.q,id)))return note('题组已变化，请重新打开。');
  const done=rows.filter(r=>r.answer.length||written52(r.q,id));
@@ -110,7 +110,7 @@ acts.submit52=id=>{
   const keys=new Set();
   for(const r of done){
    const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
-   const a={id:uid(),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
+   const a={id:uid(),scratch110:get('scratch100.'+JSON.stringify([id,q.id]),''),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
    const inkScope=paperInkScope(q,id);
    window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';

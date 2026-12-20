@@ -543,7 +543,36 @@ pub fn run() {
                     })
             };
 
-            builder.build()?;
+            let _main = builder.build()?;
+            #[cfg(desktop)]
+            {
+                use tauri::Manager;
+                let dir = app.path().app_local_data_dir()?;
+                std::fs::create_dir_all(&dir)?;
+                let path = dir.join("desk-window.json");
+                if let Some([x,y,w,h]) = std::fs::read(&path).ok()
+                    .and_then(|b|serde_json::from_slice::<[i32;4]>(&b).ok()) {
+                    if _main.available_monitors()?.iter().any(|m| {
+                        let p=m.position();
+                        let s=m.size();
+                        x>=p.x && y>=p.y && x<p.x+s.width as i32-80 && y<p.y+s.height as i32-60
+                    }) && (380..=16000).contains(&w) && (400..=12000).contains(&h) {
+                        let _ = _main.set_size(tauri::PhysicalSize::new(w as u32,h as u32));
+                        let _ = _main.set_position(tauri::PhysicalPosition::new(x,y));
+                    }
+                }
+                let win=_main.clone();
+                _main.on_window_event(move |e| {
+                    if matches!(e, tauri::WindowEvent::CloseRequested { .. }) {
+                        if let (Ok(p),Ok(s))=(win.outer_position(),win.inner_size()) {
+                            let bounds=[p.x,p.y,s.width as i32,s.height as i32];
+                            if let Ok(data)=serde_json::to_vec(&bounds) {
+                                let _ = std::fs::write(&path,data);
+                            }
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -243,7 +243,7 @@ function submitMock(timeout=false){
   d.mockReports??=[];if(d.mockReports.some(m=>m.id===run.id))return;
   const ids=run.ids.map((qid,i)=>{
     const q=byQuestion.get(qid),answer=run.a[i],grading=answer.length?gradeFinalAnswer(q,answer):isFilled(run,i)?{result:'ungraded',basis:'手写答案请自评'}:{result:'blank',basis:'未作答'},id=uid();
-    d.attempts.push({id,studyRanges:i===0?[{start:run.start,end:t}]:undefined,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i],confidence80:run.conf80?.[i],rubric80:q.parts80});
+    d.attempts.push({id,scratch110:get('scratch100.'+JSON.stringify([run.id,qid]),''),studyRanges:i===0?[{start:run.start,end:t}]:undefined,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i],confidence80:run.conf80?.[i],rubric80:q.parts80});
     window.stampAttempt50(d,d.attempts.at(-1),run.id);if( grading.result==='wrong')(d.questionReview??={})[qid]='待复习';
     return id
   });
@@ -310,7 +310,7 @@ function wordInfo(w){
  <p>${E(w.notes100)}</p><h3>${E(meaning||'待补充释义')}</h3>${exampleOf(w)?'<blockquote>'+E(exampleOf(w))+'</blockquote>':''}
  ${row(...(w.questionLinks||[]).filter(id=>queryQ(id)&&!queryQ(id).binAt).slice(0,8).map(id=>xn('open50','原题 · '+queryQ(id).stem.slice(0,32),id)))}${w.phrases?'<p>'+E(w.phrases)+'</p>':''}${family(w)}
  ${w.nextReview?hint('下次复习 '+w.nextReview+(w.nextReviewAt?' '+stamp(w.nextReviewAt):'')):''}
- ${relate80(k)}${row(xn('editWord','编辑词条与笔记',k),xn('master100',masteredWord(w)?'恢复学习':'标为熟词',k),xn('definition100','查英英释义',k),xn('aiWord','AI 详解与辨析',k))}`
+ ${row(xn('depth110',t90('挖空与听写','Cloze & dictation'),k))}${relate80(k)}${row(xn('editWord','编辑词条与笔记',k),xn('master100',masteredWord(w)?'恢复学习':'标为熟词',k),xn('definition100','查英英释义',k),xn('aiWord','AI 详解与辨析',k))}`
 }
 acts.say=k=>{if(!window.speechSynthesis&&!wordV2(k)?.pronunciation?.dataURL)return note('系统语音不可用，请启用英语语音服务');pronounceWord(k)};
 acts.star=(k,b)=>{if(storeData(d=>{let w=wordV2(k,d);w.savedWord=!w.savedWord}))b.textContent=wordV2(k).savedWord?'★ 已收藏':'☆ 收藏'};
@@ -364,7 +364,7 @@ acts.checkHearing=answer=>{
  if(answered)return;
  const k=queue[pos],w=wordV2(k),a=kind!=='dictate'?answer:$('#dictated').value.trim(),ok=kind!=='dictate'?k===a:checkWordSpelling(a,w);
  if(!rate(w,ok?3:1,a))return;
- answered=true;$('#wordFace').innerHTML=hint(ok?'回答正确':'再记一次 · '+(a||'未作答'))+wordInfo(wordV2(k));$('#rateArea').innerHTML=primary('skip','下一词')
+ answered=true;$('#wordFace').innerHTML=(kind==='dictate'?diffD(a,k):'')+hint(ok?'回答正确':'再记一次 · '+(a||'未作答'))+wordInfo(wordV2(k));$('#rateArea').innerHTML=primary('skip','下一词')
 };
 function stopLoop(){spoken=null;window.speechSynthesis?.cancel()}
 function speakLoop(){
@@ -888,6 +888,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@study-tools.js@@
 @@organizer.js@@
 @@safety101.js@@
+@@depth110.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
