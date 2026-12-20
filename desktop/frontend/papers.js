@@ -134,13 +134,13 @@ function shareData60(id){
  return {format:'desk-paper-1',name:qs[0].set52.name,items:qs.map(q=>({subject:q.subject,type:q.type,parts80:q.parts80,number60:q.number60,stem:q.stem,options:q.options,answer:q.answer,knowledge:q.knowledge,points60:q.points60,code:q.code,explanation:q.explanation,images:bankImages(q),answerImages:solutionPictures(q)}))}
 }
 acts.share60=id=>{if(confirm('导出试题、题图、答案和题库解析，不含个人作答。请确认拥有分享权限。'))download('试卷-'+today()+'.json',JSON.stringify(shareData60(id)),'application/json')};
-function accept60(data,copy=false){
+function accept60(data,copy=false,transfer140){
  if(data?.format!=='desk-paper-1'||!Array.isArray(data.items)||!data.items.length||data.items.length>1000)throw Error('需要本应用导出的题组文件，最多 1000 题');
  const g={id:uid(),name:String(data.name||'练习').slice(0,80)+(copy===true?' · 副本':'')};
  const pictures=arr=>(arr||[]).filter(s=>typeof s==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(s));
  const rows=data.items.map((v,i)=>{
   if(typeof v.stem!=='string'||!v.stem.trim())throw Error('第 '+(i+1)+' 题缺少题干');
-  const q={id:uid(),set52:g,order60:i,parts80:validParts80(v.parts80,+v.points60),number60:Number(v.number60)||num60(v)||i+1,stem:v.stem,code:String(v.code||''),subject:PRACTICE_SUBJECTS.includes(v.subject)?v.subject:PRACTICE_SUBJECTS[0],type:['单选','多选','简答','计算','判断','填空'].includes(v.type)?v.type:'简答',options:(v.options||[]).map(o=>({id:String(o.id),text:String(o.text)})),answer:(v.answer||[]).map(String),images:pictures(v.images),answerImages:pictures(v.answerImages),explanation:String(v.explanation||''),knowledge:(v.knowledge||[]).map(String),points60:Math.min(999,Math.max(1,Number(v.points60)||1)),status:copy&&v.status==='已确认'?'已确认':'待核对'};
+  const q={id:uid(),transfer140,set52:g,order60:i,parts80:validParts80(v.parts80,+v.points60),number60:Number(v.number60)||num60(v)||i+1,stem:v.stem,code:String(v.code||''),subject:PRACTICE_SUBJECTS.includes(v.subject)?v.subject:PRACTICE_SUBJECTS[0],type:['单选','多选','简答','计算','判断','填空'].includes(v.type)?v.type:'简答',options:(v.options||[]).map(o=>({id:String(o.id),text:String(o.text)})),answer:(v.answer||[]).map(String),images:pictures(v.images),answerImages:pictures(v.answerImages),explanation:String(v.explanation||''),knowledge:(v.knowledge||[]).map(String),points60:Math.min(999,Math.max(1,Number(v.points60)||1)),status:copy&&v.status==='已确认'?'已确认':'待核对'};
   infer60(q);return q
  });
  if(!confirm('添加「'+g.name+'」共 '+rows.length+' 题？'+(copy?'':'导入答案需重新确认。')))return;

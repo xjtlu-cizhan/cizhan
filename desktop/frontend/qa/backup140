@@ -1,0 +1,29 @@
+page.set_default_timeout(30000)
+page.on('dialog',lambda d:d.accept())
+seed()
+base=ev('today()')
+from datetime import datetime,timezone,timedelta
+t=datetime.now(timezone.utc)
+ev("campusDeskSync.createBackup(true)")
+for i in range(8):
+ page.clock.set_fixed_time(t+timedelta(days=i))
+ ev("campusDeskSync.createBackup()")
+assert ev("campusDeskSync.backupIndex().then(a=>[a.filter(x=>!x.manual).length,a.filter(x=>x.manual).length,a.some(x=>x.date==='"+base+"')])")==[7,1,False]
+print('EIGHT DAYS: SEVEN AUTOMATIC PLUS MANUAL PASS')
+ev("""window.cloudParts=new Map();window.campusDesk={fetch:async(url,{method,body})=>{
+ if(method==='MKCOL')return new Response('',{status:405});
+ if(method==='GET')return cloudParts.has(url)?new Response(cloudParts.get(url),{headers:{ETag:'"test"'}}):new Response('',{status:404});
+ if(method==='PUT'){cloudParts.set(url,body);return new Response('',{status:201})}
+ throw Error('unexpected request')
+}};
+campusDeskSync.setCreds({url:'https://example.invalid/',user:'sandbox',pass:'sample',sealed80:true,auto:false});
+localStorage.setItem('desk40.files140','true')""")
+x('guide');x('account')
+ev("""v=>{const e=document.querySelector('[data-unlock80]');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))}""","local-test-password")
+ev("""async()=>{window.fid=await storePaper60(new File(['sample '.repeat(78000)],'handout.txt'));await attach140.commit([],[[fid+':1',{memo:'my notes',lines:[]}]]);await campusDeskSync.syncNow()}""")
+assert ev('cloudParts.size===3 && ![...cloudParts.values()].join().includes("my notes")')
+ev("""async()=>{const db=await new Promise(ok=>{const r=indexedDB.open("desk-reading-60");r.onsuccess=()=>ok(r.result)});
+const tx=db.transaction(['files','pages','catalog'],'readwrite');for(let k of tx.objectStoreNames)tx.objectStore(k).clear();await new Promise(ok=>tx.oncomplete=ok);db.close()}""")
+ev('campusDeskSync.syncNow()')
+assert ev("""async()=>{const f=await attach140.file(fid);return await attach140.sha(f)===fid&&(await attach140.page(fid+':1')).memo==='my notes'}""")
+print('ENCRYPTED FILE, TWO CHUNKS AND PAGE RESTORE PASS')

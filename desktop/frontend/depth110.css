@@ -17,3 +17,5 @@ body.desk36 .hero90 p,body.desk36 .hero90 small{margin:0!important}
 #shelfRows article{touch-action:pan-y}#shelfRows .swipeD{box-shadow:inset 5px 0 #148b78}
 @media(min-width:850px){.desk36 #sx.split70 [data-task52]{grid-template-columns:var(--splitD,52%) minmax(0,1fr)}}
 @media(max-width:700px){.tabsD,#splitD{display:none!important}.desk36 .hubD button{font-size:14px}}
+@media(min-width:701px){.desk36 .hubD{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:356px){.desk36 .hubD{grid-template-columns:repeat(3,minmax(0,1fr))}.desk36 .hubD button{padding:6px 2px}}

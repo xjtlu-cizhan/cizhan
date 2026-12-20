@@ -264,6 +264,7 @@ function shelfD(draw){
   for(const el of all('article',shelf)){
    const id=$('[data-x=manage60]',el).dataset.id,q=members52(id)[0],img=bankImages(q)?.[0];
    el.insertAdjacentHTML('afterbegin','<label class="coverD"><input type="checkbox" aria-label="Select" '+(selected.has(id)?'checked':'')+'>'+(img?'<img alt="" loading="lazy" src="'+E(img)+'">':'<b>'+E(q.stem.slice(0,36))+'</b>')+'</label>');
+   if(img)cover140($('img',el),q.id+':'+img.length);
    const check=$('input',el);
    check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);tools()};
    const menu=()=>{if(!check.checked)check.click();el.classList.toggle('swipeD');$('#toolsD').scrollIntoView({block:'nearest'})};

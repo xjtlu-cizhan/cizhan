@@ -891,6 +891,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@depth110.js@@
 @@source120.js@@
 @@sprint130.js@@
+@@sync140.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
