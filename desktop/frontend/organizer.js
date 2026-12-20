@@ -27,7 +27,7 @@ acts.plan=()=>{
 };
 acts.spanPlan=n=>{planSpan=+n;acts.plan()};
 acts.rollPlan=()=>{
- const ids=new Set(planTasks().filter(t=>!t.done&&t.date<today()).map(t=>t.id));
+ const ids=new Set(planTasks().filter(t=>!pinnedD(t)&&t.date<today()).map(t=>t.id));
  if(!ids.size)return note('没有过期的学习任务');
  if(confirm('将 '+ids.size+' 项未完成计划移至今天？')&&storeData(d=>{for(const t of d.tasks)if(ids.has(t.id))t.date=today()})){planDate=today();acts.plan()}
 };
@@ -103,7 +103,7 @@ acts.clearSprint=()=>{
  const id=settings().sprint?.id;
  if(confirm('移除考试及未完成的冲刺任务？')&&storeData(d=>{
   (d.settings.suite??={}).sprint=null;
-  if(id)d.tasks=d.tasks.filter(t=>t.done||t.study100?.sprint!==id)
+  if(id)d.tasks=d.tasks.filter(t=>pinnedD(t)||t.study100?.sprint!==id)
  }))leave()
 };
 function organizerLayout(main,screen,word){
