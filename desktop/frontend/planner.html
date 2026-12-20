@@ -379,21 +379,35 @@ if (status().running) setStatus({ running: false });
 /* ---------------- 每日自动备份（本机 IndexedDB，保留 7 天） ---------------- */
 function backupData() { const d = exportState(); return typeof stripExportSecrets === 'function' ? stripExportSecrets(d) : d; }
 async function backupIndex() { return (await idbGet('backup-index').catch(() => null)) || []; }
-async function createBackup(force = false) {
-    const date = today(), key = 'backup:' + date;
+let backupQueue=Promise.resolve();
+function createBackup(force=false){
+ const task=backupQueue.then(()=>saveLocalCopy(force));
+ backupQueue=task.catch(()=>{});return task
+}
+async function digest101(data){
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data)));
+ return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')
+}
+async function saveLocalCopy(force) {
+    const date = today()+(force?' '+new Date().toISOString().slice(11,23)+'Z-'+crypto.randomUUID().slice(0,6):''), key = 'backup:' + date;
     const index = await backupIndex();
     if (!force && index.some(x => x.date === date)) return false;
     const data = backupData(), text = JSON.stringify(data);
     const counts = { tasks: data.tasks?.length || 0, questions: data.questions?.length || 0, words: data.words?.length || 0, attempts: data.attempts?.length || 0, sessions: data.sessions?.length || 0 };
-    await idbPut(key, { date, at: Date.now(), data });
-    let next = [{ date, at: Date.now(), size: text.length, counts }, ...index.filter(x => x.date !== date)].sort((a, b) => b.date.localeCompare(a.date));
-    for (const old of next.slice(KEEP_BACKUPS)) await idbDel('backup:' + old.date);
-    next = next.slice(0, KEEP_BACKUPS);
-    await idbPut('backup-index', next);
+    const hash=await digest101(data), at=Date.now();
+    const next=[{date,at,hash,manual:force,size:text.length,counts},...index].sort((a,b)=>b.date.localeCompare(a.date));
+    const remove=next.filter(x=>!x.manual).slice(KEEP_BACKUPS);
+    await kv('readwrite',s=>{
+        s.put({date,at,data,hash},key);
+        for(const item of remove)s.delete('backup:'+item.date);
+        return s.put(next.filter(x=>!remove.includes(x)),'backup-index')
+    });
     return true;
 }
 async function runDailyBackup() { try { const made = await createBackup(false); if (made) refreshPanel(); return made; } catch (err) { console.warn('auto backup failed', err); return false; } }
-async function loadBackup(date) { const entry = await idbGet('backup:' + date); if (!entry?.data) throw Error(L('这份备份已不在本机', 'Backup no longer available')); return entry; }
+async function loadBackup(date) { const entry = await idbGet('backup:' + date); if (!entry?.data) throw Error(L('这份备份已不在本机', 'Backup no longer available')); const meta=(await backupIndex()).find(x=>x.date===date);
+ if((meta?.hash||entry.hash)&&((meta?.hash||entry.hash)!==await digest101(entry.data)))throw Error(L('备份校验失败','Checksum mismatch'));
+ return entry; }
 async function restoreBackup(date) {
     let entry; try { entry = await loadBackup(date); normalizeState(structuredClone(entry.data)); } catch (err) { return toast(L('无法读取备份：', 'Cannot read backup: ') + err.message); }
     const choice = await confirmDialog({
@@ -612,7 +626,7 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
     '立即备份一次': 'Back up now', '每周提醒我导出一份到文件': 'Remind me weekly to export a file', '恢复': 'Restore', '下载': 'Download'
 });
 // 测试 / 调试入口
-window.campusDeskSync = { pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
+window.campusDeskSync = { pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, loadBackup, backupIndex, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
 render();
 })();
 </script>

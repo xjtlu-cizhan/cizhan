@@ -189,7 +189,7 @@ acts.master100=k=>{
   if(restore){w.nextReview=today();w.nextReviewAt=now()}
  })){render();acts.info(k);note(restore?'已恢复学习':'已标为熟词，可在熟词列表恢复')}
 };
-acts.help100=()=>panel(t90('帮助中心','Help center'),'<h3>Campus Desk 1.0.0</h3>'+
+acts.help100=()=>panel(t90('帮助中心','Help center'),'<h3>Campus Desk @@appVersion@@</h3>'+
  hint(t90('此版新增多卷合并、四档错题复习、学习计划关联、成绩百分位与周报图片。','New in this release: shared papers, four review intervals, linked tasks, percentiles and weekly images.'))+
  '<details><summary>'+t90('如何继续学习？','How can I resume?')+'</summary>'+hint(t90('在今日点击继续。整卷暂离会暂停，限时考试继续计时。','Resume from Today. Practice pauses, timed exams keep running.'))+'</details>'+
  '<details><summary>'+t90('如何换设备？','Moving to a new device?')+'</summary>'+hint(t90('打开完整备份与恢复，勾选 PDF。请先在新设备核对内容，再清理旧设备。','Select PDFs when exporting your full backup. Verify your new library first.'))+'</details>'+

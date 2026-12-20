@@ -48,7 +48,7 @@ function workMode70(id){
   timer.textContent=(pos+1)+'/'+cards.length+' · '+clock(Math.floor(ms/1000))
  };
  activeWork={stop(){record();stopped=true;return ranges}};
- const interval=setInterval(tick,1000);
+ const interval=setInterval(()=>{if(!document.hidden){if(now()-since>=4000)record();tick()}},1000);
  window.addEventListener('pagehide',record);
  const visibility=()=>{if(document.hidden)record();else since=now()};
  document.addEventListener('visibilitychange',visibility);

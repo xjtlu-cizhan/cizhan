@@ -31,7 +31,9 @@ acts.pick60=()=>chooseStudyFile('.pdf',async f=>{
  try{const id=await savePDF60(f);await openPDF60(id)}catch(e){note('无法保存或打开 PDF · '+e.message)}
 });
 acts.erase60=async id=>{
- if(!confirm('移除这份 PDF 和全部批注？已录入的题图保留，原文跳转将不可用。'))return;
+ const refs=await refs101(id);
+ if(refs.length)return note(t90('保留原件 · 仍有引用','In use')+' · '+refs.slice(0,8).join(' / '));
+ if(!confirm(t90('未发现引用，移除此原件？','No references found. Remove original?')))return;
  await dbOp60(['files','catalog','pages'],s=>{for(const name of ['files','catalog'])s(name).delete(id);s('pages').delete(IDBKeyRange.bound(id+':',id+':\uffff'))});
  return acts.docs60()
 };

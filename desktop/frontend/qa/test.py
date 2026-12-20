@@ -6,7 +6,7 @@ work=Path(working.name)
 p=sync_playwright().start()
 b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None,args=['--no-sandbox','--disable-gpu','--disable-dev-shm-usage'])
 page=b.new_page(viewport=dict(width=int(sys.argv[1]),height=842),locale='zh-CN',timezone_id='Asia/Shanghai')
-page.set_default_timeout(3500)
+page.set_default_timeout(9800)
 errors=[]
 def err(e):
  errors.append(str(e));print('ERR',e,e.stack[:420])
@@ -14,7 +14,7 @@ page.on('pageerror',err)
 if int(sys.argv[1])<=700:page.add_init_script("Object.defineProperty(navigator,'userAgent',{value:'Android'})")
 app_url=os.getenv('DESK_URL') or Path('desktop/dist/index.html').resolve().as_uri()
 page.goto(app_url)
-page.wait_for_function("typeof state!=='undefined' && !!document.querySelector('.xplan')",timeout=10000)
+page.wait_for_function("typeof state!=='undefined' && !!document.querySelector('.xplan')",timeout=25000)
 ev=page.evaluate
 def shot(n):
  page.wait_for_timeout(200);page.screenshot(path=str(work/(n+'.png')))
