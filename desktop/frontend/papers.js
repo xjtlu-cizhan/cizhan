@@ -52,7 +52,7 @@ acts.shelf60=()=>{
   }).join('')||hint('没有匹配的试卷。可以导入示例卷，或在刷题列表选择「合并题目」。')
  };
  for(const el of all('input,select',dlg))el.oninput=draw;
- draw()
+ shelfD(draw)
 };
 acts.manage60=id=>{
  const qs=members52(id),g=qs[0]?.set52;if(!g)return note('试卷已移除');
@@ -69,7 +69,7 @@ acts.print60=id=>{const qs=members52(id);print50(qs,qs[0].set52.name,qs.map(q=>q
 acts.timed60=id=>{
  if(get('run'))return acts.examOpen();
  sheet=members52(id);weights50=sheet.map(q=>q.points60||1);sectionNames=[];spec={type:'限时考试',sub:'全部'};
- panel('限时考试','<label>名称<input id="fname" value="'+E(sheet[0].set52.name)+'"></label><label>考试分钟<input id="xlimit" type="number" min="1" max="360" value="60"></label>'+hint('暂离后继续计时，未答题计零分。')+primary('startMock','开始考试'),'timed60')
+ panel('限时考试','<label>名称<input id="fname" value="'+E(sheet[0].set52.name)+'"></label><label>考试分钟<input id="xlimit" type="number" min="1" max="360" value="'+(sheet[0].set52.mins110||60)+'"></label>'+hint('暂离后继续计时，未答题计零分。')+primary('startMock','开始考试'),'timed60')
 };
 acts.memorize60=id=>panel('背题模式',hint('先自己作答，再展开答案。此模式不记录成绩。')+members52(id).map((q,i)=>'<article class="xbox"><h3>'+(i+1)+' · '+tex50(q.stem)+'</h3>'+images52(bankImages(q))+(q.options||[]).map(o=>'<p>'+E(o.id)+' '+tex50(o.text)+'</p>').join('')+'<details><summary>揭晓答案与解析</summary>'+tex50(q.answer?.join('、')||'未录入')+'<p>'+tex50(questionGuidance(q).explanation)+'</p>'+images52(solutionPictures(q))+'</details></article>').join('')+xn('manage60','返回管理',id));
 acts.history60=id=>{

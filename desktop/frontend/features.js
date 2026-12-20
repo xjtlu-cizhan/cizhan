@@ -2,9 +2,10 @@
 // 0.5 • local practice studio
 const levelLabels=['还不会','看懂解析','独立完成','反复答对','稳定掌握'],intervals50=[1,3,7,10,15];
 const levelOf=q=>masteredQuestion(q)?5:Math.min(4,Number(q.level50)||1);window.levelShown50=levelOf;
-function markLevel(q,n,at,source){
+function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id)){
+ const interval=interval110(q,n,at,intervals50[n-1],rows);
  q.level50=n;q.levelAt50=at;q.mastered=q.slain=n===5;q.mastery=q.mastered?'mastered':'learning';
- (q.notebookReviews??=[]).push({rating:'L'+n+' · '+levelLabels[n-1],day:shiftDay(day(at),intervals50[n-1]),at,source})
+ (q.notebookReviews??=[]).push({rating:'L'+n+' · '+levelLabels[n-1],day:shiftDay(day(at),interval),at,source})
 }
 window.levelResult50=(d,a)=>{
  const q=d.questions.find(x=>x.id===a.questionId);
@@ -14,7 +15,7 @@ window.levelResult50=(d,a)=>{
  updateArchive70(q,a,prior);
  const t=a.assessedAt||a.at,level=levelOf(q);
  const n=a.result==='wrong'?1:level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
- markLevel(q,n,t,'答题');(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
+ markLevel(q,n,t,'答题',[...prior,a]);(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
 };
 window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评');(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
 const inkKey=(id,kind,exam='')=>JSON.stringify([id,kind,exam]), inkFind=(id,d=state)=>d.inkPages?.find(p=>p.id===id);

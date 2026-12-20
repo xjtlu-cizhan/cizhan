@@ -1677,6 +1677,25 @@ body.desk36:not(.xnight){--ink:#1d2939;--sub:#667085;--pine:#087f70;--mint:#e6f5
 .desk36 .pb-page [data-task52]{min-width:0}
 .desk36 .xanswers{scroll-margin-block:72px}
 @media(max-width:365px){body.desk36 .workbench-header-actions{flex-wrap:wrap!important;max-width:100%}}
+.desk36 .hero90>div{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;align-items:center}
+body.desk36 .hero90 strong{grid-row:span 2;display:grid;place-items:center;width:74px;height:74px;border-radius:50%;font-size:22px;background:radial-gradient(closest-side,var(--main) 82%,transparent 84%),conic-gradient(#a5ffc9 var(--arc),#ffffff47 0)}
+body.desk36 .hero90 p,body.desk36 .hero90 small{margin:0!important}
+.desk36 .hubD,.desk36 #sx .gridD{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px;min-width:0;margin:10px 0}
+.desk36 .hubD{grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:7px}
+.desk36 .hubD button{background:var(--card,#fff);color:var(--main);border:1px solid var(--edge);padding:10px 6px;border-radius:12px;font-weight:650;min-height:44px}
+.desk36 #sx .gridD>*{min-width:0;overflow-wrap:anywhere}
+#sx .sectD{display:grid;grid-template-columns:1.6fr 1fr 1fr auto;gap:8px;margin:6px 0}
+#sx .metricD{border-radius:8px;padding:5px 10px;display:inline-block;background:#e8edf0;color:#46585f}
+#sx .m2,.diffD .bad{background:#ffe8e4;color:#aa3c28}#sx .m3{background:#fff3cf;color:#875613}#sx .m4,.diffD .good{background:#d7f6e8;color:#066046}
+.diffD span{display:inline-block;padding:6px;font:18px/1.5 monospace}
+#sx .tabsD{display:flex;overflow:auto;gap:5px;margin:6px 12px}
+.tabsD span{white-space:nowrap}
+#sx .coverD{display:flex;align-items:center;gap:8px;float:right;margin:0 0 8px 8px}
+#sx .coverD input{width:20px}
+#sx .coverD :is(img,b){width:50px;height:64px;font:8px/1.5 system-ui;overflow:hidden;background:white;object-fit:contain;color:#246556;border:1px solid #bcd7d0;border-top:7px solid #228d7d;padding:3px;overflow-wrap:anywhere}
+#shelfRows article{touch-action:pan-y}#shelfRows .swipeD{box-shadow:inset 5px 0 #148b78}
+@media(min-width:850px){.desk36 #sx.split70 [data-task52]{grid-template-columns:var(--splitD,52%) minmax(0,1fr)}}
+@media(max-width:700px){.tabsD,#splitD{display:none!important}.desk36 .hubD button{font-size:14px}}
 </style></head><body><aside><a class="brand" href="#">工作台<span> CAMPUS DESK</span></a><div class="identity">努力学习！</div><nav><button data-page="home">◈　工作台概览</button><button data-page="schedule">▦　日程与任务</button><button data-page="study">◉　学习与复习</button><button data-page="settings">⚙　设置与数据</button></nav><div class="sidebottom"><b>慢慢来，也在向前。</b><p>每一次专注，都算数。</p><span>● 数据已在本机保存</span></div></aside><main><header><div><span id="breadcrumb">工作台 / 总览</span><h1 id="heading">今天，也要有条不紊。</h1><p id="subtitle"></p></div><button class="primary" id="add">＋ 新建任务</button></header><div id="content"></div><footer>工作台 · 为大学生活留一份从容 <span>本地优先</span></footer></main><dialog id="modal"><form id="taskForm"><div class="modalhead"><h2>安排一件事</h2><button type="button" onclick="modal.close()">✕</button></div><input name="id" type="hidden"><label>任务名称<input name="title" required maxlength="150" placeholder="接下来要完成什么？"></label><div class="formgrid"><label>分类<select name="category"><option>班级事务</option><option>课程</option><option>个人待办</option><option>考试安排</option><option>学习计划</option></select></label><label>日期<input name="date" type="date" required></label><label>时间类型<select name="kind"><option value="timed">精确到分钟</option><option value="all">全天</option><option value="none">无具体时间</option></select></label><label>开始时间<input name="time" type="time" value="09:00"></label><label>结束时间<input name="endTime" type="time"></label><label>截止日期<input name="dueDate" type="date"></label><label>截止时间<input name="dueTime" type="time"></label><label>优先级<select name="priority"><option>普通</option><option>重要</option></select></label><label>提醒<select name="reminder"><option value="both">提前1天和6小时</option><option value="day">提前1天</option><option value="six">提前6小时</option><option value="off">不提醒</option></select></label></div><label>备注<textarea name="notes" rows="3" placeholder="地点、提交要求、需要准备的材料……"></textarea></label><p class="muted">全天与无具体时间任务不虚构时刻。截止时间留空时，以截止日期当天结束计算。</p><button class="primary" type="submit">保存任务</button></form></dialog><dialog id="recordModal"><form id="recordForm"><div class="modalhead"><h2>记录一次学习</h2><button type="button" onclick="recordModal.close()">✕</button></div><label>方向<select name="subject"><option>C 语言</option><option>线性代数</option><option>MM32 项目</option></select></label><label>练习主题<input name="title" required placeholder="例如：数组删除与边界处理"></label><div class="formgrid"><label>练习日期<input name="date" type="date" required></label><label>时长（分钟）<input name="minutes" type="number" min="1" max="1440" value="50" required></label><label>掌握情况<select name="mastery"><option>需要巩固</option><option>基本掌握</option><option>熟练掌握</option></select></label><label>下次复习<input name="review" type="date"></label></div><label>练习与思路<textarea name="notes" rows="2"></textarea></label><label>错题 / 卡点<textarea name="mistake" rows="2"></textarea></label><label>知识点<input name="knowledge" placeholder="用逗号分隔，例如：数组、循环边界"></label><button class="primary">保存学习记录</button></form></dialog><div id="toast" role="status"></div><input id="importFile" type="file" accept="application/json,.json" hidden><script type="text/desk">
 /* Explicit civil dates and display zone; never change stored epoch timestamps. */
 const WorkbenchTime = {
@@ -12699,7 +12718,7 @@ try { render(); } catch {}
   function moreMenu(){
     const dlg=document.createElement('dialog');
     dlg.className='cd-sheet';
-    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 1.0.1</small>`;
+    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 1.1.0</small>`;
     document.body.append(dlg);
     dlg.addEventListener('close',()=>dlg.remove());
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()});
@@ -15336,7 +15355,7 @@ function submitMock(timeout=false){
   d.mockReports??=[];if(d.mockReports.some(m=>m.id===run.id))return;
   const ids=run.ids.map((qid,i)=>{
     const q=byQuestion.get(qid),answer=run.a[i],grading=answer.length?gradeFinalAnswer(q,answer):isFilled(run,i)?{result:'ungraded',basis:'手写答案请自评'}:{result:'blank',basis:'未作答'},id=uid();
-    d.attempts.push({id,studyRanges:i===0?[{start:run.start,end:t}]:undefined,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i],confidence80:run.conf80?.[i],rubric80:q.parts80});
+    d.attempts.push({id,scratch110:get('scratch100.'+JSON.stringify([run.id,qid]),''),studyRanges:i===0?[{start:run.start,end:t}]:undefined,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i],confidence80:run.conf80?.[i],rubric80:q.parts80});
     window.stampAttempt50(d,d.attempts.at(-1),run.id);if( grading.result==='wrong')(d.questionReview??={})[qid]='待复习';
     return id
   });
@@ -15403,7 +15422,7 @@ function wordInfo(w){
  <p>${E(w.notes100)}</p><h3>${E(meaning||'待补充释义')}</h3>${exampleOf(w)?'<blockquote>'+E(exampleOf(w))+'</blockquote>':''}
  ${row(...(w.questionLinks||[]).filter(id=>queryQ(id)&&!queryQ(id).binAt).slice(0,8).map(id=>xn('open50','原题 · '+queryQ(id).stem.slice(0,32),id)))}${w.phrases?'<p>'+E(w.phrases)+'</p>':''}${family(w)}
  ${w.nextReview?hint('下次复习 '+w.nextReview+(w.nextReviewAt?' '+stamp(w.nextReviewAt):'')):''}
- ${relate80(k)}${row(xn('editWord','编辑词条与笔记',k),xn('master100',masteredWord(w)?'恢复学习':'标为熟词',k),xn('definition100','查英英释义',k),xn('aiWord','AI 详解与辨析',k))}`
+ ${row(xn('depth110',t90('挖空与听写','Cloze & dictation'),k))}${relate80(k)}${row(xn('editWord','编辑词条与笔记',k),xn('master100',masteredWord(w)?'恢复学习':'标为熟词',k),xn('definition100','查英英释义',k),xn('aiWord','AI 详解与辨析',k))}`
 }
 acts.say=k=>{if(!window.speechSynthesis&&!wordV2(k)?.pronunciation?.dataURL)return note('系统语音不可用，请启用英语语音服务');pronounceWord(k)};
 acts.star=(k,b)=>{if(storeData(d=>{let w=wordV2(k,d);w.savedWord=!w.savedWord}))b.textContent=wordV2(k).savedWord?'★ 已收藏':'☆ 收藏'};
@@ -15457,7 +15476,7 @@ acts.checkHearing=answer=>{
  if(answered)return;
  const k=queue[pos],w=wordV2(k),a=kind!=='dictate'?answer:$('#dictated').value.trim(),ok=kind!=='dictate'?k===a:checkWordSpelling(a,w);
  if(!rate(w,ok?3:1,a))return;
- answered=true;$('#wordFace').innerHTML=hint(ok?'回答正确':'再记一次 · '+(a||'未作答'))+wordInfo(wordV2(k));$('#rateArea').innerHTML=primary('skip','下一词')
+ answered=true;$('#wordFace').innerHTML=(kind==='dictate'?diffD(a,k):'')+hint(ok?'回答正确':'再记一次 · '+(a||'未作答'))+wordInfo(wordV2(k));$('#rateArea').innerHTML=primary('skip','下一词')
 };
 function stopLoop(){spoken=null;window.speechSynthesis?.cancel()}
 function speakLoop(){
@@ -15849,7 +15868,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 1.0.1',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 1.1.0',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -15858,7 +15877,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 1.0.1。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 1.1.0。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -15964,9 +15983,10 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 // 0.5 • local practice studio
 const levelLabels=['还不会','看懂解析','独立完成','反复答对','稳定掌握'],intervals50=[1,3,7,10,15];
 const levelOf=q=>masteredQuestion(q)?5:Math.min(4,Number(q.level50)||1);window.levelShown50=levelOf;
-function markLevel(q,n,at,source){
+function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id)){
+ const interval=interval110(q,n,at,intervals50[n-1],rows);
  q.level50=n;q.levelAt50=at;q.mastered=q.slain=n===5;q.mastery=q.mastered?'mastered':'learning';
- (q.notebookReviews??=[]).push({rating:'L'+n+' · '+levelLabels[n-1],day:shiftDay(day(at),intervals50[n-1]),at,source})
+ (q.notebookReviews??=[]).push({rating:'L'+n+' · '+levelLabels[n-1],day:shiftDay(day(at),interval),at,source})
 }
 window.levelResult50=(d,a)=>{
  const q=d.questions.find(x=>x.id===a.questionId);
@@ -15976,7 +15996,7 @@ window.levelResult50=(d,a)=>{
  updateArchive70(q,a,prior);
  const t=a.assessedAt||a.at,level=levelOf(q);
  const n=a.result==='wrong'?1:level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
- markLevel(q,n,t,'答题');(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
+ markLevel(q,n,t,'答题',[...prior,a]);(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
 };
 window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评');(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
 const inkKey=(id,kind,exam='')=>JSON.stringify([id,kind,exam]), inkFind=(id,d=state)=>d.inkPages?.find(p=>p.id===id);
@@ -16575,7 +16595,7 @@ window.paperLinks=q=>memberships(q).map(m=>m.group);
 const members52=id=>state.questions.flatMap(q=>{
  if(!live50(q))return [];
  const m=inPaper(q,id);
- return !m?[]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
+ return !m?[]:m.group.score110?[{...q,set52:m.group,order60:m.order,points60:m.group.score110,extraMembership:q.set52?.id!==id}]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
 }).sort((a,b)=>(a.order60??Infinity)-(b.order60??Infinity));
 // Scope new answers to a paper. Resolve unscoped 0.9 drafts on the original membership only.
 const draftKey52=(id,g)=>'paperAnswer100.'+JSON.stringify([g,id]);
@@ -16657,7 +16677,7 @@ acts.split52=id=>{
 };
 acts.submit52=id=>{
  if(mode!=='set52')return;
- const bank=new Map(state.questions.map(q=>[q.id,q]));
+ const bank=new Map(members52(id).map(q=>[q.id,q]));
  const boxes=all('[data-task52]',dlg),rows=boxes.map((box,i)=>({i,q:bank.get(box.dataset.task52),answer:answer52(box)}));
  if(rows.some(r=>!r.q||r.q.binAt||!inPaper(r.q,id)))return note('题组已变化，请重新打开。');
  const done=rows.filter(r=>r.answer.length||written52(r.q,id));
@@ -16668,7 +16688,7 @@ acts.submit52=id=>{
   const keys=new Set();
   for(const r of done){
    const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
-   const a={id:uid(),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
+   const a={id:uid(),scratch110:get('scratch100.'+JSON.stringify([id,q.id]),''),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
    const inkScope=paperInkScope(q,id);
    window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';
@@ -16761,7 +16781,7 @@ acts.shelf60=()=>{
   }).join('')||hint('没有匹配的试卷。可以导入示例卷，或在刷题列表选择「合并题目」。')
  };
  for(const el of all('input,select',dlg))el.oninput=draw;
- draw()
+ shelfD(draw)
 };
 acts.manage60=id=>{
  const qs=members52(id),g=qs[0]?.set52;if(!g)return note('试卷已移除');
@@ -16778,7 +16798,7 @@ acts.print60=id=>{const qs=members52(id);print50(qs,qs[0].set52.name,qs.map(q=>q
 acts.timed60=id=>{
  if(get('run'))return acts.examOpen();
  sheet=members52(id);weights50=sheet.map(q=>q.points60||1);sectionNames=[];spec={type:'限时考试',sub:'全部'};
- panel('限时考试','<label>名称<input id="fname" value="'+E(sheet[0].set52.name)+'"></label><label>考试分钟<input id="xlimit" type="number" min="1" max="360" value="60"></label>'+hint('暂离后继续计时，未答题计零分。')+primary('startMock','开始考试'),'timed60')
+ panel('限时考试','<label>名称<input id="fname" value="'+E(sheet[0].set52.name)+'"></label><label>考试分钟<input id="xlimit" type="number" min="1" max="360" value="'+(sheet[0].set52.mins110||60)+'"></label>'+hint('暂离后继续计时，未答题计零分。')+primary('startMock','开始考试'),'timed60')
 };
 acts.memorize60=id=>panel('背题模式',hint('先自己作答，再展开答案。此模式不记录成绩。')+members52(id).map((q,i)=>'<article class="xbox"><h3>'+(i+1)+' · '+tex50(q.stem)+'</h3>'+images52(bankImages(q))+(q.options||[]).map(o=>'<p>'+E(o.id)+' '+tex50(o.text)+'</p>').join('')+'<details><summary>揭晓答案与解析</summary>'+tex50(q.answer?.join('、')||'未录入')+'<p>'+tex50(questionGuidance(q).explanation)+'</p>'+images52(solutionPictures(q))+'</details></article>').join('')+xn('manage60','返回管理',id));
 acts.history60=id=>{
@@ -17453,7 +17473,7 @@ function finder61(edit=false){
   '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('搜索功能，例如拍照、组卷、恢复','Search tools')+'"></label>'+
   (edit?'<div id="pinInfo61"></div>':'<div class="cats61"></div>')+'</div><div id="tools61"></div>'+
   (edit?'<div class="xsticky">'+row(xn('default61',cn('恢复默认','Defaults')),primary('saveDock61',cn('保存到首页','Save')) )+'</div>':
-  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 1.0.1</small>'),'finder61');
+  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 1.1.0</small>'),'finder61');
  const input=$('#toolQuery61'),out=$('#tools61'),cats=$('.cats61');
  let group=-1;
  const clean=s=>s.toLowerCase().replace(/\s/g,'');
@@ -18678,7 +18698,7 @@ function enhance80(pb,nb,word,screen){
 acts.dismiss80=()=>{put('seen80',true);$('.banner80')?.remove()};
 acts.whats80=()=>{
  acts.dismiss80();
- panel('新版指南 · 1.0.1','<div class="hero80"><strong>新版学习中心</strong><p>首页点任务开始学习，右上角「＋」录入材料。在刷题页切换试卷、题目与收藏。点学习中心可搜索统计、目标和资料。</p><strong>从试卷到复习</strong><p>选择试卷和答案，核对后保存。打开「我的试卷 → 管理 → 小问与分值」，输入 3+5 即可分开作答。交卷后按步骤给分。</p></div>'+
+ panel('新版指南 · 1.1.0','<div class="hero80"><strong>新版学习中心</strong><p>首页点任务开始学习，右上角「＋」录入材料。在刷题页切换试卷、题目与收藏。点学习中心可搜索统计、目标和资料。</p><strong>从试卷到复习</strong><p>选择试卷和答案，核对后保存。打开「我的试卷 → 管理 → 小问与分值」，输入 3+5 即可分开作答。交卷后按步骤给分。</p></div>'+
  quickButton70('pair80','pdf','试卷与答案配对','多份 PDF、双栏切题、继续录入')+quickButton70('inbox80','list','待核对','找回猜对的题与校订记录')+
  quickButton70('know80','notes','知识库','反例、公式、关联题、记忆卡')+quickButton70('insight80','weekly','学习诊断','首答、复发、用时与错因')+
  quickButton70('move80','data','资料迁移','含 PDF 原件和阅读批注')+hint('电脑快捷键：Alt + I 配对录入，Alt + K 知识库，Alt + G 目标成绩。首页常用工具可拖动排序。'),'guideVersion80')
@@ -19135,11 +19155,12 @@ function campusLayout(main,pb,nb,word,screen){
  paintRail();
  const add=$('.add70');
  if(add){add.innerHTML='＋<span>'+t90('录入','Add')+'</span>';add.setAttribute('aria-label',t90('录入','Add'))}
- todayLayout(main);
+ todayLayout(main);if($('.hero90',main))hub110($('.hero90',main));
  if(pb?.classList.contains('cd-list'))paperLayout(pb);
  if(nb)mistakeLayout(nb);
  const qid=$('#activeQuestion',main)?.dataset.qid;
  if(qid!==viewed100?.id)viewed100=qid?{id:qid,start:now()}:null;
+ if(qid)$('#activeQuestion',main).insertAdjacentHTML('beforeend',xn('detail110',t90('关联与复盘','Review & links'),qid));
  if(qid&&queryQ(qid)?.original100?.length)$('#activeQuestion',main).insertAdjacentHTML('beforeend','<details><summary>查看原图</summary>'+images52(queryQ(qid).original100)+'</details>');
  organizerLayout(main,screen,word)
 }
@@ -19282,7 +19303,7 @@ function answerTools(box,q,scope){
  const details=document.createElement('details');details.className='scratch100';
  details.innerHTML='<summary>文字草稿</summary><textarea aria-label="文字草稿" maxlength="12000">'+E(get(scratch,''))+'</textarea>';
  $('textarea',details).oninput=e=>{e.stopPropagation();put(scratch,e.target.value)};
- box.append(details);
+ box.append(details);if(mode!=='exam')details.insertAdjacentHTML('beforebegin',xn('detail110',t90('关联与复盘','Related & compare'),q.id))
  details.insertAdjacentHTML('afterend',xn('toggleSaved',q.favorite?'取消收藏':'收藏本题',q.id))
 }
 acts.toggleSaved=(id,b)=>{
@@ -19305,6 +19326,7 @@ function mistakeLayout(nb){
  const logs=state.attempts.filter(a=>a.questionId===id);
  const info=q.reflection100||{};
  const target=$('.nb-rates',nb).closest('article');
+ target.insertAdjacentHTML('beforebegin',metricD(logs)+primary('detail110',t90('同类题与作答对比','Related & compare'),id));
  target.insertAdjacentHTML('beforebegin','<details class="nb-card"><summary>解题思路与个人笔记</summary><label>思路<textarea id="thinking100">'+E(info.thinking)+'</textarea></label><label>笔记<textarea id="note100">'+E(info.note)+'</textarea></label>'+xn('saveNote','保存笔记',id)+'</details>');
  target.insertAdjacentHTML('beforeend','<label>下次复习<input type="date" id="date100" value="'+E(last?.day)+'"></label>'+xn('setDate','调整复习日',id));
  nb.insertAdjacentHTML('beforeend','<details class="nb-card"><summary>作答历史 · '+logs.length+'</summary>'+logs.reverse().map(a=>hint(day(a.at)+' · '+({wrong:'错误',correct:'正确',ungraded:'待评',blank:'未答'}[a.result]||'未评')+' · '+(a.answer||[]).join('、'))).join('')+'</details>')
@@ -19559,7 +19581,7 @@ acts.master100=k=>{
   if(restore){w.nextReview=today();w.nextReviewAt=now()}
  })){render();acts.info(k);note(restore?'已恢复学习':'已标为熟词，可在熟词列表恢复')}
 };
-acts.help100=()=>panel(t90('帮助中心','Help center'),'<h3>Campus Desk 1.0.1</h3>'+
+acts.help100=()=>panel(t90('帮助中心','Help center'),'<h3>Campus Desk 1.1.0</h3>'+
  hint(t90('此版新增多卷合并、四档错题复习、学习计划关联、成绩百分位与周报图片。','New in this release: shared papers, four review intervals, linked tasks, percentiles and weekly images.'))+
  '<details><summary>'+t90('如何继续学习？','How can I resume?')+'</summary>'+hint(t90('在今日点击继续。整卷暂离会暂停，限时考试继续计时。','Resume from Today. Practice pauses, timed exams keep running.'))+'</details>'+
  '<details><summary>'+t90('如何换设备？','Moving to a new device?')+'</summary>'+hint(t90('打开完整备份与恢复，勾选 PDF。请先在新设备核对内容，再清理旧设备。','Select PDFs when exporting your full backup. Verify your new library first.'))+'</details>'+
@@ -19670,7 +19692,293 @@ acts.repair101=async()=>{
  if(storeData(d=>{for(const x of inspect101(d).fix)x.images=set(x.images);normalizeState(d)}))return acts.diagnose101()
 };
 acts.purge101=()=>{previews101.clear();return acts.diagnose101()};
-acts.errors101=()=>download('CampusDesk-log.json',JSON.stringify({app:'1.0.1',failed:deskDB.failed,events:recentFaults}),'application/json');
+acts.errors101=()=>download('CampusDesk-log.json',JSON.stringify({app:'1.1.0',failed:deskDB.failed,events:recentFaults}),'application/json');
+
+// Shared form controls. Text from files, users and providers is always escaped.
+const trD=t90,fieldD=(id,label,value='',type='text',attr='')=>'<label>'+E(label)+'<input id="'+id+'" type="'+type+'" value="'+E(value)+'" '+attr+'></label>',
+ areaD=(id,label,value='',rows=3)=>'<label>'+E(label)+'<textarea id="'+id+'" rows="'+rows+'">'+E(value)+'</textarea></label>',
+ pickD=(id,label,pairs,val)=>'<label>'+E(label)+'<select id="'+id+'">'+pairs.map(([k,v])=>'<option value="'+E(k)+'" '+(String(val)===String(k)?'selected':'')+'>'+E(v)+'</option>').join('')+'</select></label>',
+ checkD=(id,label,on=false)=>'<label class="xcheck"><input id="'+id+'" type="checkbox" '+(on?'checked':'')+'>'+E(label)+'</label>',
+ valD=k=>$('#'+k,dlg).value.trim(),gridD=(...h)=>'<div class="gridD">'+h.join('')+'</div>',
+ boxD=(...h)=>'<article class="xbox">'+h.join('')+'</article>',titleD=t=>'<h3>'+E(t)+'</h3>',
+ listD=k=>state[k]||[],tokensD=s=>set(String(s||'').split(/[，,、\n]/).map(x=>x.trim()).filter(Boolean)),
+ useD=(k,item)=>storeData(d=>{const items=d[k]??=[],i=items.findIndex(x=>x.id===item.id);item.updatedAt=now();if(i<0)items.push(item);else items[i]=item}),
+ qD=()=>state.questions.filter(q=>live50(q)&&!q.referenceOnly),
+ questionButton=q=>xn('detail110',(q.stem||q.type).slice(0,65),q.id),
+ emptyD=()=>hint(trD('暂无记录','No records yet')),
+ workLinks=[['blue110','智能组卷','Build an exam'],['review110','动态复习','Review'],['map110','知识地图','Topic map'],['lex110','词汇精练','Vocabulary']];
+portableCollections.push('plans110','nodes110');
+learningFields.word.push('depth110');learningFields.question.push('diff50','chapter','origin60','variant110');
+const sample110={name:'',sub:'',scope:'',n:22,mins:120,total:100,ratio:'30/50/20',include:true,recent:0,parts:[['选择',18,4],['解答',4,7]]};
+function section110([type,n,p]){
+ const types=set(['选择','解答',...qD().map(q=>q.type),type]);
+ return '<div class="sectD"><select aria-label="Type">'+options(types,type)+'</select><input type="number" min="1" aria-label="Count" value="'+E(n)+'"><input type="number" min="0.01" step="any" aria-label="Points" value="'+E(p)+'">'+xn('cut110','−')+'</div>'
+}
+acts.cut110=(_,b)=>b.parentElement.remove();
+acts.add110=()=>$('#sect110').insertAdjacentHTML('beforeend',section110(['单选',1,1]));
+function blueprint110(t=sample110){
+ const T=trD;
+ panel(T('智能组卷','Exam builder'),
+ row(...listD('plans110').map(a=>xn('blue110',a.name,a.id)),xn('blue110',T('新模板','New template')))+
+ gridD(fieldD('name110',T('模板 / 试卷名','Name'),t.name),pickD('sub110',T('学科','Subject'),[['',T('全部','All')],...set(qD().map(q=>q.subject)).map(s=>[s,s])],t.sub),
+ fieldD('scope110',T('章节或考点 · 逗号分隔','Chapters or topics'),t.scope),fieldD('recent110',T('排除最近几天 · 0 不排除','Exclude past days (0 = none)'),t.recent,'number'),
+ fieldD('n110',T('题量','Questions'),t.n,'number'),fieldD('total110',T('总分','Total points'),t.total,'number'),fieldD('mins110',T('分钟','Minutes'),t.mins,'number'),fieldD('ratio110',T('基础 / 中等 / 较难 %','Easy / medium / hard %'),t.ratio))+
+ checkD('include110',T('允许错题','Include past mistakes'),t.include)+titleD(T('题型　 /　 数量　 /　 每题分值','Type / count / points each'))+
+ '<section id="sect110">'+t.parts.map(section110).join('')+'</section>'+row(xn('add110','＋'),xn('save110',T('保存模板','Save template')),primary('preview110',T('预览 / 重抽','Preview / redraw')))+
+ '<div id="pool110"></div>','blue110');
+ const read=()=>{
+  const f={id:t.id||uid(),parts:all('#sect110>div').map(s=>[s.children[0].value,+s.children[1].value,+s.children[2].value]),include:$('#include110').checked};
+  for(const k of ['name','scope','sub','ratio','n','total','mins','recent'])f[k]=['n','total','mins','recent'].includes(k)?+valD(k+'110'):valD(k+'110');
+  const r=f.ratio.split(/[,，/／]/).map(Number);
+  if(![f.n,f.mins,f.recent,...f.parts.map(a=>a[1])].every(Number.isInteger)||f.mins<1||f.mins>360||f.n<1||f.n>200||f.recent<0||f.parts.some(a=>a[1]<1||a[2]<=0)||f.parts.reduce((n,a)=>n+a[1],0)!==f.n||Math.abs(f.parts.reduce((n,a)=>n+a[1]*a[2],0)-f.total)>1e-6)throw Error(T('请核对题量、时长与总分','Check counts, minutes and total points'));
+  if(r.length!==3||r.some(x=>!(x>=0))||r.reduce((a,b)=>a+b,0)!==100)throw Error(T('难度比例合计应为 100','Percentages must sum to 100'));
+  const ideal=r.map(x=>x*f.n/100),targets=ideal.map(Math.floor);
+  for(const i of [0,1,2].sort((a,b)=>ideal[b]%1-ideal[a]%1).slice(0,f.n-targets.reduce((a,b)=>a+b)))targets[i]++;
+  return {...f,targets}
+ };
+ $('.xbody',dlg).oninput=()=>$('#pool110').replaceChildren();
+ acts.save110=()=>{const a=read();if(!a.name)return note(T('请填写模板名称','Name required'));if(useD('plans110',a))blueprint110(a)};
+ acts.preview110=()=>{
+  const f=read(),diff=difficulty50(),past=new Set(state.attempts.filter(a=>(!f.include&&a.result==='wrong')||(f.recent&&day(a.at)>=shiftDay(today(),1-f.recent))).map(a=>a.questionId));
+  const keys=tokensD(f.scope),seen=new Set(),counts=[0,0,0];let excluded=0,duplicates=0,unknown=0;
+  const pool=wordShuffle(qD()).filter(q=>{
+   if(f.sub&&q.subject!==f.sub||keys.length&&!keys.some(k=>[q.chapter,...topics(q)].some(s=>s?.includes(k))))return false;
+   if(past.has(q.id)){excluded++;return false}
+   const sig=JSON.stringify([q.stem?.trim(),q.options,bankImages(q)]);
+   if(seen.has(sig)){duplicates++;return false}seen.add(sig);return true
+  });
+  // Augmenting paths let a flexible section yield scarce questions to a narrower one.
+  const slots=f.parts.flatMap(([type,n,p],part)=>Array.from({length:n},()=>({type,p,part})));
+  const bins=new Map(),matches=[];
+  for(const q of pool){
+   const d=['基础','中等','较难'].indexOf(q.diff50||diff(q));if(d<0){unknown++;continue}
+   const key=q.type+'-'+d;if(!bins.has(key))bins.set(key,{type:q.type,d,qs:[]});bins.get(key).qs.push(q)
+  }
+  const edges=new Map(),source={},sink={};
+  function edge(a,b,n){const x={to:b,n},y={to:a,n:0};x.rev=y;y.rev=x;for(const [k,e] of [[a,x],[b,y]]){if(!edges.has(k))edges.set(k,[]);edges.get(k).push(e)}return x}
+  const limits=f.targets.map(n=>{const o={};edge(o,sink,n);return o});
+  for(const b of bins.values())edge(b,limits[b.d],b.qs.length);
+  for(const s of slots){edge(source,s,1);for(const b of bins.values())if(s.type===b.type||s.type==='选择'&&['单选','多选'].includes(b.type)||s.type==='解答'&&['简答','解答题','解答','计算','综合'].includes(b.type))edge(s,b,1)}
+  function augment(a,visited){if(a===sink)return true;visited.add(a);for(const e of edges.get(a)||[])if(e.n&&!visited.has(e.to)&&augment(e.to,visited)){e.n--;e.rev.n++;return true}return false}
+  while(augment(source,new Set())){}
+  const deficits=f.parts.map(a=>a[1]);
+  for(const s of slots){const b=edges.get(s).find(e=>e.to.qs&&e.rev.n)?.to;if(b){counts[b.d]++;deficits[s.part]--;matches.push({...s,q:b.qs.pop()})}}
+  const ok=matches.length===f.n;
+  $('#pool110').innerHTML=boxD(titleD(matches.length+' / '+f.n+' · '+matches.reduce((n,x)=>n+x.p,0)+' / '+f.total+' · '+f.mins+' min'),
+    hint(T('难度实选','Actual mix')+' '+counts.join(' / ')+' · '+T('目标','Target')+' '+f.targets.join(' / ')),
+    hint(T('已排除 / 去重 / 未评难度','Excluded / duplicates / unrated')+' '+[excluded,duplicates,unknown].join(' / ')),
+    ok?row(primary('make110',T('生成试卷','Create paper')),xn('mock110',T('开始模考','Start exam'))):hint(T('缺口 · 调整题型、难度或范围','Shortfall · adjust sections, difficulty or scope')+' · '+deficits.map((n,i)=>f.parts[i][0]+' '+n).join(' / ')))+
+   matches.map((x,i)=>hint((i+1)+'. '+x.type+' · '+x.p+' pts · '+x.q.stem)).join('');
+  function make(start){
+   if(!ok)return;
+   const g={id:uid(),name:f.name||T('自测','Quiz')+' '+today(),mins110:f.mins};
+   const map=new Map(matches.map((x,i)=>[x.q.id,{p:x.p,i}]));
+   if(storeData(d=>{for(const q of d.questions){const x=map.get(q.id);if(x)linkPaper(q,{...g,score110:x.p},x.i)}})){
+    render();return start?acts.timed60(g.id):acts.manage60(g.id)
+   }
+  }
+  acts.make110=()=>make(false);acts.mock110=()=>make(true)
+ }
+}
+acts.blue110=id=>blueprint110(listD('plans110').find(x=>x.id===id));
+// Only evaluated attempts are evidence. Repeated recall of one item is capped.
+const gradedD=a=>['correct','wrong'].includes(a.result), logsD=id=>state.attempts.filter(a=>a.questionId===id).sort((a,b)=>a.at-b.at);
+function evidence110(rows){
+ const scored=rows.filter(gradedD),n=scored.length,wrong=scored.filter(a=>a.result==='wrong'),slow=scored.filter(a=>a.elapsed>180000).length;
+ const percent=n<3?null:Math.max(0,Math.round(100*(n-wrong.length)/n-Math.min(12,wrong.length*2)-10*slow/n));
+ return {n,wrong,percent,scored,slow}
+}
+function interval110(q,n,t,base,rows){
+ const e=evidence110(rows);
+ if(e.n<3)return base;
+ const days=(t-(q.notebookReviews?.at(-1)?.at||t))/86400000;
+ return Math.max(1,Math.round(base*(.45+e.percent/125)*(days>base*2?.8:1)*(e.scored.at(-1).result==='wrong'?.5:1)))
+}
+function metricD(rows){
+ const {n,wrong,percent,scored,slow}=evidence110(rows);
+ const status=!n?0:percent==null?1:percent<55?2:percent<80||new Set(scored.filter(a=>a.result==='correct').map(a=>a.questionId)).size<2?3:4;
+ return '<b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+(percent==null?'':' · '+percent+'%')+'</b>'+hint(trD('已评 / 错误 / 超过 3 分钟','Graded / errors / over 3 min')+'　'+[n,wrong.length,slow].join(' / '))
+}
+const reasons110=()=>trD(['今日到期','本周高频错题','考前重点','长期未复习','反复做错'],['Due today','Frequent this week','Exam priorities','Long overdue','Repeated mistakes']);
+function reviewPool110(key){
+ const index=new Map();
+ for(const a of state.attempts.filter(gradedD)){if(!index.has(a.questionId))index.set(a.questionId,[]);index.get(a.questionId).push(a)}
+ return qD().flatMap(q=>{
+  const e=evidence110(index.get(q.id)||[]),last=q.notebookReviews?.at(-1),due=last?.day||day(e.wrong.at(-1)?.at),week=e.wrong.filter(a=>day(a.at)>=shiftDay(today(),-6)).length;
+  if(!e.wrong.length)return [];
+  const reason=[due<=today()&&due,week>=2&&week,(q.favorite||q.marked||e.percent<55)&&trD('标记或薄弱','Flagged or weak'),day(last?.at||e.scored.at(-1).at)<=shiftDay(today(),-14)&&'≥ 14 d',e.wrong.length>=2&&e.wrong.length][key];
+  return reason?[{q,reason}]:[]
+ })
+}
+acts.review110=(key='0')=>{
+ const items=reviewPool110(+key),name=reasons110()[+key];
+ panel(trD('复习队列','Review queue'),row(...reasons110().map((s,i)=>(i==key?primary:xn)('review110',s,i)))+
+ titleD(name+' · '+items.length)+(items.length?primary('reviewStart110',trD('生成练习卷','Make practice paper')):emptyD()+xn('blue110',trD('调整筛选','Change filters')))+
+ items.map(({q,reason})=>boxD(hint(name+' · '+reason),questionButton(q))).join(''),'review110');
+ acts.reviewStart110=()=>groupD(name,items.map(r=>r.q))
+};
+function groupD(name,qs){
+ if(!qs.length)return;
+ const g={name,id:uid()},order=new Map(qs.map((q,i)=>[q.id,i]));
+ if(storeData(d=>{for(const q of d.questions)if(order.has(q.id))linkPaper(q,g,order.get(q.id))})){render();acts.openSet52(g.id)}
+}
+let returnD;
+acts.detail110=id=>{
+ const q=queryQ(id);if(!q)return;
+ const allLogs=logsD(id),e=evidence110(allLogs),next=q.notebookReviews?.at(-1)?.day,keys=new Set(topics(q));
+ const related=qD().filter(x=>x.id!==id&&(x.variant110===id||q.variant110===x.id||topics(x).some(t=>keys.has(t)))),wrong=new Set(state.attempts.filter(x=>x.result==='wrong').map(x=>x.questionId));
+ const transfer=e.scored.length>=2&&e.scored.slice(-2).every(a=>a.result==='correct');
+ const sample=set([allLogs[0],allLogs[1],allLogs.at(-1)]).filter(Boolean);
+ panel(trD('原题与迁移','Question & transfer'),titleD(q.stem)+metricD(allLogs)+
+ hint(trD('下次复习','Next review')+' · '+(next||'—'))+gridD(fieldD('due110',trD('改期','Reschedule'),next,'date'),pickD('dif110',trD('难度','Difficulty'),['未评','基础','中等','较难'].map(v=>[v,v]),q.diff50))+
+ row(xn('date110',trD('保存','Save')),xn('open50',trD('重练','Retry'),id),xn('map110',trD('知识地图','Map')),acts.ask130?xn('ask130','AI',id):'')+
+ titleD(trD('首次 / 第二次 / 最近','First / second / latest'))+
+ gridD(...sample.map(a=>boxD(hint(day(a.at)+' · '+a.result),tex50((a.answer||[]).join(', ')),hint(a.scratch110||''),gradedD(a)?hint(earned80(a,a.points60||1)+' / '+(a.points60||1)):'',a.ink50?xn('pastInk',trD('笔迹','Ink'),a.id):'')))+
+ boxD(titleD(trD('标准答案','Answer key')),tex50((q.answer||[]).join(' / ')),tex50(q.explanation),hint(q.reflection100?.note||''))+
+ titleD(transfer?trD('已连续答对，换一道题检验','Try another question to check transfer'):trD('同考点与变式','Related problems'))+
+ row(related.length?primary('transfer110',trD('专项练习','Topic drill')):'',...related.slice(0,30).map(x=>xn('detail110',(wrong.has(x.id)?'⚑ ':'')+(x.stem||'').slice(0,45),x.id)))+
+ row(...listD('studyCards').filter(c=>c.questionId===id||[...keys].some(k=>(c.front+c.back).includes(k))).map(c=>xn('findCard50',c.front,c.id)),xn('linkCard110',trD('关联卡片','Link a card')),acts.links120?acts.links120(id):q.origin60?xn('origin60','PDF',id):''),'detail110');
+ acts.linkCard110=()=>panel(trD('关联卡片','Link card'),row(...listD('studyCards').map(c=>xn('attach110',c.front,c.id)))+xn('cards',trD('复习卡片','Cards')),'link110');
+ acts.attach110=k=>{if(storeData(d=>d.studyCards.find(c=>c.id===k).questionId=id))acts.detail110(id)};
+ acts.transfer110=()=>{returnD=id;groupD(topics(q).join(' / '),related.slice(0,15))};
+ acts.date110=()=>{const date=valD('due110'),diff=valD('dif110');if(storeData(d=>{const a=d.questions.find(o=>o.id===id);a.diff50=diff;if(date&&date!==next)(a.notebookReviews??=[]).push({day:date,at:now(),source:'manual',rating:'手动改期'})})){render();acts.detail110(id)}}
+};
+const nodesD=()=>listD('nodes110'), nodeQsD=node=>qD().filter(q=>node.questions?.includes(q.id)||topics(q).includes(node.name)||q.chapter===node.name);
+function cycleD(nodes){
+ const byId=new Map(nodes.map(n=>[n.id,n])),stack=new Set(),done=new Set();
+ function visit(id){
+  if(stack.has(id))return true;if(done.has(id)||!byId.has(id))return false;
+  stack.add(id);const n=byId.get(id);
+  if([n.parent,...n.prereq].some(visit))return true;
+  stack.delete(id);done.add(id);return false
+ }
+ return nodes.some(n=>visit(n.id))
+}
+acts.map110=()=>{
+ const nodes=nodesD(),lookup=id=>nodes.find(n=>n.id===id)?.name||'—';
+ const renderNode=(n,depth)=>{
+  const ids=new Set(nodeQsD(n).map(q=>q.id));
+  return '<div style="padding-inline-start:'+Math.min(depth,4)*12+'px">'+boxD(hint(n.prereq.map(lookup).concat(n.name).join(' → ')),metricD(state.attempts.filter(a=>ids.has(a.questionId))),row(primary('node110',n.name,n.id),xn('edit110',trD('编辑','Edit'),n.id)))+'</div>'+nodes.filter(k=>k.parent===n.id).map(k=>renderNode(k,depth+1)).join('')
+ };
+ panel(trD('知识地图','Knowledge map'),row(primary('edit110',trD('＋ 新建节点','＋ Topic')),xn('from110',trD('从题库整理','From bank')),acts.ai130?xn('ai130','AI','map'):'')+
+ (nodes.length?nodes.filter(n=>!nodes.some(k=>k.id===n.parent)).map(n=>renderNode(n,0)).join(''):hint(trD('为章节添加节点，可分别设置上级章节和前置知识。','Add topics, then set chapter parents and prerequisites.'))),'map110')
+};
+acts.from110=()=>{const keys=set(qD().flatMap(topics)).filter(name=>!nodesD().some(n=>n.name===name));if(keys.length&&confirm(keys.join(' · '))&&storeData(d=>{(d.nodes110??=[]).push(...keys.map(name=>({id:uid(),name,prereq:[],questions:[],updatedAt:now()})))}))acts.map110()};
+acts.edit110=id=>{
+ const n=nodesD().find(x=>x.id===id)||{id:uid(),prereq:[],questions:[]},other=nodesD().filter(x=>x.id!==n.id);
+ panel(trD('章节与关联','Chapter & links'),fieldD('nodeName',trD('知识点','Topic'),n.name)+pickD('parentD',trD('上级章节','Parent chapter'),[['','—'],...other.map(o=>[o.id,o.name])],n.parent)+
+ titleD(trD('前置节点','Prerequisites'))+other.map((o,i)=>checkD('pre'+i,o.name,n.prereq.includes(o.id))).join('')+
+ areaD('formulaD',trD('公式','Formulas'),n.formula)+areaD('noteD',trD('笔记','Notes'),n.note)+
+ areaD('idsD',trD('手动关联题号 ID · 同名考点自动关联','Question IDs · matching topics linked automatically'),n.questions.join(', '))+
+ fieldD('nodeFind',trD('搜索原题','Find a question'))+'<div id="nodePicks"></div>'+row(primary('saveNode',trD('保存','Save')),xn('map110',trD('返回','Back'))),'nodeForm');
+ $('#nodeFind').oninput=()=>$('#nodePicks').innerHTML=row(...qD().filter(q=>q.stem.includes(valD('nodeFind'))).slice(0,8).map(q=>xn('pickNodeQ',q.stem.slice(0,33),q.id)));
+ acts.pickNodeQ=k=>$('#idsD').value=set([...tokensD(valD('idsD')),k]).join(', ');
+ acts.saveNode=()=>{
+  const item={...n,name:valD('nodeName'),parent:valD('parentD'),formula:valD('formulaD'),note:valD('noteD'),prereq:other.filter((o,i)=>$('#pre'+i).checked).map(o=>o.id),questions:tokensD(valD('idsD'))};
+  if(!item.name||other.some(o=>o.name===item.name)||item.questions.some(k=>!queryQ(k)))return note(trD('核对名称与题号','Check name and question IDs'));
+  if(cycleD([...other,item]))return note(trD('检测到循环关系','Circular dependency'));
+  if(useD('nodes110',item))acts.map110()
+ }
+};
+acts.node110=id=>{
+ const node=nodesD().find(n=>n.id===id),qs=nodeQsD(node),ids=new Set(qs.map(q=>q.id)),rows=state.attempts.filter(a=>ids.has(a.questionId)).sort((a,b)=>a.at-b.at),wrong=new Set(rows.filter(a=>a.result==='wrong').map(a=>a.questionId));
+ panel(node.name,metricD(rows)+tex50(node.formula)+hint(node.note)+row(xn('map110',trD('地图','Map')),xn('edit110',trD('编辑','Edit'),id),qs.length?primary('trainNode',trD('训练','Practice')):'')+
+ titleD(trD('关联题目 · ⚑ 错题','Questions · ⚑ mistakes'))+row(...qs.map(q=>xn('detail110',(wrong.has(q.id)?'⚑ ':'')+q.stem.slice(0,50),q.id)))+
+ titleD(trD('掌握轨迹','Evidence history'))+rows.slice(-12).reverse().map((a,i)=>boxD(hint(day(a.at)+' · '+a.result),metricD(rows.slice(0,rows.length-i)))).join(''),'node110');
+ acts.trainNode=()=>groupD(node.name,qs)
+};
+acts.lex110=()=>{
+ panel(trD('词汇精练','Vocabulary'),fieldD('lexFind',trD('查找词条','Search words'))+'<div id="lexRows"></div>','lex110');
+ const draw=()=>$('#lexRows').innerHTML=row(...words().filter(w=>wordKey(w).includes(valD('lexFind').toLowerCase())).slice(0,35).map(w=>xn('depth110',w.word,wordKey(w))));
+ $('#lexFind').oninput=draw;draw()
+};
+function diffD(a,k){
+ const typed=Array.from(a.toLowerCase()),key=Array.from(k);
+ return '<div class="diffD">'+Array.from({length:Math.max(typed.length,key.length)},(_,i)=>'<span class="'+(typed[i]===key[i]?'good':'bad')+'">'+E(typed[i]||'·')+'<br>'+E(key[i]||'·')+'</span>').join('')+'</div>'
+}
+acts.depth110=k=>{
+ const w=wordV2(k),data=w.depth110||[],ex=data[6]||exampleOf(w)||'',labels=trD(['词根词缀','派生词','同义词','反义词','搭配','易混词对比','例句'],['Roots & affixes','Derived words','Synonyms','Antonyms','Collocations','Confusable words','Example']);
+ const i=ex.toLowerCase().indexOf(k);
+ panel(trD('挖空与听写','Cloze & dictation'),hint(i<0?w.meaning:ex.slice(0,i)+' ____ '+ex.slice(i+k.length))+
+ row(xn('say',trD('播放','Play'),k),xn('info',trD('词条','Entry'),k))+fieldD('spellD',trD('拼写','Spell'))+primary('checkD',trD('检查拼写','Check'))+'<div id="feedbackD"></div>'+
+ hint('FSRS · '+(w.nextReview||'—')+' · '+(w.history?.length||0))+
+ gridD(...labels.map((l,i)=>fieldD('depthD'+i,l,data[i]||((i===6?ex:i===4?w.phrases:'')||''))))+primary('saveD',trD('保存词条','Save')),'depth110');
+ acts.saveD=()=>{if(storeData(d=>wordV2(k,d).depth110=labels.map((_,i)=>valD('depthD'+i))))acts.depth110(k)};
+ acts.checkD=()=>{$('#feedbackD').innerHTML=diffD(valD('spellD'),k)+row(...trD(['忘记','困难','记得','轻松'],['Again','Hard','Good','Easy']).map((v,i)=>xn('rateD',v,i+1)))};
+ acts.rateD=n=>{if(rate(wordV2(k),+n))acts.depth110(k)}
+};
+function hub110(hero){
+ const percent=progress().percent,group=hero.parentElement;
+ $('strong',hero).style.setProperty('--arc',percent*3.6+'deg');
+ hero.insertAdjacentHTML('afterend','<section class="hubD">'+workLinks.map(([a,zh,en])=>xn(a,trD(zh,en))).join('')+'</section>');
+ const layout=get('layout110',{}),prefs=$('[data-x=prefs]',group);
+ if(prefs)prefs.insertAdjacentHTML('beforebegin',xn('layout110',trD('布局','Layout')));
+ const parts=['.resume61','.due100','.hubD','.agenda100','.advice100','.tasks90'];
+ for(const [i,k] of (layout.order||parts).entries()){
+  const el=$(k,group);if(!el)continue;el.style.setProperty('order',i-5,'important');if(layout.hide?.includes(k))el.style.setProperty('display','none','important')
+ }
+ acts.layout110=()=>{
+  let order=layout.order||parts,hide=new Set(layout.hide||[]);const names=trD(['继续学习','到期','学习工具','日程','建议','任务'],['Resume','Due','Tools','Schedule','Advice','Tasks']);
+  function draw(){panel(trD('首页布局','Home layout'),order.map((k,i)=>row(checkD('vis'+i,names[parts.indexOf(k)],!hide.has(k)),i?xn('upD','↑',i):'')).join('')+primary('applyD',trD('保存','Save')),'layout110')}
+  function read(){hide=new Set(order.filter((k,i)=>!$('#vis'+i).checked))}
+  acts.upD=i=>{read();order.splice(i-1,0,order.splice(i,1)[0]);draw()};
+  acts.applyD=()=>{read();put('layout110',{order,hide:[...hide]});leave()};draw()
+ }
+}
+const openTabsD=[];
+function tabD(kind,id,name){
+ const items=openTabsD,idx=items.findIndex(x=>x.id===id&&x.kind===kind);
+ if(idx<0)items.push({kind,id,name});
+ if(items.length>10)items.shift();
+ const target=$('.xtop',dlg);
+ $('.tabsD',dlg)?.remove();
+ target.insertAdjacentHTML('afterend','<nav class="tabsD">'+items.map((x,i)=>'<span>'+xn('switchD',x.name.slice(0,20),i,x.id===id?'primary':'')+xn('closeD','×',i)+'</span>').join('')+'</nav>');
+ acts.switchD=i=>{const x=items[i];if(x&&x.id!==id)acts[x.kind](x.id)};
+ acts.closeD=i=>{const x=items.splice(+i,1)[0];if(x.id===id)items.length?acts.switchD(items.length-1):leave();else tabD(kind,id,name)}
+}
+const origOpenD=acts.openSet52;
+acts.openSet52=id=>{
+ if(!members52(id).length)return note(trD('试卷不存在','Missing paper'));
+ origOpenD(id);if(mode!=='set52')return;
+ tabD('openSet52',id,members52(id)[0].set52.name);
+ $('.modes70',dlg).insertAdjacentHTML('beforeend','<input id="splitD" type="range" aria-label="Split" min="25" max="72" value="'+get('splitD',52)+'">'+(returnD?xn('returnD',trD('返回原题','Return')):''));
+ const update=()=>{const v=+valD('splitD');dlg.style.setProperty('--splitD',v+'%');put('splitD',v)};
+ $('#splitD').oninput=update;update()
+};
+acts.returnD=()=>{const id=returnD;returnD=null;acts.detail110(id)};
+let undoD=[];
+function shelfD(draw){
+ const fields=all('#paperSearch60,#subject60,#folder60,#sort60,#stars70',dlg),stateD=get('filters110',{}),selected=new Set();
+ for(const el of fields){const v=stateD[el.id];if(v!=null){if(el.type==='checkbox')el.checked=v;else if(!el.options||[...el.options].some(o=>o.value===v))el.value=v}}
+ const shelf=$('#shelfRows');
+ shelf.insertAdjacentHTML('beforebegin','<div id="toolsD"></div>');
+ function tools(){
+  $('#toolsD').innerHTML=row(xn('batchD',trD('移动','Move')+' · '+selected.size),xn('deleteD',trD('删除','Delete')),undoD.length?xn('undoD',trD('撤销删除','Undo delete')):'')
+ }
+ function paint(){
+  put('filters110',Object.fromEntries(fields.map(el=>[el.id,el.type==='checkbox'?el.checked:el.value])));draw();tools();
+  for(const el of all('article',shelf)){
+   const id=$('[data-x=manage60]',el).dataset.id,q=members52(id)[0],img=bankImages(q)?.[0];
+   el.insertAdjacentHTML('afterbegin','<label class="coverD"><input type="checkbox" aria-label="Select" '+(selected.has(id)?'checked':'')+'>'+(img?'<img alt="" loading="lazy" src="'+E(img)+'">':'<b>'+E(q.stem.slice(0,36))+'</b>')+'</label>');
+   const check=$('input',el);
+   check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);tools()};
+   const menu=()=>{if(!check.checked)check.click();el.classList.toggle('swipeD');$('#toolsD').scrollIntoView({block:'nearest'})};
+   el.oncontextmenu=e=>{e.preventDefault();menu()};
+   let timer,start;
+   el.onpointerdown=e=>{if(e.target.closest('button,input,label'))return;start=e.clientX;timer=setTimeout(()=>{menu();start=null},550)};
+   el.onpointermove=e=>{if(Math.abs(e.clientX-start)>12)clearTimeout(timer)};
+   el.onpointercancel=()=>{clearTimeout(timer);start=null};
+   el.onpointerup=e=>{clearTimeout(timer);if(start!=null&&Math.abs(e.clientX-start)>55)menu();start=null}
+  }
+ }
+ for(const el of fields)el.oninput=paint;
+ acts.batchD=()=>{if(!selected.size)return;const gs=groups60();acts.folder80();all('[data-folder80]').forEach(e=>e.checked=selected.has(gs[e.dataset.folder80].id))};
+ acts.deleteD=()=>{if(!selected.size||selected.has(get('run')?.set60)||!confirm(trD('移到回收站？','Move to trash?')))return;
+ if(storeData(d=>{for(const q of d.questions)for(const id of selected)unlinkPaper(q,id,true)})){undoD=[...selected];render();acts.shelf60()}};
+ paint()
+}
+acts.undoD=()=>{if(!undoD.length)return;if(storeData(d=>{for(const q of d.questions){for(const m of q.removedPapers||[])if(undoD.includes(m.group.id))linkPaper(q,m.group,m.order);q.removedPapers=q.removedPapers?.filter(m=>!undoD.includes(m.group.id))}})){undoD=[];render();acts.shelf60()}};
+window.addEventListener('keydown',e=>{if(e.ctrlKey&&e.code==='KeyZ'&&!e.shiftKey&&!e.target.closest('input,textarea,select,[contenteditable]')&&mode==='shelf60'){e.preventDefault();undoD.length?acts.undoD():acts.undo60()}});
 
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
@@ -19711,7 +20019,7 @@ try{
      tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
    })
  }
- const version='1.0.1',key101=primary+'-upgrade';
+ const version='1.1.0',key101=primary+'-upgrade';
  if(cache.get('_release')!==version){
   if(old)JSON.parse(old);
   await new Promise((ok,fail)=>{
@@ -19751,7 +20059,7 @@ try{
 (function(){
  var v=/(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent);
  if((v&&Number(v[1])<105)||!window.structuredClone||!window.HTMLDialogElement||!window.indexedDB){
-  document.body.innerHTML='<main style="background:white;color:#173e39;padding:8vw;max-width:600px;margin:auto;line-height:1.7"><h2>Campus Desk · 1.0.1</h2><h3>请更新系统浏览器组件 / Update WebView</h3><p>Chromium '+(v?v[1]:'?')+' → 105+ </p><p>请在应用商店更新 Android System WebView 和 Chrome，或在设置 → 系统更新中升级。完成后重启应用。本机学习库尚未打开，请勿清除数据。</p><p>Update Android System WebView and Chrome in your app store or install system updates. Restart the app. Keep app data.</p><button id="retry101" style="padding:1em;background:#087d71;color:white">重试 / Retry</button></main>';
+  document.body.innerHTML='<main style="background:white;color:#173e39;padding:8vw;max-width:600px;margin:auto;line-height:1.7"><h2>Campus Desk · 1.1.0</h2><h3>请更新系统浏览器组件 / Update WebView</h3><p>Chromium '+(v?v[1]:'?')+' → 105+ </p><p>请在应用商店更新 Android System WebView 和 Chrome，或在设置 → 系统更新中升级。完成后重启应用。本机学习库尚未打开，请勿清除数据。</p><p>Update Android System WebView and Chrome in your app store or install system updates. Restart the app. Keep app data.</p><button id="retry101" style="padding:1em;background:#087d71;color:white">重试 / Retry</button></main>';
   document.getElementById('retry101').onclick=function(){location.reload()};return;
  }
  var el=document.createElement('script');el.textContent=document.getElementById('startup101').textContent;document.body.appendChild(el)

@@ -96,7 +96,7 @@ function answerTools(box,q,scope){
  const details=document.createElement('details');details.className='scratch100';
  details.innerHTML='<summary>文字草稿</summary><textarea aria-label="文字草稿" maxlength="12000">'+E(get(scratch,''))+'</textarea>';
  $('textarea',details).oninput=e=>{e.stopPropagation();put(scratch,e.target.value)};
- box.append(details);
+ box.append(details);if(mode!=='exam')details.insertAdjacentHTML('beforebegin',xn('detail110',t90('关联与复盘','Related & compare'),q.id))
  details.insertAdjacentHTML('afterend',xn('toggleSaved',q.favorite?'取消收藏':'收藏本题',q.id))
 }
 acts.toggleSaved=(id,b)=>{
@@ -119,6 +119,7 @@ function mistakeLayout(nb){
  const logs=state.attempts.filter(a=>a.questionId===id);
  const info=q.reflection100||{};
  const target=$('.nb-rates',nb).closest('article');
+ target.insertAdjacentHTML('beforebegin',metricD(logs)+primary('detail110',t90('同类题与作答对比','Related & compare'),id));
  target.insertAdjacentHTML('beforebegin','<details class="nb-card"><summary>解题思路与个人笔记</summary><label>思路<textarea id="thinking100">'+E(info.thinking)+'</textarea></label><label>笔记<textarea id="note100">'+E(info.note)+'</textarea></label>'+xn('saveNote','保存笔记',id)+'</details>');
  target.insertAdjacentHTML('beforeend','<label>下次复习<input type="date" id="date100" value="'+E(last?.day)+'"></label>'+xn('setDate','调整复习日',id));
  nb.insertAdjacentHTML('beforeend','<details class="nb-card"><summary>作答历史 · '+logs.length+'</summary>'+logs.reverse().map(a=>hint(day(a.at)+' · '+({wrong:'错误',correct:'正确',ungraded:'待评',blank:'未答'}[a.result]||'未评')+' · '+(a.answer||[]).join('、'))).join('')+'</details>')
