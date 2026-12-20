@@ -236,7 +236,7 @@ function tabD(kind,id,name){
  if(items.length>10)items.shift();
  const target=$('.xtop',dlg);
  $('.tabsD',dlg)?.remove();
- target.insertAdjacentHTML('afterend','<nav class="tabsD">'+items.map((x,i)=>'<span>'+xn('switchD',x.name.slice(0,20),i,x.id===id?'primary':'')+xn('closeD','×',i)+'</span>').join('')+'</nav>');
+ target.insertAdjacentHTML('afterend','<div class="tabsD">'+items.map((x,i)=>'<span>'+xn('switchD',x.name.slice(0,20),i,x.id===id?'primary':'')+xn('closeD','×',i)+'</span>').join('')+'</div>');
  acts.switchD=i=>{const x=items[i];if(x&&x.id!==id)acts[x.kind](x.id)};
  acts.closeD=i=>{const x=items.splice(+i,1)[0];if(x.id===id)items.length?acts.switchD(items.length-1):leave();else tabD(kind,id,name)}
 }

@@ -369,16 +369,20 @@ acts.recover50=key=>{
 acts.purge50=key=>{if(confirm('确定彻底移出？无法再从回收站恢复。移出错题本的题目仍保留在题库。')&&storeData(d=>purgeRecord(d,key)))bin50()};
 const expired50=binRows50().filter(r=>now()-r.t>=30*dayMs);
 if(expired50.length)storeData(d=>expired50.forEach(r=>purgeRecord(d,JSON.stringify([r.k,r.id]))));
-function lookup50(k,qid){
+function lookup50(k,qid,context){
  const w=wordV2(k),word=lex(k),q=queryQ(qid);
  const d=dialog50('随手查词',`<div class="fcard"><h2>${E(k)}</h2>${sentences[k]?'<p>'+E(sentences[k])+'</p>':''}<small>${E(w?.phonetic||word?.[1])}</small><button id="listen50">▷ 发音</button></div><label>释义<input id="meaning50" placeholder="离线词库未收录，可手动填写" value="${E(w&&wordGloss(w)||word?.[0])}"></label>${q?'<p>'+E(q.stem.slice(0,360))+'</p>':''}<button class="primary" id="collect50">加入「题目生词」</button><p id="collectMsg"></p>`);
  $('#listen50',d).onclick=()=>{if(!window.speechSynthesis){$('#collectMsg',d).textContent='请启用系统英语语音包';return}const u=new SpeechSynthesisUtterance(k);u.lang='en-US';speechSynthesis.speak(u)};
  $('#collect50',d).onclick=()=>{
- const meaning=$('#meaning50',d).value.trim();if(!meaning)return $('#collectMsg',d).textContent='请先填写释义';
+ const meaning=$('#meaning50',d).value.trim();if(!meaning&&!context)return $('#collectMsg',d).textContent='请先填写释义';
  if(storeData(s=>{
  s.wordBooks??=[];let book=s.wordBooks.find(b=>b.name==='题目生词');if(!book){book={id:uid(),name:'题目生词',createdAt:now(),wordIds:[]};s.wordBooks.push(book)}
  let v=wordV2(k,s);if(!v){v={id:uid(),word:k,phonetic:word?.[1]||'',history:[],meaning};s.words.push(v)}
- v.preferredMeaning=meaning;v.savedWord=true;if(q)v.questionLinks=set([...(v.questionLinks||[]),qid]);book.wordIds=set([...book.wordIds,v.id])
+ if(context){
+   const list=v.contexts120??=[];
+   if(!list.some(x=>x.id===context.id&&x.page===context.page&&x.sentence===context.sentence))list.push(context)
+ }
+ if(meaning)v.preferredMeaning=meaning;v.savedWord=true;if(q)v.questionLinks=set([...(v.questionLinks||[]),qid]);book.wordIds=set([...book.wordIds,v.id])
  }))$('#collectMsg',d).textContent='已收藏，可在单词详情回到原题。'
  }
 }
