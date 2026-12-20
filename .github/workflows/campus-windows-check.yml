@@ -30,7 +30,7 @@ jobs:
           digest=$(jq -er .digest app.json)
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > windows.zip
           echo "${digest#sha256:}  windows.zip" | sha256sum -c
-          unzip -q windows.zip
+          python -m zipfile -e windows.zip .
       - run: python -m pip install --disable-pip-version-check pywinauto Pillow
       - name: Create UI automation driver
         shell: bash
@@ -96,7 +96,7 @@ jobs:
           $exe = (Get-Item -LiteralPath "release/bundle/nsis/Campus Desk_1.4.0_x64-setup.exe").FullName
           Invoke-WebRequest "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.0.0/CampusDesk-1.0.0-windows-x64-setup.exe" -OutFile old.exe
           if ((Get-FileHash old.exe).Hash -ne 'c926c8e2dfc223ddb00cb8297aba291c66be732d80bcd517d3850dc233a8d8a8') { throw "Baseline hash mismatch" }
-          Get-FileHash $exe
+          if ((Get-FileHash $exe).Hash -ne "3a61cdfaca1b0b053c0d0fd7edd4ab2686980ebd36dd1e44d0db781258706f36") { throw "Candidate hash mismatch" }
           function Test-CampusInstall($installer,$version) {
             $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
             if ($setup.ExitCode -ne 0) { throw "Setup failed, exit code $($setup.ExitCode)" }
@@ -117,6 +117,18 @@ jobs:
           }
           Test-CampusInstall (Resolve-Path old.exe).Path '1.0.0'
           Test-CampusInstall $exe '1.4.0'
+          $ErrorActionPreference = "Stop"
+          $portableDir = New-Item -ItemType Directory -Path "Standalone"
+          $bin = "$env:LOCALAPPDATA\Campus Desk\campus-desk.exe"
+          Copy-Item -LiteralPath $bin -Destination $portableDir.FullName
+          $path = Join-Path $portableDir.FullName "campus-desk.exe"
+          if ((Get-FileHash $path).Hash -ne "ced428edf797cf35a0abb96d80832a2d2064565f59d7d8eac586bd25f1db9f9f") { throw "Portable build mismatch" }
+          $testApp = Start-Process $path -PassThru
+          Start-Sleep -Seconds 12
+          $testApp.Refresh()
+          if ($testApp.HasExited -or !$testApp.Responding) { throw "Portable process did not respond" }
+          Write-Output "Portable binary running with matching SHA-256"
+          Stop-Process -Id $testApp.Id -Force
           exit 0
 
       - uses: actions/upload-artifact@v4
