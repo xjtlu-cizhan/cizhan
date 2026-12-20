@@ -546,7 +546,7 @@ acts.saveItems=()=>{
   const answer=opts.length?set(val('ans').toUpperCase().replace(/[\s,，、]/g,'').split('')):val('ans')?[val('ans')]:[];
   if(opts.length===1||answer.some(a=>opts.length&&!opts.some(o=>o.id===a)))return note('请检查第 '+(i+1)+' 题的选项和答案字母');
   const verified=$('[data-verified]',box).checked&&answer.length;
-  const q={id:uid(),set52,original100:drafts[i].original100,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||(drafts[i].origin60?.name||'拍照题目')+' · 第 '+(i+1)+' 题',images:photo?[photo,...drafts[i].extra70||[]]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对',answerImages:drafts[i].answerImages||[],type80:drafts[i].type80,origin60:drafts[i].origin60,number60:Number(val('num70'))||num60({stem})||i+1,points60:Number(val('pts70'))||undefined};
+  const q={id:uid(),set52,original100:drafts[i].original100,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||(drafts[i].origin60?.name||'拍照题目')+' · 第 '+(i+1)+' 题',images:photo?[photo,...drafts[i].extra70||[]]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对',answerImages:drafts[i].answerImages||[],type80:drafts[i].type80,origin60:drafts[i].origin60,variant110:drafts[i].variant110,number60:Number(val('num70'))||num60({stem})||i+1,points60:Number(val('pts70'))||undefined};
   if(!Number.isInteger(q.number60)||q.number60<1||q.number60>999||q.points60!=null&&(!Number.isInteger(q.points60)||q.points60<1||q.points60>999))return note('请核对第 '+(i+1)+' 题题号、分值，应为 1 至 999 的整数');
   const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
  }
@@ -890,6 +890,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@safety101.js@@
 @@depth110.js@@
 @@source120.js@@
+@@sprint130.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
