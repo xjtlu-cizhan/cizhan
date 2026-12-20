@@ -33,6 +33,17 @@ try{
      tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
    })
  }
+ const version='@@appVersion@@',key101=primary+'-upgrade';
+ if(cache.get('_release')!==version){
+  if(old)JSON.parse(old);
+  await new Promise((ok,fail)=>{
+   const tx=db.transaction('app','readwrite'),store=tx.objectStore('app');
+   if(old)store.put(old,key101);
+   store.put(version,'_release');
+   tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
+  });
+  if(old)cache.set(key101,old)
+ }
  let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
  const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
  function flush(){

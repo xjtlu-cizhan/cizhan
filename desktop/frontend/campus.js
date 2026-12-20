@@ -39,8 +39,8 @@ function paintRail(){
  b.title=title;b.setAttribute('aria-label',title);b.setAttribute('aria-expanded',String(!hidden));
  b.innerHTML=ico61('right',18)+'<span>'+title+'</span>'
 }
-acts.rollback100=async()=>{
- const raw=deskDB.read(KEY+'-before-1.0');
+acts.rollback100=async key=>{
+ const raw=deskDB.read(KEY+(key==='upgrade'?'-upgrade':'-before-1.0'));
  if(!raw)return;
  const recovered=normalizeState(JSON.parse(raw));
  if(!confirm('恢复升级前的 '+recovered.questions.length+' 道题及全部学习记录？将先备份当前学习库。'))return;

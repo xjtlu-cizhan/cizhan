@@ -1,0 +1,42 @@
+# Supply the 0.9.0 npm run web output via DESK_BASE. Reuse the same origin and database.
+url=page.url
+page=b.new_page(viewport={'width':int(sys.argv[1]),'height':844},locale='zh-CN',timezone_id='Asia/Shanghai')
+page.set_default_timeout(45000)
+page.on('pageerror',err)
+page.on('dialog',lambda d:d.accept())
+ev=page.evaluate
+base=Path(os.environ['DESK_BASE'])
+page.route(url,lambda route:route.fulfill(path=base,content_type="text/html"))
+page.goto(url)
+page.wait_for_selector('.xplan')
+seed()
+assert ev("""commitStudy(d=>{
+ d.questions[0].images=['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlJkAAAAASUVORK5CYII='];
+ d.questions[0].set52={id:'legacy',name:'春季练习'};
+ d.settings.suite={goals:[7,8,9,10,11]};
+ d.examScores=[{name:'阶段考',id:'first',score:72,fullScore:90,subject:'数学',date:'2026-04-24'}];
+ d.words[0].savedWord=true
+})""")
+ev("localStorage.setItem('desk40.groupAnswer52.q0','[\"B\"]')")
+page.wait_for_function("!deskDB.pending")
+before=ev("[state.questions,state.attempts,state.words[0],state.examScores,state.settings.suite]")
+page.unroute(url)
+page.reload()
+page.wait_for_selector('.xplan')
+assert before==ev("[state.questions,state.attempts,state.words[0],state.examScores,state.settings.suite]")
+tab('practice');x('openSet52')
+assert page.is_checked('[name=choice52-0][value=B]')
+print("UPGRADE PASS")
+assert ev("!!deskDB.read(KEY+'-upgrade')")
+x('exit')
+ev("commitStudy(d=>d.questions[0].stem='edited after migration');render()")
+tab('home');x('guide');x('space60');x('diagnose101');x('rollback100')
+page.wait_for_function("state.questions[0].stem!=='edited after migration'&&!deskDB.pending")
+page.reload();page.wait_for_selector('.xplan')
+after=ev("[state.questions,state.attempts,state.words[0],state.examScores,state.settings.suite]")
+# The sync layer advances the edit clock of a restored question.
+for data in (before,after):
+ for q in data[0]:
+  for name in ('updatedAt','contentUpdatedAt'):q.pop(name,None)
+assert before==after
+print('ROLLBACK PASS')

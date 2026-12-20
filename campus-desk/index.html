@@ -8761,21 +8761,35 @@ if (status().running) setStatus({ running: false });
 /* ---------------- 每日自动备份（本机 IndexedDB，保留 7 天） ---------------- */
 function backupData() { const d = exportState(); return typeof stripExportSecrets === 'function' ? stripExportSecrets(d) : d; }
 async function backupIndex() { return (await idbGet('backup-index').catch(() => null)) || []; }
-async function createBackup(force = false) {
-    const date = today(), key = 'backup:' + date;
+let backupQueue=Promise.resolve();
+function createBackup(force=false){
+ const task=backupQueue.then(()=>saveLocalCopy(force));
+ backupQueue=task.catch(()=>{});return task
+}
+async function digest101(data){
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data)));
+ return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')
+}
+async function saveLocalCopy(force) {
+    const date = today()+(force?' '+new Date().toISOString().slice(11,23)+'Z-'+crypto.randomUUID().slice(0,6):''), key = 'backup:' + date;
     const index = await backupIndex();
     if (!force && index.some(x => x.date === date)) return false;
     const data = backupData(), text = JSON.stringify(data);
     const counts = { tasks: data.tasks?.length || 0, questions: data.questions?.length || 0, words: data.words?.length || 0, attempts: data.attempts?.length || 0, sessions: data.sessions?.length || 0 };
-    await idbPut(key, { date, at: Date.now(), data });
-    let next = [{ date, at: Date.now(), size: text.length, counts }, ...index.filter(x => x.date !== date)].sort((a, b) => b.date.localeCompare(a.date));
-    for (const old of next.slice(KEEP_BACKUPS)) await idbDel('backup:' + old.date);
-    next = next.slice(0, KEEP_BACKUPS);
-    await idbPut('backup-index', next);
+    const hash=await digest101(data), at=Date.now();
+    const next=[{date,at,hash,manual:force,size:text.length,counts},...index].sort((a,b)=>b.date.localeCompare(a.date));
+    const remove=next.filter(x=>!x.manual).slice(KEEP_BACKUPS);
+    await kv('readwrite',s=>{
+        s.put({date,at,data,hash},key);
+        for(const item of remove)s.delete('backup:'+item.date);
+        return s.put(next.filter(x=>!remove.includes(x)),'backup-index')
+    });
     return true;
 }
 async function runDailyBackup() { try { const made = await createBackup(false); if (made) refreshPanel(); return made; } catch (err) { console.warn('auto backup failed', err); return false; } }
-async function loadBackup(date) { const entry = await idbGet('backup:' + date); if (!entry?.data) throw Error(L('这份备份已不在本机', 'Backup no longer available')); return entry; }
+async function loadBackup(date) { const entry = await idbGet('backup:' + date); if (!entry?.data) throw Error(L('这份备份已不在本机', 'Backup no longer available')); const meta=(await backupIndex()).find(x=>x.date===date);
+ if((meta?.hash||entry.hash)&&((meta?.hash||entry.hash)!==await digest101(entry.data)))throw Error(L('备份校验失败','Checksum mismatch'));
+ return entry; }
 async function restoreBackup(date) {
     let entry; try { entry = await loadBackup(date); normalizeState(structuredClone(entry.data)); } catch (err) { return toast(L('无法读取备份：', 'Cannot read backup: ') + err.message); }
     const choice = await confirmDialog({
@@ -8994,7 +9008,7 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
     '立即备份一次': 'Back up now', '每周提醒我导出一份到文件': 'Remind me weekly to export a file', '恢复': 'Restore', '下载': 'Download'
 });
 // 测试 / 调试入口
-window.campusDeskSync = { pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
+window.campusDeskSync = { pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, loadBackup, backupIndex, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
 render();
 })();
 </script>
@@ -12685,7 +12699,7 @@ try { render(); } catch {}
   function moreMenu(){
     const dlg=document.createElement('dialog');
     dlg.className='cd-sheet';
-    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 1.0.0</small>`;
+    dlg.innerHTML=`<div><h2>${names().more}</h2><button aria-label="${tr('关闭','Close')}" data-close-sheet>${icon('close')}</button></div><section>${extraLinks().map(navBtn).join('')}</section><small>Campus Desk · 1.0.1</small>`;
     document.body.append(dlg);
     dlg.addEventListener('close',()=>dlg.remove());
     dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()});
@@ -15835,7 +15849,7 @@ function privacy(){
 }
 acts.privacy=privacy;
 acts.license=()=>panel('组件与资料来源',`<p>词表与部分释义来自本项目附带的词斩词典，新增精选词表按主题整理。发布前请复核词典、题目与例句等内容的分发权。</p><pre>${E(window.fsrsLicense)}</pre>`);
-acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 1.0.0',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
+acts.feedback=()=>download('反馈-'+today()+'.txt',['Campus Desk 1.0.1',innerWidth+' × '+innerHeight,canTakeStudyPhoto()?'Android':'Desktop',...recentFaults,$('#xfeedback').value].join('\n'),'text/plain');
 acts.eraseExtras=async()=>{
  if(!confirm('清空本机的模考报告、课件卡片、错因笔记、冲刺计划和进行中的试卷？开启同步后会同步删除相应记录。题库、答题记录和原备份保留。'))return;
  if(!confirm('已确认需要删除这些记录？'))return;
@@ -15844,7 +15858,7 @@ acts.eraseExtras=async()=>{
 };
 acts.account=()=>{showIn('settings');const panel=$('#cdSyncPanel');if(panel){const f=$('.cd-settings-search input');if(f){f.value='';f.dispatchEvent(new Event('input',{bubbles:true}))}const d=panel.closest('details');if(d)d.open=true;panel.scrollIntoView({block:'center'})}};
 acts.manage=()=>{close();$('#dataManagementGear')?.click()};
-acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 1.0.0。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
+acts.updates=()=>{showIn('settings');const b=$('[data-cd-check-update]');if(b)b.click();else panel('版本信息',hint('当前学习界面 1.0.1。本环境未提供原生更新检查，可在项目发布页核对新版本。')+'<a href="https://github.com/xjtlu-cizhan/cizhan/releases" target="_blank" rel="noopener">查看项目发布记录</a>')};
 async function checksum(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('')}
 acts.backup=async()=>{
  const content=JSON.stringify(stripExportSecrets(exportState()));
@@ -16959,7 +16973,9 @@ acts.pick60=()=>chooseStudyFile('.pdf',async f=>{
  try{const id=await savePDF60(f);await openPDF60(id)}catch(e){note('无法保存或打开 PDF · '+e.message)}
 });
 acts.erase60=async id=>{
- if(!confirm('移除这份 PDF 和全部批注？已录入的题图保留，原文跳转将不可用。'))return;
+ const refs=await refs101(id);
+ if(refs.length)return note(t90('保留原件 · 仍有引用','In use')+' · '+refs.slice(0,8).join(' / '));
+ if(!confirm(t90('未发现引用，移除此原件？','No references found. Remove original?')))return;
  await dbOp60(['files','catalog','pages'],s=>{for(const name of ['files','catalog'])s(name).delete(id);s('pages').delete(IDBKeyRange.bound(id+':',id+':\uffff'))});
  return acts.docs60()
 };
@@ -17302,10 +17318,10 @@ acts.space60=async()=>{
  const mb=n=>(n/1048576).toFixed(1)+' MB',history=await campusDeskSync.idbGet('backup-index')||[];
  if(seq!==pageSeq)return;
  panel('本机空间与备份',hint('浏览器估算占用 '+(size?mb(size.usage):'未知')+' · PDF 原件 '+mb(docs.reduce((s,f)=>s+f.size,0)))+
- row(xn('docs60','管理 PDF'),xn('bin50','回收站'),xn('duplicate60','查找重复题'),xn('clean60','清理失效答题草稿'))+
- '<h3>自动备份 · 最近 7 个备份日</h3>'+hint('本机每日生成一份，同日手动备份会更新当天版本。未提交的草稿、PDF 原件和批注需另行保存。')+
+ row(primary('diagnose101',t90('数据诊断','Diagnostics')),xn('docs60','管理 PDF'),xn('bin50','回收站'),xn('duplicate60','查找重复题'),xn('clean60','清理失效答题草稿'))+
+ '<h3>自动备份 · 最近 7 个备份日</h3>'+hint('本机每日生成一份，手动备份单独保留。未提交的草稿、PDF 原件和批注需另行保存。')+
  (deskDB.read(KEY+'-before-1.0')?row(xn('rollback100','恢复升级前学习库')):'')+row(xn('move80','完整备份与恢复（含 PDF）'),primary('backup','导出校验备份'),xn('restore','导入备份'),xn('snapshot60','立即备份'))+
- history.map(h=>'<div class="xline">'+E(h.date)+' · '+mb(h.size)+row(xn('getBackup60','下载',h.date),xn('restore70','恢复',h.date))+'</div>').join('')+
+ history.map(h=>'<div class="xline">'+E(h.date)+' · '+mb(h.size)+row(xn('check101',t90('校验与预览','Verify & preview'),h.date),xn('getBackup60','下载',h.date),xn('restore70','恢复',h.date))+'</div>').join('')+
  row(xn('updates','检查更新'),xn('prefs','外观偏好')),'space60')
 };
 acts.restore70=date=>{close();return campusDeskSync.restoreBackup(date)};
@@ -17437,7 +17453,7 @@ function finder61(edit=false){
   '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('搜索功能，例如拍照、组卷、恢复','Search tools')+'"></label>'+
   (edit?'<div id="pinInfo61"></div>':'<div class="cats61"></div>')+'</div><div id="tools61"></div>'+
   (edit?'<div class="xsticky">'+row(xn('default61',cn('恢复默认','Defaults')),primary('saveDock61',cn('保存到首页','Save')) )+'</div>':
-  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 1.0.0</small>'),'finder61');
+  '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · 1.0.1</small>'),'finder61');
  const input=$('#toolQuery61'),out=$('#tools61'),cats=$('.cats61');
  let group=-1;
  const clean=s=>s.toLowerCase().replace(/\s/g,'');
@@ -17870,7 +17886,7 @@ function workMode70(id){
   timer.textContent=(pos+1)+'/'+cards.length+' · '+clock(Math.floor(ms/1000))
  };
  activeWork={stop(){record();stopped=true;return ranges}};
- const interval=setInterval(tick,1000);
+ const interval=setInterval(()=>{if(!document.hidden){if(now()-since>=4000)record();tick()}},1000);
  window.addEventListener('pagehide',record);
  const visibility=()=>{if(document.hidden)record();else since=now()};
  document.addEventListener('visibilitychange',visibility);
@@ -18662,7 +18678,7 @@ function enhance80(pb,nb,word,screen){
 acts.dismiss80=()=>{put('seen80',true);$('.banner80')?.remove()};
 acts.whats80=()=>{
  acts.dismiss80();
- panel('新版指南 · 1.0.0','<div class="hero80"><strong>新版学习中心</strong><p>首页点任务开始学习，右上角「＋」录入材料。在刷题页切换试卷、题目与收藏。点学习中心可搜索统计、目标和资料。</p><strong>从试卷到复习</strong><p>选择试卷和答案，核对后保存。打开「我的试卷 → 管理 → 小问与分值」，输入 3+5 即可分开作答。交卷后按步骤给分。</p></div>'+
+ panel('新版指南 · 1.0.1','<div class="hero80"><strong>新版学习中心</strong><p>首页点任务开始学习，右上角「＋」录入材料。在刷题页切换试卷、题目与收藏。点学习中心可搜索统计、目标和资料。</p><strong>从试卷到复习</strong><p>选择试卷和答案，核对后保存。打开「我的试卷 → 管理 → 小问与分值」，输入 3+5 即可分开作答。交卷后按步骤给分。</p></div>'+
  quickButton70('pair80','pdf','试卷与答案配对','多份 PDF、双栏切题、继续录入')+quickButton70('inbox80','list','待核对','找回猜对的题与校订记录')+
  quickButton70('know80','notes','知识库','反例、公式、关联题、记忆卡')+quickButton70('insight80','weekly','学习诊断','首答、复发、用时与错因')+
  quickButton70('move80','data','资料迁移','含 PDF 原件和阅读批注')+hint('电脑快捷键：Alt + I 配对录入，Alt + K 知识库，Alt + G 目标成绩。首页常用工具可拖动排序。'),'guideVersion80')
@@ -19067,8 +19083,8 @@ function paintRail(){
  b.title=title;b.setAttribute('aria-label',title);b.setAttribute('aria-expanded',String(!hidden));
  b.innerHTML=ico61('right',18)+'<span>'+title+'</span>'
 }
-acts.rollback100=async()=>{
- const raw=deskDB.read(KEY+'-before-1.0');
+acts.rollback100=async key=>{
+ const raw=deskDB.read(KEY+(key==='upgrade'?'-upgrade':'-before-1.0'));
  if(!raw)return;
  const recovered=normalizeState(JSON.parse(raw));
  if(!confirm('恢复升级前的 '+recovered.questions.length+' 道题及全部学习记录？将先备份当前学习库。'))return;
@@ -19543,7 +19559,7 @@ acts.master100=k=>{
   if(restore){w.nextReview=today();w.nextReviewAt=now()}
  })){render();acts.info(k);note(restore?'已恢复学习':'已标为熟词，可在熟词列表恢复')}
 };
-acts.help100=()=>panel(t90('帮助中心','Help center'),'<h3>Campus Desk 1.0.0</h3>'+
+acts.help100=()=>panel(t90('帮助中心','Help center'),'<h3>Campus Desk 1.0.1</h3>'+
  hint(t90('此版新增多卷合并、四档错题复习、学习计划关联、成绩百分位与周报图片。','New in this release: shared papers, four review intervals, linked tasks, percentiles and weekly images.'))+
  '<details><summary>'+t90('如何继续学习？','How can I resume?')+'</summary>'+hint(t90('在今日点击继续。整卷暂离会暂停，限时考试继续计时。','Resume from Today. Practice pauses, timed exams keep running.'))+'</details>'+
  '<details><summary>'+t90('如何换设备？','Moving to a new device?')+'</summary>'+hint(t90('打开完整备份与恢复，勾选 PDF。请先在新设备核对内容，再清理旧设备。','Select PDFs when exporting your full backup. Verify your new library first.'))+'</details>'+
@@ -19607,11 +19623,60 @@ acts.definition100=async k=>{
  finally{clearTimeout(timer)}
 };
 
+// Only thumbnails are disposable. Originals and page annotations never enter this store.
+const previews101=new Map(),L101=t90;
+async function refs101(id){
+ const out=[];
+ for(const [k,v] of Object.entries(state))if(Array.isArray(v)){
+  for(const o of v)if(o&&JSON.stringify(o).includes(id))out.push(k+' · '+String(o.title||o.name||o.word||o.stem||o.id).slice(0,42))
+ }
+ const count=await dbOp60(['pages'],s=>s('pages').count(IDBKeyRange.bound(id+':',id+':\uffff')));
+ if(count)out.push(count+L101(' 页批注',' annotated pages'));
+ return out
+}
+acts.check101=async date=>{
+ const {data,hash}=await campusDeskSync.loadBackup(date);
+ normalizeState(structuredClone(data));
+ panel(date,hint(hash?'SHA-256 ✓ '+hash:L101('旧备份只有结构检查','Legacy format • structure only'))+
+ ['questions','words','attempts','mockReports','inkPages','tasks'].map(k=>hint(k+' · '+(data[k]?.length||0)+' / '+(state[k]?.length||0))).join('')+
+ hint(L101('备份 / 当前 · 合并或替换前还将保存当前快照','Backup / current · a snapshot will be saved before restore'))+
+ row(xn('space60',L101('返回','Back')),primary('restore70',L101('恢复','Restore'),date)),'verify101')
+};
+function inspect101(d){
+ const q=new Set(d.questions.map(x=>x.id)),bad=d.attempts.filter(a=>!q.has(a.questionId));
+ const copies=new Map();let duplicate=0;
+ for(const item of d.questions)for(const img of item.images||[])if(typeof img==='string'){
+  if(copies.has(img))duplicate++;
+  copies.set(img,item.id)
+ }
+ const fix=d.questions.filter(x=>new Set(x.images||[]).size!==(x.images||[]).length);
+ return {bad,duplicate,fix}
+}
+acts.diagnose101=async()=>{
+ const docs=await catalog60(),{bad,duplicate,fix}=inspect101(state),missing=[];
+ for(const d of docs)if(!(await fetch60('files',d.id)))missing.push(d.name);
+ panel(L101('学习库诊断','Library health'),
+ hint(L101('缺少原题的历史（保留）','Orphan history (kept)')+' · '+bad.length+' / '+L101('缺少原件','Missing files')+' · '+missing.length+' '+missing.join(', '))+
+ hint(L101('原件按 SHA-256 去重。重复题图 / 同题可修复','Originals deduplicated by SHA-256. Repeated images / fixable')+' · '+duplicate+' / '+fix.length)+
+ row(xn('repair101',L101('备份并合并同题重复图','Back up & remove repeated images')),xn('purge101',L101('清除缩略图缓存','Clear thumbnails')+' · '+previews101.size),xn('errors101',L101('导出脱敏日志','Export sanitized log')))+
+ (deskDB.read(KEY+'-upgrade')?row(xn('rollback100',L101('恢复本次升级前快照','Restore pre-upgrade snapshot'),'upgrade')):'')+
+ docs.map(d=>row(xn('refs101',d.name,d.id))).join('')+row(xn('space60',L101('返回','Back'))),'diag101')
+};
+acts.refs101=async id=>panel(L101('引用记录','References'),(await refs101(id)).map(hint).join('')+row(xn('erase60',L101('检查并移除','Check & remove'),id),xn('diagnose101',L101('返回','Back'))),'refs101');
+acts.repair101=async()=>{
+ const {fix}=inspect101(state);
+ if(!fix.length||!confirm(L101('只合并同题完全相同的图像。继续？','Merge identical images within each question?')))return;
+ await campusDeskSync.createBackup(true);
+ if(storeData(d=>{for(const x of inspect101(d).fix)x.images=set(x.images);normalizeState(d)}))return acts.diagnose101()
+};
+acts.purge101=()=>{previews101.clear();return acts.diagnose101()};
+acts.errors101=()=>download('CampusDesk-log.json',JSON.stringify({app:'1.0.1',failed:deskDB.failed,events:recentFaults}),'application/json');
+
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();
 
-</script><script>// Keep single-threaded state access in the UI, commit snapshots atomically in IndexedDB.
+</script><script type="text/campus-bootstrap" id="startup101">// Keep single-threaded state access in the UI, commit snapshots atomically in IndexedDB.
 (async()=>{
 const banner=document.createElement('div');banner.id='save50';document.body.append(banner);
 function message(t){banner.hidden=!t;banner.textContent=t}
@@ -19646,6 +19711,17 @@ try{
      tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
    })
  }
+ const version='1.0.1',key101=primary+'-upgrade';
+ if(cache.get('_release')!==version){
+  if(old)JSON.parse(old);
+  await new Promise((ok,fail)=>{
+   const tx=db.transaction('app','readwrite'),store=tx.objectStore('app');
+   if(old)store.put(old,key101);
+   store.put(version,'_release');
+   tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
+  });
+  if(old)cache.set(key101,old)
+ }
  let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
  const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
  function flush(){
@@ -19669,5 +19745,15 @@ try{
  }
  document.dispatchEvent(new Event('deskready'));
 }catch(e){message('学习库打开失败，未覆盖已有记录。请检查设备存储并重新打开。'+e.message)}
+})();
+</script>
+<script>
+(function(){
+ var v=/(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent);
+ if((v&&Number(v[1])<105)||!window.structuredClone||!window.HTMLDialogElement||!window.indexedDB){
+  document.body.innerHTML='<main style="background:white;color:#173e39;padding:8vw;max-width:600px;margin:auto;line-height:1.7"><h2>Campus Desk · 1.0.1</h2><h3>请更新系统浏览器组件 / Update WebView</h3><p>Chromium '+(v?v[1]:'?')+' → 105+ </p><p>请在应用商店更新 Android System WebView 和 Chrome，或在设置 → 系统更新中升级。完成后重启应用。本机学习库尚未打开，请勿清除数据。</p><p>Update Android System WebView and Chrome in your app store or install system updates. Restart the app. Keep app data.</p><button id="retry101" style="padding:1em;background:#087d71;color:white">重试 / Retry</button></main>';
+  document.getElementById('retry101').onclick=function(){location.reload()};return;
+ }
+ var el=document.createElement('script');el.textContent=document.getElementById('startup101').textContent;document.body.appendChild(el)
 })();
 </script></body></html>

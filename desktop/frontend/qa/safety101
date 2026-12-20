@@ -1,0 +1,16 @@
+seed()
+ev("""async()=>{for(let i=0;i<2;i++)await campusDeskSync.createBackup(true)}""")
+assert ev('campusDeskSync.backupIndex().then(a=>a.filter(x=>x.manual).length)')>=2
+page.on("dialog",lambda d:d.accept())
+x("guide");x("space60");x("check101")
+page.wait_for_selector('#sx:text("SHA-256"),#sx :text("SHA-256")')
+x('space60');x('diagnose101');x('purge101')
+ev("""commitStudy(d=>d.questions[0].images=['pic','pic'])""")
+x('repair101')
+page.wait_for_function('state.questions[0].images.length===1')
+ev("""Object.defineProperty(navigator,'userAgent',{value:'Android Chrome/83.0'})""") if int(sys.argv[1])>700 else None
+ob=b.new_page(user_agent='Android Chrome/83.0')
+ob.goto(app_url)
+ob.wait_for_selector('#retry101')
+assert ob.evaluate("typeof state==='undefined'")
+print('BACKUPS, REPAIR & LEGACY GATE PASS')
