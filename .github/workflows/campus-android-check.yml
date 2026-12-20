@@ -1,0 +1,121 @@
+name: Campus Desk 1.4.0 Android upgrade check
+on:
+  push:
+    branches: [codex/campus-140-assets]
+    paths: ['.github/workflows/campus-android-check.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 30
+            flavor: google_apis
+          - api: 35
+            flavor: google_apis
+          - api: 34
+            flavor: google_apis_playstore
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Check packages and boot an isolated Android device
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.0.0/CampusDesk-1.0.0-android-arm64.apk -o old.apk
+          echo "a4304b9522962d29eed98edd4321ba854d84ff2454a5f0b1f7587b061f94e4d6  old.apk" | sha256sum -c
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdkmanager "platform-tools" "emulator" "system-images;android-${{ matrix.api }};${{ matrix.flavor }};x86_64" >sdk.log
+          echo no | avdmanager create avd -n campus -k 'system-images;android-${{ matrix.api }};${{ matrix.flavor }};x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
+          test -s "$ANDROID_AVD_HOME/campus.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/campus.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-${{ matrix.api }}\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
+          fi
+          emulator -list-avds | grep campus
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          adb start-server
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-audio -memory 3072 > emulator.log 2>&1 &
+          pid=$!
+          sleep 6
+          kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
+          timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell getprop ro.product.cpu.abilist
+          adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
+          adb shell wm size 720x1500
+          adb shell wm density 300
+          adb shell settings put global hide_error_dialogs 1
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          sleep 12
+          adb shell settings put system screen_off_timeout 600000
+          app=com.cizhan.campusdesk
+          run=50649837518
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x db87a8cdffc21e64e7393320df9c9f2f2d570bde
+          for attempt in {1..60}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
+            if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
+            sleep 10
+          done
+          id=$(jq -er .id app.json)
+          digest=$(jq -er .digest app.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > android.zip
+          echo "${digest#sha256:}  android.zip" | sha256sum -c
+          unzip android.zip
+          sha256sum campus-desk-android-arm64.apk
+          for build in old campus-desk-android-arm64; do
+            adb install -r "$build.apk"
+            adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
+            adb shell am start -W -n "$app/.MainActivity"
+            sleep 16
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+            adb logcat -d -s chromium | grep -iE 'webview|console|syntaxerror|typeerror' | tail -15 | cut -c1-280 || true
+            adb exec-out screencap -p > "$build.png"
+            adb shell pidof "$app" || { adb logcat -d -b crash | tail -60; exit 1; }
+            adb shell am force-stop "$app"
+          done
+          adb shell am start -W -n "$app/.MainActivity"
+          sleep 12
+          adb shell input keyevent KEYCODE_HOME
+          sleep 5
+          adb shell am start -W -n "$app/.MainActivity"
+          sleep 6
+          adb shell pidof "$app"
+          adb exec-out screencap -p > resumed.png
+          adb shell uiautomator dump /sdcard/window.xml || true
+          adb exec-out cat /sdcard/window.xml > screen.xml
+          python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25])'
+          adb shell input tap 215 1375
+          sleep 4
+          adb exec-out screencap -p > aftertap.png
+          adb shell input keyevent KEYCODE_BACK
+          sleep 3
+          adb exec-out screencap -p > afterback.png
+          adb shell dumpsys activity activities | grep -m 1 'mResumedActivity' || true
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell am force-stop "$app"
+          adb shell am start -W -n "$app/.MainActivity"
+          sleep 12
+          adb exec-out screencap -p > offline.png
+          adb shell input keyevent KEYCODE_POWER
+          sleep 4
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          sleep 5
+          adb shell pidof "$app"
+          adb exec-out screencap -p > wake.png
+          adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-upgrade-screens-${{ matrix.api }}
+          path: '*.png'
+          if-no-files-found: ignore
