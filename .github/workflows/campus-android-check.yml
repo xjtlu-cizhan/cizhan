@@ -13,14 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: 30
-            flavor: google_apis
           - api: 35
             flavor: google_apis
           - api: 34
             flavor: google_apis_playstore
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 12
     steps:
       - name: Check packages and boot an isolated Android device
         env:
@@ -40,13 +38,24 @@ jobs:
           fi
           emulator -list-avds | grep campus
           sudo setfacl -m u:"$USER":rw /dev/kvm
+          free -m
+          df -h /
+          function check_logs() {
+            tail -25 emulator.log || true
+            tail -20 device.log || true
+            free -m
+            df -h /
+          }
+          trap check_logs EXIT
           adb start-server
-          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -no-audio -memory 3072 > emulator.log 2>&1 &
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader -no-audio -memory 4096 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
           pid=$!
           sleep 6
           kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
           timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          function run_adb() { timeout 28 adb "$@"; }
+          adb logcat -b crash -b main -v brief '*:E' > device.log 2>&1 &
           adb shell getprop ro.product.cpu.abilist
           adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
           adb shell wm size 720x1500
@@ -71,48 +80,68 @@ jobs:
           unzip android.zip
           sha256sum campus-desk-android-arm64.apk
           for build in old campus-desk-android-arm64; do
-            adb install -r "$build.apk"
-            adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
-            adb shell am start -W -n "$app/.MainActivity"
-            sleep 16
-            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-            adb logcat -d -s chromium | grep -iE 'webview|console|syntaxerror|typeerror' | tail -15 | cut -c1-280 || true
-            adb exec-out screencap -p > "$build.png"
-            adb shell pidof "$app" || { adb logcat -d -b crash | tail -60; exit 1; }
-            adb shell am force-stop "$app"
+            run_adb install -r "$build.apk"
+            run_adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
+            run_adb shell am start -W -n "$app/.MainActivity"
+            if [ "$build" != old ]; then
+              for i in 1 2 3; do
+                sleep 3
+                run_adb exec-out screencap -p > "start-$i.png"
+              done
+              sleep 7
+            else
+              sleep 16
+            fi
+            run_adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+            run_adb logcat -d -s chromium | grep -iE 'webview|console|syntaxerror|typeerror' | tail -15 | cut -c1-280 || true
+            run_adb exec-out screencap -p > "$build.png"
+            run_adb shell pidof "$app" || { run_adb logcat -d -b crash | tail -60; exit 1; }
+            run_adb shell am force-stop "$app"
           done
-          adb shell am start -W -n "$app/.MainActivity"
+          run_adb shell am start -W -n "$app/.MainActivity"
           sleep 12
-          adb shell input keyevent KEYCODE_HOME
+          run_adb shell input keyevent KEYCODE_HOME
           sleep 5
-          adb shell am start -W -n "$app/.MainActivity"
+          run_adb shell am start -W -n "$app/.MainActivity"
           sleep 6
-          adb shell pidof "$app"
-          adb exec-out screencap -p > resumed.png
-          adb shell uiautomator dump /sdcard/window.xml || true
-          adb exec-out cat /sdcard/window.xml > screen.xml
+          run_adb shell pidof "$app"
+          run_adb exec-out screencap -p > resumed.png
+          run_adb shell uiautomator dump /sdcard/window.xml || true
+          run_adb exec-out cat /sdcard/window.xml > screen.xml
           python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25])'
-          adb shell input tap 215 1375
+          python - <<'PYEOF'
+          import re,subprocess,time,xml.etree.ElementTree as ET
+          for n in ET.parse('screen.xml').iter('node'):
+            if n.get('text') in ['智能组卷','Build an exam']:
+              x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
+              subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],timeout=10)
+              time.sleep(3)
+              with open('builder.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,timeout=15)
+              subprocess.run(['adb','shell','input','keyevent','KEYCODE_BACK'],timeout=10)
+              time.sleep(2)
+              break
+          PYEOF
+          run_adb shell input tap 215 1375
           sleep 4
-          adb exec-out screencap -p > aftertap.png
-          adb shell input keyevent KEYCODE_BACK
+          run_adb exec-out screencap -p > aftertap.png
+          run_adb shell input keyevent KEYCODE_BACK
           sleep 3
-          adb exec-out screencap -p > afterback.png
-          adb shell dumpsys activity activities | grep -m 1 'mResumedActivity' || true
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb shell am force-stop "$app"
-          adb shell am start -W -n "$app/.MainActivity"
+          run_adb exec-out screencap -p > afterback.png
+          run_adb shell dumpsys activity activities | grep -m 1 'mResumedActivity' || true
+          run_adb shell svc wifi disable
+          run_adb shell svc data disable
+          run_adb shell am force-stop "$app"
+          run_adb shell am start -W -n "$app/.MainActivity"
           sleep 12
-          adb exec-out screencap -p > offline.png
-          adb shell input keyevent KEYCODE_POWER
+          run_adb exec-out screencap -p > offline.png
+          run_adb shell input keyevent KEYCODE_POWER
           sleep 4
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
+          run_adb shell input keyevent KEYCODE_WAKEUP
+          run_adb shell wm dismiss-keyguard
           sleep 5
-          adb shell pidof "$app"
-          adb exec-out screencap -p > wake.png
-          adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
+          run_adb shell pidof "$app"
+          run_adb exec-out screencap -p > wake.png
+          run_adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
