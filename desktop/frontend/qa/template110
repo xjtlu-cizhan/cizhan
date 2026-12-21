@@ -1,0 +1,52 @@
+page.set_default_timeout(9000)
+page.on('dialog',lambda d:d.accept())
+seed()
+ev("""commitStudy(d=>{
+ const base=d.questions[0];
+ d.questions=Array.from({length:22},(_,i)=>({...base,id:'q'+i,chapter:'第三章',subject:'线代',stem:'函数 '+i,type:i<18?'单选':'简答',diff50:i<7?'基础':i<18?'中等':'较难'}))
+ d.questions.push({...d.questions[2],id:'clone'},{...d.questions[1],id:'other',stem:'不应入选',chapter:'第四章'},{...d.questions[3],id:'foreign',stem:'另一科目',subject:'物理'})
+ d.attempts=[{id:'a',at:Date.now(),result:'wrong',questionId:'q1'}]
+});render()""")
+x('blue110');page.fill('#name110','配置 A');page.select_option('#sub110','线代');page.fill('#scope110','第三章')
+x('save110')
+x('exit');x('blue110');click('#sx [data-x=blue110]:text("配置 A")')
+assert page.input_value('#scope110')=='第三章' and page.input_value('#sub110')=='线代'
+for i in range(2):
+ x('preview110')
+ text=page.inner_text('#pool110')
+ assert '22 / 22' in text and '100 / 100' in text and '120 min' in text and '7 / 11 / 4' in text and '0 / 1 / 0' in text
+ assert '不应入选' not in text and '另一科目' not in text and text.count(' pts · 函数 ')==22
+for kind in ['recent','wrong']:
+ if kind=='recent':page.fill('#recent110','2')
+ else:page.fill('#recent110','0');page.uncheck('#include110')
+ x('preview110');t=page.inner_text('#pool110')
+ assert '缺口' in t and '21 / 22' in t and '1 / 1 / 0' in t and page.locator('#pool110 [data-x="make110"]').count()==0
+page.check('#include110')
+for field,v in [('total','99'),('n','20'),('ratio','1/2/3'),('mins','0')]:
+ old=page.input_value('#'+field+'110')
+ page.fill('#'+field+'110',v);x('preview110')
+ assert page.locator('#pool110 [data-x="make110"]').count()==0
+ page.fill('#'+field+'110',old)
+page.locator('[aria-label="Count"]').first.fill('17')
+page.locator('[aria-label="Points"]').first.fill('5')
+page.fill('#n110','21');page.fill('#total110','113');page.fill('#ratio110','33/48/19');page.fill('#mins110','90')
+x('save110');x('exit');x('blue110');click('#sx [data-x=blue110]:text("配置 A")');x('preview110')
+assert '21 / 21' in page.inner_text('#pool110') and '113 / 113' in page.inner_text('#pool110') and '90 min' in page.inner_text('#pool110')
+print('SUBJECT, CHAPTER, TYPES, SCORES, ROUNDING, DEDUP, EXCLUSIONS, REDRAW AND TEMPLATE REUSE PASS')
+x('exit')
+x('layout110')
+page.uncheck('#vis4');page.uncheck('#vis5')
+click('[data-x=upD][data-id="2"]')
+x('applyD')
+page.reload()
+page.wait_for_selector('.hubD')
+assert page.locator('.hubD').first.evaluate('e=>getComputedStyle(e).order')=='-4'
+assert not page.locator('.advice100').first.is_visible()
+assert not page.locator('.tasks90').first.is_visible()
+assert page.locator('.hubD').first.bounding_box()['y']<page.locator('.due100').first.bounding_box()['y']
+x('layout110');assert not page.is_checked('#vis4')
+print('HOME HIDE, REORDER AND REOPEN PASS')
+page.check('#vis4');page.check('#vis5');x('applyD')
+page.reload()
+page.wait_for_selector('.advice100');page.wait_for_selector('.tasks90')
+print('RESTORE HIDDEN TASKS AND ADVICE PASS')
