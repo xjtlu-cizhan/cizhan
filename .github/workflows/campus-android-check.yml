@@ -13,12 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: 30
+          - api: 33
             flavor: google_apis
           - api: 35
-            flavor: google_apis
-          - api: 34
             flavor: google_apis_playstore
+          - api: 34
+            flavor: google_apis
     runs-on: ubuntu-latest
     timeout-minutes: 17
     steps:
@@ -64,7 +64,9 @@ jobs:
           unzip android.zip
           sha256sum campus-desk-android-arm64.apk
           adb start-server
-          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader -feature -Vulkan -no-audio -memory 3072 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
+          graphics=software
+          if [[ "${{ matrix.api }}" == "33" ]]; then graphics=off; fi
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu "$graphics" -feature -Vulkan -no-audio -memory 4096 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
           pid=$!
           sleep 6
           kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
@@ -97,49 +99,27 @@ jobs:
             run_adb shell svc wifi disable
             run_adb shell svc data disable
           fi
+          run_adb shell svc wifi disable
+          run_adb shell svc data disable
           run_adb install -r campus-desk-android-arm64.apk
           run_adb shell dumpsys package "$app" | grep -E 'versionName=|versionCode=|firstInstallTime='
           run_adb shell am start -W -n "$app/.MainActivity"
-          sleep 7
+          sleep 9
           run_adb exec-out screencap -p > first.png
-          sleep 4
-          adb devices
-          run_adb shell pidof "$app"
-          run_adb exec-out screencap -p > campus-desk-android-arm64.png
-          run_adb shell am force-stop "$app"
-          run_adb shell am start -W -n "$app/.MainActivity"
-          sleep 8
-          run_adb exec-out screencap -p > cold.png
-          run_adb shell input keyevent KEYCODE_HOME
-          sleep 5
-          run_adb shell am start -W -n "$app/.MainActivity"
-          sleep 6
-          run_adb shell pidof "$app"
-          run_adb exec-out screencap -p > resumed.png
-          run_adb shell uiautomator dump --compressed /sdcard/window.xml || run_adb shell uiautomator dump /sdcard/window.xml
-          run_adb exec-out cat /sdcard/window.xml > screen.xml
-          python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25])'
-          python - <<'PYEOF'
-          import re,subprocess,time,xml.etree.ElementTree as ET
-          for n in ET.parse('screen.xml').iter('node'):
-            if n.get('text') in ['智能组卷','Build an exam']:
-              x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
-              subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],timeout=10)
-              time.sleep(3)
-              with open('builder.png','wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,timeout=15)
-              subprocess.run(['adb','shell','input','keyevent','KEYCODE_BACK'],timeout=10)
-              time.sleep(2)
-              break
-          PYEOF
-          run_adb shell input tap 215 1375
-          sleep 4
-          run_adb exec-out screencap -p > aftertap.png
-          run_adb shell input keyevent KEYCODE_BACK
+          run_adb shell input tap 131 624
           sleep 3
+          run_adb exec-out screencap -p > builder.png
+          run_adb shell input keyevent KEYCODE_BACK
+          sleep 2
           run_adb exec-out screencap -p > afterback.png
-          run_adb shell dumpsys activity activities | grep -m 1 'mResumedActivity' || true
-          run_adb shell svc wifi disable
-          run_adb shell svc data disable
+          run_adb shell input keyevent KEYCODE_HOME
+          sleep 2
+          run_adb shell am start -W -n "$app/.MainActivity"
+          sleep 3
+          run_adb exec-out screencap -p > resumed.png
+          run_adb shell input tap 213 1418
+          sleep 3
+          run_adb exec-out screencap -p > practice.png
           run_adb shell am force-stop "$app"
           run_adb shell am start -W -n "$app/.MainActivity"
           sleep 12
@@ -151,6 +131,9 @@ jobs:
           sleep 5
           run_adb shell pidof "$app"
           run_adb exec-out screencap -p > wake.png
+          run_adb shell uiautomator dump --compressed /sdcard/window.xml
+          run_adb exec-out cat /sdcard/window.xml > screen.xml
+          python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25]); assert "智能组卷" in open("screen.xml").read()'
           run_adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
       - uses: actions/upload-artifact@v4
         if: always()
