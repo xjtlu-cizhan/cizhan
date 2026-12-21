@@ -1,6 +1,17 @@
 workLinks.push(['connect140','设备互传','Devices']);
 const T140=trD,wait140=ms=>new Promise(ok=>setTimeout(ok,ms));
+// Keep the offline QR codecs out of the startup path.
+function ensureQR140(){
+ const source=document.getElementById('qrLib140');
+ if(!source)return;
+ const script=document.createElement('script');
+ script.textContent=source.textContent;
+ document.body.appendChild(script);
+ script.remove();
+ source.remove()
+}
 function qr140(data){
+ ensureQR140();
  const qr=qrcode(0,'M');qr.addData(data);qr.make();
  return '<img class="qr140" alt="QR" src="'+qr.createDataURL(5,20)+'">'
 }
@@ -24,6 +35,7 @@ acts.sync140=async(_,b)=>{
 async function readQR140(f){
  try{
   const pic=await imageCanvas(f),c=pic.getContext('2d'),image=c.getImageData(0,0,pic.width,pic.height);
+  ensureQR140();
   const result=jsQR(image.data,pic.width,pic.height);
   if(!result)return note(T140('未识别，请重拍或粘贴配对信息','No QR detected. Retry or paste the code.'));
   $('#pairD').value=result.data;acts.join140()

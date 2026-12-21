@@ -1,0 +1,42 @@
+page.set_default_timeout(18000)
+page.on('dialog',lambda d:d.accept('1') if d.type=='prompt' else d.accept())
+seed()
+ev("""window.calls=[];window.campusDeskAI={configured:()=>true,providerLabel:()=>'Isolated mock',request:async({messages,signal})=>{
+ if(window.cancelMock)return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{window.stopped=true;reject(Error('cancel'))}));
+ window.calls.push(JSON.parse(messages[1].content));
+ return {content:JSON.stringify([{text:window.content,page:null,quote:null}])}
+}}""")
+def ask():
+ x('review110');x('detail110');x('ask130')
+def run(k,answer,save=True):
+ page.select_option('#aiKind',k)
+ ev('s=>{window.content=s}',answer)
+ n=ev('calls.length')
+ x('prepare130');page.wait_for_selector('.previewD')
+ assert ev('calls.length')==n
+ x('send130');page.wait_for_selector('#reply0');assert ev('calls.length')==n+1
+ if save:x('confirm130')
+ask();run('ask','步骤一',False);x('follow130')
+page.fill('#aiInput','为什么？');run('ask','步骤二',False)
+assert ev('calls.at(-1).history.length===1')
+run('variant','A different polynomial\nAnswer: 2')
+assert ev('state.questions.length===8')
+x('saveItems');assert ev("state.questions.at(-1).variant110==='q1'")
+print('AI follow-up and reviewed variant PASS')
+tab('home')
+for kind in ['diagnose','translate','summary','cards','map']:
+ x('ai130');page.fill('#aiInput','Isolated review note')
+ text='Definition\nExample' if kind=='cards' else 'New topic' if kind=='map' else 'Reviewed note '+kind
+ run(kind,text)
+ if kind=='map':assert ev("state.nodes110.some(n=>n.name==='New topic')")
+ elif kind=='cards':assert ev("state.studyCards.at(-1).back==='Example'")
+ else:assert ev("state.clips50.at(-1).text")==text
+ x('exit')
+ print('AI',kind,'PASS')
+ask();page.fill('#rubricD','1 point for a correct answer');run('grade','One step checked')
+assert ev("state.attempts.find(a=>a.id==='a').earned80===1")
+x('exit');x('ai130');page.fill('#aiInput','QA only')
+ev("window.cancelMock=true")
+x('prepare130');x('send130');x('cancel130')
+assert ev("window.stopped&&state.questions.length===9")
+print('AI rubric grading, edited confirmation, cancellation PASS')
