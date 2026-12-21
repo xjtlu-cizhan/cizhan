@@ -1,0 +1,18 @@
+{
+  "version": "1.4.0",
+  "notes": "# Campus Desk 1.4.0 候选版\n\n依次包含以下五次升级。应用标识沿用 com.cizhan.campusdesk。旧版安装前仍建议导出含附件的完整迁移包，妥善保管加密口令。\n\n## 1.0.1 · 启动和备份\n\n- 升级前保留本地快照。每日备份保留最近七个备份日，手动备份独立保留，可校验并预览数量。数据诊断提供引用检查、同题重复图片修复、缩略图清理和不含错误正文的日志。\n- Chromium 105 以下或缺少必要能力时先显示 WebView 更新步骤。答卷增加计时检查点。\n\n## 1.1.0 · 组卷和复习\n\n- 保存和编辑分题型组卷模板，按最大余数分配难度数量，再用增广路径同时匹配题型和难度。卷面分值跟随试卷，同题可跨卷使用。\n- 复习队列、历史比较、前置知识地图和关联练习。FSRS 沿用既有实现和词条记录，增加例句挖空、词族、拼写对照和听写。\n- 今日进度环与可定制模块。试卷筛选、多选、撤销、分栏和标签页。桌面保存正常关闭时的窗口范围。\n\n## 1.2.0 · 原卷与资料\n\n- 原 PDF 按页书写和批改。可旋转、双指缩放、套索移动、重新定位题号和隐藏答案重练。原卷保留独立历史。\n- 资料中心按路径整理、跨文件搜索、对照阅读，支持从框选题图、公式卡和生词语境返回来源。旧 DOC、PPT 保留并导出原件，建议另存 PDF。\n\n## 1.3.0 · 考前冲刺和 AI\n\n- 查看倒计时、范围、模拟成绩和弱项。重排预览显示不足分钟，保留已完成、进行中和锁定任务。\n- 复用自有 API。严格范围按已核对章节和页码取文，预览请求后才发送，校验引用页和原文片段。请人工复核模型结论和评分。无配置仍可离线学习。\n\n## 1.4.0 · 设备互传\n\n- 在同一局域网内显示或扫描三分钟二维码，核对双端数字后传输。支持手机向电脑传题图、电脑向手机传卷。会话内分块续传，重复数据包去重。\n- WebDAV 按上次成功快照检测并发编辑，上传成功后再合并本机记录。可选加密同步原件和批注。旧客户端不理解附件清单，请先升级所有参与同步的设备。\n- 本版仅准备草稿。平台实测、未测范围及签名信息以随附测试报告为准。",
+  "pub_date": "2026-12-21T01:08:33Z",
+  "platforms": {
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNi8ybmE1c3c4MUlRakJCQktGdlI1aS80aWlQaGtKaVlobSswZ0VyUFNKSFpmNDNHUmZHUEF2Wi9iQ0liUFV5Zmo3bjBXaU1mQW5IUHZJbyt4K1dLWVZpS1pIMStXbUFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODE1NTU2CWZpbGU6Q2FtcHVzIERlc2tfMS40LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNC4wCm1wSGZybFhiU2wwRFhYaU9PdUIxb01YbTRoQmQ5aGQ3MnM3YTR3L0NGR0RyQnVZUEZtR2NhYkpHNDhJV1NDaGxISWMxbno1dGlDVWJJVENmSnRuUEN3PT0K",
+      "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.4.0/CampusDesk-1.4.0-windows-x64-setup.exe"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNi8ybmE1c3c4MUlRakJCQktGdlI1aS80aWlQaGtKaVlobSswZ0VyUFNKSFpmNDNHUmZHUEF2Wi9iQ0liUFV5Zmo3bjBXaU1mQW5IUHZJbyt4K1dLWVZpS1pIMStXbUFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODE1NTU2CWZpbGU6Q2FtcHVzIERlc2tfMS40LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNC4wCm1wSGZybFhiU2wwRFhYaU9PdUIxb01YbTRoQmQ5aGQ3MnM3YTR3L0NGR0RyQnVZUEZtR2NhYkpHNDhJV1NDaGxISWMxbno1dGlDVWJJVENmSnRuUEN3PT0K",
+      "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.4.0/CampusDesk-1.4.0-windows-x64-setup.exe"
+    }
+  },
+  "android": {
+    "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.4.0/CampusDesk-1.4.0-android-arm64.apk"
+  }
+}

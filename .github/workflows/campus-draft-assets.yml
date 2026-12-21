@@ -1,0 +1,90 @@
+name: Attach verified Campus Desk files to existing 1.4.0 draft
+on:
+  push:
+    branches: [codex/campus-140-assets]
+    paths: ['release-materials/**', '.github/workflows/campus-draft-assets.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: campus-desk-draft-490197761
+jobs:
+  attach:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CANDIDATE: 04c24c55db7d0c1e8c11b8285c3688e0df01fd66
+      BUILD: '50705474624'
+      DRAFT: '490197761'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: release-materials
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+          path: app
+      - name: Verify immutable build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e '.head_sha == env.CANDIDATE and .event == "pull_request" and .conclusion == "success"'
+          mkdir out
+          cp release-materials/{CampusDesk-1.4.0-*-Screenshots.pdf,TEST-REPORT.md,SHA256SUMS.txt,CHECKLIST.md,campus-desk-latest.json,CampusDesk-1.4.0-Evidence.zip} out/
+          cd app
+          cp desktop/release/CHANGELOG.md ../out/
+          git archive --prefix=CampusDesk-1.4.0/ -o ../out/CampusDesk-1.4.0-Source.zip HEAD README.md desktop scripts campus-desk .github/workflows/apps.yml index.html server.py sw.js *.bat
+          cd ..
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD/artifacts" > artifacts.json
+          for platform in windows android; do
+            name="campus-desk-$platform"
+            id=$(jq -er --arg name "$name" '.artifacts[]|select(.name==$name and .expired==false)|.id' artifacts.json)
+            digest=$(jq -er --arg name "$name" '.artifacts[]|select(.name==$name)|.digest' artifacts.json)
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$platform.zip"
+            echo "${digest#sha256:}  $platform.zip" | sha256sum -c
+          done
+          unzip -p windows.zip '*.exe' > out/CampusDesk-1.4.0-windows-x64-setup.exe
+          7z x -y -oportable out/*.exe campus-desk.exe
+          python release-materials/portable.py
+          unzip -p android.zip '*.apk' > out/CampusDesk-1.4.0-android-arm64.apk
+          cd out
+          test "$(ls -1 | wc -l)" -eq 12
+          test "$(wc -l < SHA256SUMS.txt)" -eq 11
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Upload missing files only to the reviewed draft ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          draft() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT" > current.json
+            jq -e '.draft == true and .tag_name == "v1.4.0" and .target_commitish == env.CANDIDATE' current.json >/dev/null
+          }
+          for file in out/*; do
+            draft
+            name=$(basename "$file")
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            if jq -e --arg n "$name" '.assets[]|select(.name==$n)' current.json > existing.json; then
+              jq -e --arg d "$digest" '.digest==$d and .state=="uploaded"' existing.json
+              continue
+            fi
+            case "$name" in
+              *.pdf) type=application/pdf ;;
+              *.md) type=text/markdown ;;
+              *.json) type=application/json ;;
+              *.txt) type=text/plain ;;
+              *.zip) type=application/zip ;;
+              *.apk) type=application/vnd.android.package-archive ;;
+              *) type=application/octet-stream ;;
+            esac
+            curl --fail-with-body -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: $type" \
+              --data-binary "@$file" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT/assets?name=$name" > uploaded.json
+            jq -e --arg d "$digest" '.digest==$d and .state=="uploaded"' uploaded.json
+            echo "Verified $name"
+          done
+          draft
+          jq -e '(.assets|length)==12' current.json
