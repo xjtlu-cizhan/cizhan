@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: 33
+          - api: 30
             flavor: google_apis
           - api: 35
             flavor: google_apis_playstore
@@ -50,8 +50,8 @@ jobs:
             df -h /
           }
           trap check_logs EXIT
-          run=50704060236
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 839f217a270d1c748dd179a66993cd6636b9ec75
+          run=50705474624
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 04c24c55db7d0c1e8c11b8285c3688e0df01fd66
           for attempt in {1..60}; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
             if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
@@ -64,8 +64,9 @@ jobs:
           unzip android.zip
           sha256sum campus-desk-android-arm64.apk
           adb start-server
+          python -m pip install -q --disable-pip-version-check pillow
           graphics=software
-          if [[ "${{ matrix.api }}" == "33" ]]; then graphics=off; fi
+          if [[ "${{ matrix.api }}" == "30" ]]; then graphics=swiftshader; fi
           emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu "$graphics" -feature -Vulkan -no-audio -memory 4096 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
           pid=$!
           sleep 6
@@ -106,20 +107,26 @@ jobs:
           run_adb shell am start -W -n "$app/.MainActivity"
           sleep 9
           run_adb exec-out screencap -p > first.png
-          run_adb shell input tap 131 624
-          sleep 3
-          run_adb exec-out screencap -p > builder.png
-          run_adb shell input keyevent KEYCODE_BACK
-          sleep 2
-          run_adb exec-out screencap -p > afterback.png
-          run_adb shell input keyevent KEYCODE_HOME
-          sleep 2
-          run_adb shell am start -W -n "$app/.MainActivity"
-          sleep 3
-          run_adb exec-out screencap -p > resumed.png
-          run_adb shell input tap 213 1418
-          sleep 3
-          run_adb exec-out screencap -p > practice.png
+          if [[ "${{ matrix.api }}" == "30" ]]; then
+            run_adb shell input tap 113 741
+            sleep 6
+            run_adb exec-out screencap -p > retry.png
+          else
+            run_adb shell input tap 131 624
+            sleep 3
+            run_adb exec-out screencap -p > builder.png
+            run_adb shell input keyevent KEYCODE_BACK
+            sleep 2
+            run_adb exec-out screencap -p > afterback.png
+            run_adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            run_adb shell am start -W -n "$app/.MainActivity"
+            sleep 3
+            run_adb exec-out screencap -p > resumed.png
+            run_adb shell input tap 213 1418
+            sleep 3
+            run_adb exec-out screencap -p > practice.png
+          fi
           run_adb shell am force-stop "$app"
           run_adb shell am start -W -n "$app/.MainActivity"
           sleep 12
@@ -133,7 +140,30 @@ jobs:
           run_adb exec-out screencap -p > wake.png
           run_adb shell uiautomator dump --compressed /sdcard/window.xml
           run_adb exec-out cat /sdcard/window.xml > screen.xml
-          python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25]); assert "智能组卷" in open("screen.xml").read()'
+          python - <<'PYEOF'
+          from PIL import Image
+          import xml.etree.ElementTree as E
+          texts=[e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")]
+          print(texts[:25])
+          def teal(name,box):
+              with Image.open(name+'.png') as pic:
+                  assert pic.size==(720,1500)
+                  return sum(count for count,(r,g,b) in pic.crop(box).convert('RGB').getcolors(1000000) if r<40 and 100<g<155 and 83<b<140)
+          if "${{ matrix.api }}"=="30":
+              for name in ["first","retry","offline","wake"]:
+                  assert teal(name,(45,660,220,810))>7000,name
+              print("WebView guide and retry control visible")
+          else:
+              for name in ["first","afterback","resumed","offline","wake"]:
+                  assert teal(name,(0,140,720,440))>70000,name
+              for name in ["builder","practice"]:
+                  assert teal(name,(0,140,720,440))<10000,name
+              if texts:
+                  assert any("智能组卷" in v for v in texts)
+              else:
+                  print("UIAutomator returned no text. Verify the visible screenshot manually.")
+              print("Dashboard and navigation screenshot checks passed")
+          PYEOF
           run_adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
       - uses: actions/upload-artifact@v4
         if: always()

@@ -20,9 +20,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50704060236" --jq .head_sha | grep -x 839f217a270d1c748dd179a66993cd6636b9ec75
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50705474624" --jq .head_sha | grep -x 04c24c55db7d0c1e8c11b8285c3688e0df01fd66
           for attempt in {1..50}; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/50704060236/artifacts" > builds.json
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/50705474624/artifacts" > builds.json
             if jq -e '.artifacts[]|select(.name=="campus-desk-windows")' builds.json > app.json; then break; fi
             sleep 12
           done
