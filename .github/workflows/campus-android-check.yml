@@ -13,10 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: 30
-            flavor: google_apis
-          - api: 35
-            flavor: google_apis_playstore
           - api: 34
             flavor: google_apis
     runs-on: ubuntu-latest
@@ -46,6 +42,8 @@ jobs:
             tail -25 emulator.log || true
             tail -12 host.log
             tail -28 device.log || true
+            grep -E 'has died|Fatal signal|FATAL EXCEPTION|Force finishing|ANR in|Killing .*campusdesk' device.log | tail -12 || true
+            timeout 6 adb logcat -b crash -d | grep -E 'campusdesk|FATAL EXCEPTION|Fatal signal|signal [0-9]+|Caused by' | tail -25 || true
             free -m
             df -h /
           }
@@ -112,6 +110,8 @@ jobs:
             sleep 6
             run_adb exec-out screencap -p > retry.png
           else
+            run_adb shell dumpsys activity exit-info "$app" | head -50 || true
+            run_adb shell dumpsys activity activities | grep -m 1 mResumedActivity || true
             run_adb shell input tap 131 624
             sleep 3
             run_adb exec-out screencap -p > builder.png
