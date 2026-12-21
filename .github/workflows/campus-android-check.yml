@@ -13,12 +13,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - api: 30
+            flavor: google_apis
           - api: 35
             flavor: google_apis
           - api: 34
             flavor: google_apis_playstore
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 17
     steps:
       - name: Check packages and boot an isolated Android device
         env:
@@ -48,29 +50,8 @@ jobs:
             df -h /
           }
           trap check_logs EXIT
-          adb start-server
-          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -no-audio -memory 3072 -cores 4 -camera-back none -camera-front none > emulator.log 2>&1 &
-          pid=$!
-          sleep 6
-          kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
-          timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
-          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
-          function run_adb() { timeout 28 adb "$@"; }
-          adb logcat -b crash -b main -b system -v threadtime chromium:V ActivityManager:I AndroidRuntime:E Zygote:I libc:W WebViewFactory:I OpenGLRenderer:E lmkd:I '*:S' > device.log 2>&1 &
-          (while kill -0 "$pid"; do date; ps -p "$pid" -o pcpu,rss,vsz; sleep 5; done) > host.log &
-
-          adb shell getprop ro.product.cpu.abilist
-          adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
-          adb shell wm size 720x1500
-          adb shell wm density 300
-          adb shell settings put global hide_error_dialogs 1
-          adb shell input keyevent 82
-          adb shell wm dismiss-keyguard
-          sleep 12
-          adb shell settings put system screen_off_timeout 600000
-          app=com.cizhan.campusdesk
-          run=50649837518
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x db87a8cdffc21e64e7393320df9c9f2f2d570bde
+          run=50704060236
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 839f217a270d1c748dd179a66993cd6636b9ec75
           for attempt in {1..60}; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
             if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
@@ -82,7 +63,31 @@ jobs:
           echo "${digest#sha256:}  android.zip" | sha256sum -c
           unzip android.zip
           sha256sum campus-desk-android-arm64.apk
-          if [[ "${{ matrix.api }}" == "34" ]]; then
+          adb start-server
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader -feature -Vulkan -no-audio -memory 3072 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
+          pid=$!
+          sleep 6
+          kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
+          timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          function run_adb() { timeout 22 adb "$@"; }
+          adb logcat -b crash -b main -b system -v threadtime chromium:V ActivityManager:I AndroidRuntime:E Zygote:I libc:W WebViewFactory:I OpenGLRenderer:E lmkd:I '*:S' > device.log 2>&1 &
+          (while kill -0 "$pid"; do date; ps -p "$pid" -o pcpu,rss,vsz; sleep 5; done) > host.log &
+
+          adb shell getprop ro.product.cpu.abilist
+          adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 720x1500
+          adb shell wm density 300
+          adb shell settings put global hide_error_dialogs 1
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          sleep 12
+          adb shell settings put system screen_off_timeout 600000
+          app=com.cizhan.campusdesk
+          if [[ "${{ matrix.api }}" != "35" ]]; then
             run_adb install -r old.apk
             run_adb shell am start -W -n "$app/.MainActivity"
             sleep 18
@@ -95,20 +100,23 @@ jobs:
           run_adb install -r campus-desk-android-arm64.apk
           run_adb shell dumpsys package "$app" | grep -E 'versionName=|versionCode=|firstInstallTime='
           run_adb shell am start -W -n "$app/.MainActivity"
-          sleep 18
+          sleep 7
+          run_adb exec-out screencap -p > first.png
+          sleep 4
           adb devices
           run_adb shell pidof "$app"
           run_adb exec-out screencap -p > campus-desk-android-arm64.png
           run_adb shell am force-stop "$app"
           run_adb shell am start -W -n "$app/.MainActivity"
-          sleep 12
+          sleep 8
+          run_adb exec-out screencap -p > cold.png
           run_adb shell input keyevent KEYCODE_HOME
           sleep 5
           run_adb shell am start -W -n "$app/.MainActivity"
           sleep 6
           run_adb shell pidof "$app"
           run_adb exec-out screencap -p > resumed.png
-          run_adb shell uiautomator dump /sdcard/window.xml || true
+          run_adb shell uiautomator dump --compressed /sdcard/window.xml || run_adb shell uiautomator dump /sdcard/window.xml
           run_adb exec-out cat /sdcard/window.xml > screen.xml
           python -c 'import xml.etree.ElementTree as E; print([e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")][:25])'
           python - <<'PYEOF'
