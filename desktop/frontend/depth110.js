@@ -216,10 +216,23 @@ function hub110(hero){
  $('strong',hero).style.setProperty('--arc',percent*3.6+'deg');
  hero.insertAdjacentHTML('afterend','<section class="hubD">'+workLinks.map(([a,zh,en])=>xn(a,trD(zh,en))).join('')+'</section>');
  const layout=get('layout110',{}),prefs=$('[data-x=prefs]',group);
- if(prefs)prefs.insertAdjacentHTML('beforebegin',xn('layout110',trD('布局','Layout')));
+ const layoutButton=xn('layout110',trD('布局','Layout'));
+ // The layout entry must remain available even when its host task list is hidden.
+ if(prefs&&!layout.hide?.includes('.tasks90'))prefs.insertAdjacentHTML('beforebegin',layoutButton);
+ else hero.insertAdjacentHTML('afterend','<div class="section90" style="order:-6">'+layoutButton+'</div>');
  const parts=['.resume61','.due100','.hubD','.agenda100','.advice100','.tasks90'];
- for(const [i,k] of (layout.order||parts).entries()){
-  const el=$(k,group);if(!el)continue;el.style.setProperty('order',i-5,'important');if(layout.hide?.includes(k))el.style.setProperty('display','none','important')
+ const order=(layout.order||parts).filter(k=>parts.includes(k));
+ // The agenda and advice can be rendered in the sibling sidebar. Keep the
+ // default two-column dashboard, but honor an explicit custom reading order.
+ const dashboard=group.closest('#content')||group;
+ const modules=order.map(k=>$(k,dashboard));
+ if(order.some((k,i)=>k!==parts[i])){
+  hero.after(...modules.filter(Boolean))
+ }
+ for(const [i,el] of modules.entries()){
+  if(!el)continue;
+  el.style.setProperty('order',i-5,'important');
+  if(layout.hide?.includes(order[i]))el.style.setProperty('display','none','important')
  }
  acts.layout110=()=>{
   let order=layout.order||parts,hide=new Set(layout.hide||[]);const names=trD(['继续学习','到期','学习工具','日程','建议','任务'],['Resume','Due','Tools','Schedule','Advice','Tasks']);
@@ -264,6 +277,7 @@ function shelfD(draw){
   for(const el of all('article',shelf)){
    const id=$('[data-x=manage60]',el).dataset.id,q=members52(id)[0],img=bankImages(q)?.[0];
    el.insertAdjacentHTML('afterbegin','<label class="coverD"><input type="checkbox" aria-label="Select" '+(selected.has(id)?'checked':'')+'>'+(img?'<img alt="" loading="lazy" src="'+E(img)+'">':'<b>'+E(q.stem.slice(0,36))+'</b>')+'</label>');
+   if(img)cover140($('img',el),q.id+':'+img.length);
    const check=$('input',el);
    check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);tools()};
    const menu=()=>{if(!check.checked)check.click();el.classList.toggle('swipeD');$('#toolsD').scrollIntoView({block:'nearest'})};

@@ -1,0 +1,56 @@
+page.on('dialog',lambda d:d.accept())
+page.set_default_timeout(18000)
+seed()
+ev("""window.campusDesk={fetch:async(url,{method,body})=>{
+ if(method==='MKCOL')return new Response('',{status:405});
+ if(method==='GET')return cloud?new Response(cloud,{headers:{ETag:'"test"'}}):new Response('',{status:404});
+ if(method==='PUT'){if(failPut)return new Response('',{status:403});window.cloud=body;return new Response('',{status:201})}
+ throw Error('unexpected request')
+}};
+window.cloud=null;window.failPut=false;campusDeskSync.setCreds({url:'https://example.invalid/',user:'qa',pass:'isolation',auto:false})""")
+ev('campusDeskSync.syncNow()')
+def conflict(i,choice,delete=False):
+ ev("""([i,del])=>{
+ const rem=JSON.parse(cloud);let row=rem.state.questions.find(q=>q.id==='q'+i);
+ if(del){rem.state.questions=rem.state.questions.filter(q=>q!==row);((rem.state.deletedRecords??={}).questions??={})[row.id]={at:Date.now()}}
+ else{row.stem='Remote '+i;row.updatedAt=Date.now()+10000;row.contentUpdatedAt=row.updatedAt}
+ window.cloud=JSON.stringify(rem);commitStudy(d=>d.questions.find(q=>q.id==='q'+i).stem='Local '+i);
+ window.result=null;void campusDeskSync.syncNow().then(a=>window.result=a).catch(e=>window.result=e.message)
+ }""",[i,delete])
+ click('[data-choice140="'+str(choice)+'"]')
+ page.wait_for_function('result!==null')
+ print('conflict',i,choice,ev('result'))
+conflict(1,0);assert ev("state.questions.some(q=>q.stem==='Local 1')")
+conflict(2,1);assert ev("state.questions.some(q=>q.stem==='Remote 2')")
+conflict(3,2);assert ev("state.questions.filter(q=>q.stem.endsWith(' 3')).length===2")
+conflict(4,0,True);assert ev("state.questions.some(q=>q.stem==='Local 4')")
+ev("""const r=JSON.parse(cloud);r.state.questions.push({...r.state.questions[0],id:'shouldNotMerge'});window.cloud=JSON.stringify(r);window.failPut=true;commitStudy(d=>d.questions[0].stem='keep')""")
+ev('campusDeskSync.syncNow().catch(e=>e.message)')
+assert ev("!state.questions.some(q=>q.id==='shouldNotMerge')&&state.questions[0].stem==='keep'")
+print('LOCAL, REMOTE, BOTH, DELETE/EDIT AND FAILED UPLOAD PASS')
+ev("""commitStudy(d=>d.questions.slice(0,2).forEach(q=>{q.set52={id:'demo',name:'QR Test'};q.images=['data:image/png;base64,'+'A'.repeat(90000)]}));render();
+window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+ if(cmd==='open_pair'){window.packet=args.packet;return '192.168.1.9:18500'}
+ if(cmd==='poll_pair')return {pin:'123456',ready:!!args.approve,offset:0,total:packet.length};
+ if(cmd==='pair_block'){
+ const offset=args.request.offset;window.requests.push(offset);if(offset>0&&!window.tried){window.tried=true;throw Error('interrupted')}
+ return packet.length+':'+packet.slice(offset,offset+196608)}
+ if(cmd==='stop_nearby'){window.stopped=true;return}
+ throw Error('unexpected')
+}};window.requests=[]""")
+x('connect140');page.select_option('#sendD','demo');x('host140');page.wait_for_selector('.qr140')
+page.locator('.qr140').screenshot(path=str(work/'qr.png'))
+x('approve140');x('connect140');page.wait_for_selector('#pairD')
+assert ev('stopped')
+page.fill('#pairD','CD140|192.168.1.9:18500|abcdefghijklmnopqrstuv|1000|paper');x('join140')
+assert '过期' in page.inner_text('.xalert')
+with page.expect_file_chooser() as fc:x('photo140')
+fc.value.set_files(str(work/'qr.png'))
+page.wait_for_function("state.questions.length===11")
+assert ev('requests[0]===0&&requests[1]===196608&&requests[2]===196608')
+x('exit');x('connect140')
+with page.expect_file_chooser() as fc:x('photo140')
+fc.value.set_files(str(work/'qr.png'))
+page.wait_for_selector('.sx-join140 .xalert')
+assert ev('state.questions.length===11')
+print('REAL QR PIXELS, EXPIRED, REVOKE, RETRY FROM BLOCK TWO AND DEDUP PASS')

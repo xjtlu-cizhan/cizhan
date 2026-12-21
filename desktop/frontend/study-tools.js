@@ -25,7 +25,7 @@ function paperTrash(){
 acts.removePaper=id=>{
  if(get('run')?.set60===id)return note('请先完成或放弃本卷模考');
  if(confirm('移入回收站？原题、其他试卷和练习记录都会保留。')&&
- storeData(d=>d.questions.forEach(q=>unlinkPaper(q,id,true)))){render();bin50()}
+ storeData(d=>d.questions.forEach(q=>unlinkPaper(q,id,true)))){undoD=[id];render();bin50()}
 };
 acts.restorePaper=id=>{
  if(storeData(d=>{for(const q of d.questions){

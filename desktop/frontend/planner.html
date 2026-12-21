@@ -275,6 +275,7 @@ async function savePresync(reason) {
     const keys = (await idbKeys()).filter(k => String(k).startsWith('presync:')).sort();
     for (const k of keys.slice(0, Math.max(0, keys.length - KEEP_PRESYNC))) await idbDel(k);
 }
+@@dav140.js@@
 async function doSync(reason) {
     const c = creds(), secret = unlock80;
     try {
@@ -287,7 +288,7 @@ async function doSync(reason) {
         if (planSize(plan) && !commitStudy(d => applyChangePlan(d, plan))) throw new SyncError(L('本机数据保存失败，已停止同步', 'Local save failed; sync stopped'), 'local');
         let presaved = false, outcome = 'same';
         for (let attempt = 0; attempt < 4; attempt++) {
-            const g = await req(c, 'GET', fileUrl(c), { headers: { 'Cache-Control': 'no-cache' } });
+            const g = await retryReq140(c, 'GET', fileUrl(c), { headers: { 'Cache-Control': 'no-cache' } });
             let remote = null, etag = null;
             if (g.status === 200) {
                 etag = g.headers.get('etag');
@@ -296,26 +297,33 @@ async function doSync(reason) {
                 if (c.sealed80) remote = JSON.parse(await window.crypto80.unseal(remote, secret));
                 if (remote?.format !== SYNC_FORMAT || !remote.state) throw new SyncError(L('云端文件不是工作台同步文件，未做任何更改', 'Remote file is not a Campus Desk sync file'), 'remote');
             } else if (g.status !== 404) throw httpError(g.status, L('下载', 'Download'));
-            // 2) 合并云端（只在确有变化时写入，写入前保留同步前副本）
-            if (remote) {
-                let merged = syncMerge(state, remote.state);
-                if (sj(merged) !== sj(state)) {
-                    if (!presaved) { await savePresync(reason); presaved = true; merged = syncMerge(state, remote.state); }
-                    applyWithoutRestamp(merged); outcome = 'merged';
-                    try { render(); } catch (e) { console.warn(e); }
-                }
+            const before=sj(state);
+            const base=await idbGet('snapshot');
+            const merged=remote?await merge140(state,remote.state,base,reason):structuredClone(state);
+            normalizeState(merged);
+            const assets=await attachments140(c,secret,remote?.assets140,reason);
+            if(before!==sj(state))continue;
+            const changed=before!==sj(merged);
+            if(changed&&!presaved){await savePresync(reason);presaved=true}
+            const payload=stripExportSecrets(uploadState(merged));
+            async function accept(){
+                if(before!==sj(state))throw Error(L('同步时本机有新编辑，已保留，请重试','Local edits retained. Sync again.'));
+                await assets.commit();
+                if(before!==sj(state))throw Error(L('检测到新编辑，请重试','New edits. Retry.'));
+                if(changed){applyWithoutRestamp(merged);outcome='merged';render()}
+                await idbPut('snapshot',takeSnapshot(payload))
             }
-            // 3) 上传（If-Match 防止覆盖别的设备刚写入的内容）
-            const payload = uploadState(state);
-            if (remote && canonSJ(remote.state) === canonSJ(payload)) { await idbPut('snapshot', takeSnapshot(payload)); return finish(outcome); }
+            if(remote&&canonSJ(remote.state)===canonSJ(payload)&&sj(assets.manifest)===sj(remote.assets140||[])){
+                await accept();return finish(outcome)
+            }
             const headers = { 'Content-Type': 'application/json; charset=utf-8' };
             if(remote&&!etag)throw new Error('云端缺少版本标记，为避免覆盖其他设备的更改，已停止写入');if (etag) headers['If-Match'] = etag; else if (!remote) headers['If-None-Match'] = '*';
-            const plain80 = JSON.stringify({ format: SYNC_FORMAT, version: 1, updatedAt: Date.now(), device: { id: deviceId(), name: deviceName() }, note: 'Campus Desk study data with inline images', state: payload });
+            const plain80 = JSON.stringify({ format: SYNC_FORMAT, version: 1, updatedAt: Date.now(), device: { id: deviceId(), name: deviceName() }, note: 'Campus Desk study data with inline images', state: payload, assets140: assets.manifest });
             const body = c.sealed80 ? JSON.stringify(await window.crypto80.seal(plain80,secret)) : plain80;
-            const p = await req(c, 'PUT', fileUrl(c), { headers, body });
+            const p = await retryReq140(c, 'PUT', fileUrl(c), { headers, body });
             if (p.status === 412) continue; // 别的设备刚刚写过：重新下载、合并、再试
             if (!p.ok) throw httpError(p.status, L('上传', 'Upload'));
-            await idbPut('snapshot', takeSnapshot(payload));
+            await accept();
             return finish(outcome === 'merged' ? 'merged' : 'uploaded');
         }
         throw new SyncError(L('云端文件正被其他设备频繁修改，请稍后再试（本机数据不受影响）', 'Remote file keeps changing; try again later'), 'conflict');
@@ -626,7 +634,7 @@ if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
     '立即备份一次': 'Back up now', '每周提醒我导出一份到文件': 'Remind me weekly to export a file', '恢复': 'Restore', '下载': 'Download'
 });
 // 测试 / 调试入口
-window.campusDeskSync = { pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, loadBackup, backupIndex, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
+window.campusDeskSync = { count140, pendingLocalChanges: async () => localChangePlan(state, await idbGet('snapshot').catch(() => null)), syncNow, testConnection, undoLastSync, loadBackup, backupIndex, createBackup, runDailyBackup, restoreBackup, downloadBackup, syncMerge, status, creds, setCreds, weeklyReminder, idbGet, idbKeys };
 render();
 })();
 </script>

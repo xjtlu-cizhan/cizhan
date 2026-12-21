@@ -8,10 +8,10 @@ function base70(bytes){
  let r='';for(let i=0;i<bytes.length;i+=24576)r+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)));
  return r
 }
-async function send70(data){
+async function send70(data,existing){
  const raw=new TextEncoder().encode(JSON.stringify(data));
  if(raw.length>18*1024*1024-40)throw Error('资料超过 18 MB，请先拆分');
- const secret=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const secret=existing?bytes70(existing):crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
  const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['encrypt']);
  const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,raw);
  return {code:base70(secret).replace(/=+$/,''),packet:base70(iv)+base70(new Uint8Array(sealed))}
