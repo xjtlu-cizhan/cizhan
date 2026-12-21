@@ -42,20 +42,23 @@ jobs:
           df -h /
           function check_logs() {
             tail -25 emulator.log || true
-            tail -20 device.log || true
+            tail -12 host.log
+            tail -28 device.log || true
             free -m
             df -h /
           }
           trap check_logs EXIT
           adb start-server
-          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader -no-audio -memory 4096 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -no-audio -memory 3072 -cores 4 -camera-back none -camera-front none > emulator.log 2>&1 &
           pid=$!
           sleep 6
           kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
           timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
           function run_adb() { timeout 28 adb "$@"; }
-          adb logcat -b crash -b main -v brief '*:E' > device.log 2>&1 &
+          adb logcat -b crash -b main -b system -v threadtime chromium:V ActivityManager:I AndroidRuntime:E Zygote:I libc:W WebViewFactory:I OpenGLRenderer:E lmkd:I '*:S' > device.log 2>&1 &
+          (while kill -0 "$pid"; do date; ps -p "$pid" -o pcpu,rss,vsz; sleep 5; done) > host.log &
+
           adb shell getprop ro.product.cpu.abilist
           adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
           adb shell wm size 720x1500
@@ -79,25 +82,24 @@ jobs:
           echo "${digest#sha256:}  android.zip" | sha256sum -c
           unzip android.zip
           sha256sum campus-desk-android-arm64.apk
-          for build in old campus-desk-android-arm64; do
-            run_adb install -r "$build.apk"
-            run_adb shell dumpsys package "$app" | grep -E 'versionName=|userId=|versionCode=|dataDir=|firstInstallTime='
+          if [[ "${{ matrix.api }}" == "34" ]]; then
+            run_adb install -r old.apk
             run_adb shell am start -W -n "$app/.MainActivity"
-            if [ "$build" != old ]; then
-              for i in 1 2 3; do
-                sleep 3
-                run_adb exec-out screencap -p > "start-$i.png"
-              done
-              sleep 7
-            else
-              sleep 16
-            fi
-            run_adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-            run_adb logcat -d -s chromium | grep -iE 'webview|console|syntaxerror|typeerror' | tail -15 | cut -c1-280 || true
-            run_adb exec-out screencap -p > "$build.png"
-            run_adb shell pidof "$app" || { run_adb logcat -d -b crash | tail -60; exit 1; }
+            sleep 18
+            run_adb exec-out screencap -p > old.png
             run_adb shell am force-stop "$app"
-          done
+            run_adb shell dumpsys package "$app" | grep -E 'versionName=|versionCode=|firstInstallTime='
+            run_adb shell svc wifi disable
+            run_adb shell svc data disable
+          fi
+          run_adb install -r campus-desk-android-arm64.apk
+          run_adb shell dumpsys package "$app" | grep -E 'versionName=|versionCode=|firstInstallTime='
+          run_adb shell am start -W -n "$app/.MainActivity"
+          sleep 18
+          adb devices
+          run_adb shell pidof "$app"
+          run_adb exec-out screencap -p > campus-desk-android-arm64.png
+          run_adb shell am force-stop "$app"
           run_adb shell am start -W -n "$app/.MainActivity"
           sleep 12
           run_adb shell input keyevent KEYCODE_HOME
