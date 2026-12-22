@@ -1,0 +1,17 @@
+[package]
+name = "campus-apple-transport"
+version = "1.4.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+codegen-units = 1

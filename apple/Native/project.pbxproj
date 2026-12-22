@@ -1,0 +1,72 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  CA0000000000000000000001 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600;}; buildConfigurationList = CA0000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en,Base,"zh-Hans"); mainGroup = CA0000000000000000000003; productRefGroup = CA0000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (CA0000000000000000000005,);};
+  CA0000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (CA0000000000000000000010,CA0000000000000000000011,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  CA0000000000000000000003 = {isa = PBXGroup; children = (CA0000000000000000000006,CA0000000000000000000007,CA0000000000000000000008,CA0000000000000000000009,CA0000000000000000000004,); sourceTree = "<group>";};
+  CA0000000000000000000004 = {isa = PBXGroup; children = (CA0000000000000000000012,); name = Products; sourceTree = "<group>";};
+  CA0000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = CA0000000000000000000013; buildPhases = (CA0000000000000000000014,CA0000000000000000000015,CA0000000000000000000016,); buildRules = (); dependencies = (); name = CampusDesk; productName = CampusDesk; productReference = CA0000000000000000000012; productType = "com.apple.product-type.application";};
+  CA0000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Campus.m; sourceTree = "<group>";};
+  CA0000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>";};
+  CA0000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
+  CA0000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = folder; path = site; sourceTree = "<group>";};
+  CA0000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; GCC_OPTIMIZATION_LEVEL = 0; }; name = Debug;};
+  CA0000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; GCC_OPTIMIZATION_LEVEL = s; }; name = Release;};
+  CA0000000000000000000012 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CampusDesk.app; sourceTree = BUILT_PRODUCTS_DIR;};
+  CA0000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (CA0000000000000000000017,CA0000000000000000000018,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  CA0000000000000000000014 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CA0000000000000000000019,); runOnlyForDeploymentPostprocessing = 0;};
+  CA0000000000000000000015 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  CA0000000000000000000016 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (CA0000000000000000000020,CA0000000000000000000021,); runOnlyForDeploymentPostprocessing = 0;};
+  CA0000000000000000000019 = {isa = PBXBuildFile; fileRef = CA0000000000000000000006;};
+  CA0000000000000000000020 = {isa = PBXBuildFile; fileRef = CA0000000000000000000008;};
+  CA0000000000000000000021 = {isa = PBXBuildFile; fileRef = CA0000000000000000000009;};
+  CA0000000000000000000017 = {
+   isa = XCBuildConfiguration;
+   name = Debug;
+   buildSettings = {
+    ARCHS = arm64;
+    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CLANG_ENABLE_MODULES = YES;
+    CLANG_ENABLE_OBJC_ARC = YES;
+    CODE_SIGN_STYLE = Automatic;
+    DEAD_CODE_STRIPPING = YES;
+    GCC_PREPROCESSOR_DEFINITIONS = ("$(inherited)", "CAMPUS_IOS=1");
+    INFOPLIST_FILE = Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+    LIBRARY_SEARCH_PATHS = ("$(inherited)", "\"$(SRCROOT)/$(PLATFORM_NAME)\"");
+    OTHER_LDFLAGS = ("$(inherited)", "-lcampus_apple_transport", "-framework", Foundation, "-framework", UIKit, "-framework", CoreGraphics, "-framework", WebKit, "-framework", UserNotifications);
+    PRODUCT_BUNDLE_IDENTIFIER = com.cizhan.campusdesk;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    TARGETED_DEVICE_FAMILY = "1,2";
+   };
+  };
+  CA0000000000000000000018 = {
+   isa = XCBuildConfiguration;
+   name = Release;
+   buildSettings = {
+    ARCHS = arm64;
+    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CLANG_ENABLE_MODULES = YES;
+    CLANG_ENABLE_OBJC_ARC = YES;
+    CODE_SIGN_STYLE = Automatic;
+    DEAD_CODE_STRIPPING = YES;
+    GCC_PREPROCESSOR_DEFINITIONS = ("$(inherited)", "CAMPUS_IOS=1");
+    INFOPLIST_FILE = Info.plist;
+    IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+    LIBRARY_SEARCH_PATHS = ("$(inherited)", "\"$(SRCROOT)/$(PLATFORM_NAME)\"");
+    OTHER_LDFLAGS = ("$(inherited)", "-lcampus_apple_transport", "-framework", Foundation, "-framework", UIKit, "-framework", CoreGraphics, "-framework", WebKit, "-framework", UserNotifications);
+    PRODUCT_BUNDLE_IDENTIFIER = com.cizhan.campusdesk;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    TARGETED_DEVICE_FAMILY = "1,2";
+   };
+  };
+ };
+ rootObject = CA0000000000000000000001;
+}
