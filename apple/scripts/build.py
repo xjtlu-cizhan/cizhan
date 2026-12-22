@@ -97,8 +97,8 @@ def main():
             sdkpath=subprocess.check_output(['xcrun','--sdk',sdk,'--show-sdk-path'],text=True).strip()
             run('xcrun','--sdk',sdk,'clang','-isysroot',sdkpath,'-target',triple,'-fobjc-arc','-fblocks','-Os',
                 '-DCAMPUS_IOS='+str(int(ios)),'Native/Campus.m',static,'-framework','Foundation',
-                '-framework','WebKit','-framework','UserNotifications','-framework','UIKit' if ios else 'AppKit',
-                '-Wl,-dead_strip','-o',bin/target)
+                '-framework','WebKit','-framework','CoreGraphics','-framework','UserNotifications','-framework','UIKit' if ios else 'AppKit',
+                '-Wl,-dead_strip','-Wl,-no_adhoc_codesign','-o',bin/target)
     package('iOS-Unsigned',True,False,args.cross)
     package('iOS-Simulator-arm64',True,True,args.cross)
     if intel: package('iOS-Simulator-x86_64',True,True,args.cross)

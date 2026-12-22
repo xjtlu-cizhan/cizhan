@@ -17,13 +17,22 @@ jobs:
           xcodebuild -version
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
           python3 apple/scripts/build.py
+          python3 apple/scripts/project.py
       - name: Archive development builds
         uses: actions/upload-artifact@v4
         with:
           name: Apple-Xcode
           path: apple/build/products/*
           if-no-files-found: error
+      - name: Rebuild the standalone project without credentials
+        run: |
+          cd apple/build
+          unzip -q products/CampusDesk-1.4.0-Xcode.zip -d project-test
+          cd project-test/CampusDesk-iOS
+          xcodebuild -quiet -project CampusDesk.xcodeproj -target CampusDesk -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+          test -f build/Release-iphoneos/CampusDesk.app/site/index.html
       - name: Start Campus Desk on macOS and in iOS Simulator
+        if: ${{ !cancelled() }}
         run: bash apple/qa/native.sh
       - uses: actions/upload-artifact@v4
         if: always()
