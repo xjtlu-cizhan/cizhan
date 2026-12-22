@@ -314,7 +314,7 @@ static NSString *permission(UNAuthorizationStatus status) {
     [self.widget makeKeyAndOrderFront:nil];
 }
 - (void)webView:(WKWebView *)view runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
- initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray *))done {
+ initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> * _Nullable))done {
     NSOpenPanel *panel=[NSOpenPanel openPanel];
     panel.allowsMultipleSelection=parameters.allowsMultipleSelection;
     panel.canChooseDirectories=NO;

@@ -1,7 +1,7 @@
 """Build development apps with Xcode SDKs and Rust."""
 
 from pathlib import Path
-import sys, os, plistlib, shutil, subprocess, platform, zipfile
+import sys, os, plistlib, shutil, subprocess, platform, tempfile, time, zipfile
 
 root = Path(__file__).resolve().parents[1]
 build = root / "build"
@@ -116,6 +116,38 @@ def package(label, ios, sim):
     archive(app, "CampusDesk-1.4.0-" + label + (".ipa" if ios and not sim else ".zip"))
 
 
+def disk_image():
+    """Create a read-only disk image with a shortcut to the Applications folder."""
+    image = product / "CampusDesk-1.4.0-macOS-Universal.dmg"
+    with tempfile.TemporaryDirectory(dir=build) as staging:
+        destination = Path(staging) / "Campus Desk.app"
+        run("ditto", build / "macOS-Universal/Campus Desk.app", destination)
+        run("codesign", "--verify", "--deep", "--strict", destination)
+        (Path(staging) / "Applications").symlink_to("/Applications")
+        for attempt in range(3):
+            try:
+                run(
+                    "hdiutil",
+                    "create",
+                    "-ov",
+                    "-volname",
+                    "Campus Desk",
+                    "-fs",
+                    "HFS+",
+                    "-format",
+                    "UDZO",
+                    "-srcfolder",
+                    staging,
+                    image,
+                )
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                time.sleep(3)
+    run("hdiutil", "verify", image)
+
+
 def main():
     os.chdir(root)
     product.mkdir(parents=True, exist_ok=True)
@@ -182,6 +214,7 @@ def main():
     if intel:
         package("iOS-Simulator-x86_64", True, True)
     package("macOS-Universal", False, False)
+    disk_image()
 
 
 if __name__ == "__main__":

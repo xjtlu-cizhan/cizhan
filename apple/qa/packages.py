@@ -122,5 +122,5 @@ if __name__ == "__main__":
     for label in ["macOS-Universal.zip", "iOS-Unsigned.ipa", "iOS-Simulator-arm64.zip"]:
         assert any(p.name.endswith(label) for p in paths), label
     for path in paths:
-        if any(k in path.name for k in ["macOS-", "iOS-"]):
+        if path.suffix in (".zip", ".ipa") and any(k in path.name for k in ["macOS-", "iOS-"]):
             verify(path)

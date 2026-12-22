@@ -16,7 +16,7 @@ iPhone 和 iPad 支持 iOS / iPadOS 17 及以上版本。Mac 支持 macOS 14 及
 
 ## Mac 与模拟器
 
-- 解压 `CampusDesk-1.4.0-macOS-Universal.zip`，将 `Campus Desk.app` 放入「应用程序」。此开发包使用本地临时签名，未做 Developer ID 签名和 Apple 公证，Gatekeeper 可能阻止打开。可在自己的 Mac 上从下方源码构建。不建议关闭系统安全保护。
+- 打开 `CampusDesk-1.4.0-macOS-Universal.dmg`，将 Campus Desk 拖到 Applications（应用程序）快捷方式，完成后推出磁盘映像。也可解压 `CampusDesk-1.4.0-macOS-Universal.zip`，将 `Campus Desk.app` 放入「应用程序」。两种格式包含同一款应用。此开发包使用本地临时签名，未做 Developer ID 签名和 Apple 公证，Gatekeeper 可能阻止打开。可在自己的 Mac 上从下方源码构建。不建议关闭系统安全保护。
 - iOS 模拟器包仅供 Xcode Simulator。Apple 芯片 Mac 选 `arm64`，Intel Mac 选 `x86_64`。在 Simulator 里启动 iOS 17 或更新的设备，把解压得到的 `Campus Desk.app` 拖入模拟器。模拟器无法完整验证后置相机、真实网络环境或锁屏通知。
 - Mac 在导出时选择保存位置。支持 ⌘Z、系统剪贴板快捷键和「今日学习」浮窗。手机和平板在应用内查看今日学习，暂未提供主屏 WidgetKit 组件。
 
