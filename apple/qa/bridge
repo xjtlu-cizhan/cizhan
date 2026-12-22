@@ -1,0 +1,40 @@
+import json
+for width,height,device in [(393,852,'iPhone'),(834,1194,'iPad'),(1440,940,'Mac')]:
+ ctx=b.new_context(viewport=dict(width=width,height=height),has_touch=device!='Mac',is_mobile=device!='Mac',locale='zh-CN',timezone_id='Asia/Shanghai')
+ page=ctx.new_page();page.on('pageerror',err)
+ page.on('dialog',lambda d:d.accept())
+ if device=='iPhone':page.add_init_script("Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'})")
+ if device=='iPad':page.add_init_script("Object.defineProperty(navigator,'maxTouchPoints',{value:5})")
+ page.add_init_script("""window.__calls=[];Object.defineProperty(window,'webkit',{value:{messageHandlers:{campus:{postMessage:async({cmd,args})=>{
+  __calls.push({cmd,args});if(cmd==='notify_permission')return 'denied';if(cmd==='save_export')return args.name;
+  if(cmd==='net_fetch')return {body_base64:btoa('test'),headers:{etag:'sample'},status:200};
+ }}}}});""")
+ page.goto(app_url);ev=page.evaluate
+ page.wait_for_selector('.xplan',timeout=35000)
+ print(device,ev('[navigator.userAgent,navigator.maxTouchPoints,window.isSecureContext,!!crypto.subtle,innerWidth,document.documentElement.scrollWidth,canTakeStudyPhoto()]'))
+ assert ev("isSecureContext&&!!crypto.subtle&&window.campusDesk.isApp&&window.__CAMPUS_DESK_APPLE__")
+ assert ev('canTakeStudyPhoto()')==(device!='Mac')
+ assert ev('document.documentElement.scrollWidth')<=width+1
+ def capture(tag):
+  if os.environ.get('SHOTS'):
+   dest=Path(os.environ['SHOTS']);dest.mkdir(parents=True,exist_ok=True)
+   page.mouse.move(0,0);page.wait_for_timeout(450);page.screenshot(path=str(dest/(device+'-'+tag+'.png')))
+ capture('01')
+ seed()
+ ev("commitStudy(d=>{d.questions[0].stem='Apple persistence';d.questions[0].subject='微积分'});render()")
+ page.wait_for_function("!deskDB.pending&&!deskDB.failed")
+ page.reload();page.wait_for_selector('.xplan')
+ assert ev("state.questions.some(q=>q.stem==='Apple persistence')")
+ ev("""()=>{let a=document.createElement('a');a.download='学习库.json';a.href=URL.createObjectURL(new Blob(['backup']));a.click()}""")
+ page.wait_for_function('__calls.some(c=>c.cmd==="save_export"&&c.args.name==="学习库.json"&&atob(c.args.data)==="backup")')
+ assert ev("""async()=>{const r=await campusDesk.fetch("https://example.invalid/");return r.ok&&await r.text()==='test'&&r.headers.get('ETag')==='sample'}""")
+ assert not ev("__calls.some(c=>['app_info','update_check'].includes(c.cmd)||c.args?.request?.url?.includes('github'))")
+ if device!='Mac':
+  with page.expect_file_chooser() as shot:ev('chooseStudyPhoto(()=>{})')
+  assert shot.value.element.get_attribute('capture')=='environment'
+  shot.value.set_files([])
+ x('blue110');page.fill('#name110','线性代数 · 期末练习');capture('02');x('exit')
+ x('map110');x('from110');page.wait_for_selector('[data-x=node110]');capture('03');x('exit')
+ x('connect140');page.wait_for_selector('#sendD');capture('04')
+ print(device,'OFFLINE REOPEN, EXPORT, FETCH, APPLE CONTROLS AND NAVIGATION PASS')
+ ctx.close()
