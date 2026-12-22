@@ -1,0 +1,24 @@
+name: Campus Desk Apple
+on:
+  push:
+    branches: [codex/campus-apple]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Xcode, Apple simulators and toolchains
+        run: |
+          uname -m
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+          ls /Applications | grep Xcode
+          which xcodegen || true
+          which pod || true
+          rustup show
+          cd desktop && npm ci && npx tauri ios build --help
