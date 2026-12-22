@@ -25,20 +25,50 @@ jobs:
           name: Apple-Xcode
           path: apple/build/products/*
           if-no-files-found: error
+      - name: Launch on macOS and prepare simulator tests
+        run: bash apple/qa/native.sh build
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Apple-native-Mac
+          path: apple/build/screens/*
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Simulator-input
+          path: apple/build/native-sim.tar.gz
+          retention-days: 1
       - name: Rebuild the standalone project without credentials
+        if: ${{ !cancelled() }}
         run: |
           cd apple/build
           unzip -q products/CampusDesk-1.4.0-Xcode.zip -d project-test
           cd project-test/CampusDesk-iOS
           xcodebuild -quiet -project CampusDesk.xcodeproj -target CampusDesk -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
           test -f build/Release-iphoneos/CampusDesk.app/site/index.html
-      - name: Start Campus Desk on macOS and in iOS Simulator
-        if: ${{ !cancelled() }}
-        run: bash apple/qa/native.sh
+  simulator:
+    needs: apple
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    runs-on: macos-15-intel
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: Simulator-input
+          path: apple/build
+      - name: Boot simulator, check launch and exercise native bridge
+        run: |
+          tar -xzf apple/build/native-sim.tar.gz -C apple/build
+          bash apple/qa/native.sh ${{ matrix.device }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: Apple-native-screens
+          name: Apple-native-${{ matrix.device }}
           path: apple/build/screens/*
   webkit:
     runs-on: ubuntu-24.04

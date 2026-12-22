@@ -1,6 +1,6 @@
 import json
 
-for width, height, device in [(393, 852, "iPhone"), (834, 1194, "iPad"), (1440, 940, "Mac")]:
+for width, height, device in [(402, 780, "iPhone"), (834, 1194, "iPad"), (1440, 940, "Mac")]:
     ctx = b.new_context(
         viewport=dict(width=width, height=height),
         has_touch=device != "Mac",
@@ -44,6 +44,14 @@ for width, height, device in [(393, 852, "iPhone"), (834, 1194, "iPad"), (1440, 
             page.wait_for_timeout(450)
             page.screenshot(path=str(dest / (device + "-" + tag + ".png")))
 
+    if device == "iPhone":
+        for w in (320, 375, 390, 393, 402, 430, 485, 640):
+            page.set_viewport_size({"width": w, "height": height})
+            page.wait_for_timeout(180)
+            assert ev("document.documentElement.scrollWidth") <= w + 1
+            assert ev("document.querySelector('#heading').offsetHeight") <= 34
+            assert ev("document.querySelector('.cd-date').offsetHeight") <= 24
+        page.set_viewport_size({"width": width, "height": height})
     capture("01")
     seed()
     ev(

@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../build"
 mkdir -p screens
+mode="${1:-all}"
 cpu=$(uname -m)
 arch=$([[ "$cpu" == arm64 ]] && echo aarch64 || echo x86_64)
 sim="iOS-Simulator-$cpu/Campus Desk.app"
@@ -36,17 +37,24 @@ check_report() {
   echo "Missing WKWebView report for $file"
   return 1
 }
-open "$mac"
-sleep 9
-pgrep -x CampusDesk
-screencapture -x screens/Mac.png || echo "Screen recording unavailable"
-make_test_app "$mac" "$arch-apple-darwin" Mac "$cpu-apple-macos14.0" macosx AppKit 0 "Contents/"
-make_test_app "$sim" "$sim_target" Sim "$cpu-apple-ios17.0-simulator" iphonesimulator UIKit 1 ""
-CAMPUS_SMOKE="$PWD/screens/Mac.txt" Smoke-Mac.app/Contents/MacOS/CampusDesk &
-mac_pid=$!
-xcrun simctl list devices available -j > devices.json
 status=0
+if [[ "$mode" == all || "$mode" == build ]]; then
+  open "$mac"
+  sleep 9
+  pgrep -x CampusDesk
+  screencapture -x screens/Mac.png || echo "Screen recording unavailable"
+  make_test_app "$mac" "$arch-apple-darwin" Mac "$cpu-apple-macos14.0" macosx AppKit 0 "Contents/"
+  make_test_app "$sim" "$sim_target" Sim "$cpu-apple-ios17.0-simulator" iphonesimulator UIKit 1 ""
+  CAMPUS_SMOKE="$PWD/screens/Mac.txt" Smoke-Mac.app/Contents/MacOS/CampusDesk &
+  mac_pid=$!
+  tar -czf native-sim.tar.gz "$sim" Smoke-Sim.app
+  check_report "$PWD/screens/Mac.txt" || status=1
+  kill "$mac_pid" || true
+  if [[ "$mode" == build ]]; then exit "$status"; fi
+fi
+xcrun simctl list devices available -j > devices.json
 for kind in iPhone iPad; do
+  if [[ "$mode" != all && "$mode" != "$kind" ]]; then continue; fi
   udid=$(python3 -c 'import json,sys
 pairs=json.load(open("devices.json"))["devices"]
 print(next(d["udid"] for osname, devices in sorted(pairs.items(),reverse=True) if ".iOS-" in osname for d in devices if d["name"].startswith(sys.argv[1])))' "$kind")
@@ -67,6 +75,4 @@ print(next(d["udid"] for osname, devices in sorted(pairs.items(),reverse=True) i
   fi
   xcrun simctl shutdown "$udid"
 done
-check_report "$PWD/screens/Mac.txt" || status=1
-kill "$mac_pid" || true
 exit "$status"
