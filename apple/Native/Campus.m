@@ -1,7 +1,4 @@
 // The packaged site is the only document allowed to use this WebKit bridge.
-#ifdef CAMPUS_CROSS
-#import "PublicInterfaces.h"
-#else
 #import <Foundation/Foundation.h>
 #import <WebKit/WebKit.h>
 #import <UserNotifications/UserNotifications.h>
@@ -9,7 +6,6 @@
 #import <UIKit/UIKit.h>
 #else
 #import <AppKit/AppKit.h>
-#endif
 #endif
 
 extern char *campus_nearby(const char *);

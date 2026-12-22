@@ -11,15 +11,16 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Compile with Apple SDKs and check both bundles
         run: |
           xcodebuild -version
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
           python3 apple/scripts/build.py
           python3 apple/scripts/project.py
+          python3 apple/qa/packages.py
       - name: Archive development builds
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Apple-Xcode
           path: apple/build/products/*
@@ -34,7 +35,7 @@ jobs:
       - name: Start Campus Desk on macOS and in iOS Simulator
         if: ${{ !cancelled() }}
         run: bash apple/qa/native.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: Apple-native-screens
@@ -43,8 +44,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: |
@@ -53,7 +54,7 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk
           python apple/scripts/prepare.py
       - run: SHOTS=apple/build/screens python apple/qa/run.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: WebKit

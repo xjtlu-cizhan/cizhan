@@ -1,5 +1,5 @@
-use serde_json::{Value, json};
-use std::ffi::{CStr, CString, c_char};
+use serde_json::{json, Value};
+use std::ffi::{c_char, CStr, CString};
 mod socket {
     include!(concat!(env!("OUT_DIR"), "/transport.rs"));
 }
@@ -8,14 +8,17 @@ fn call(body: &Value) -> Result<Value, String> {
     let args = &body["args"];
     let string = |k: &str| args[k].as_str().map(String::from).ok_or("参数无效");
     match body["cmd"].as_str() {
-        Some("stop_nearby") => { socket::stop_nearby(); Ok(Value::Null) }
+        Some("stop_nearby") => {
+            socket::stop_nearby();
+            Ok(Value::Null)
+        }
         Some("offer_nearby") => socket::offer_nearby(string("packet")?).map(Value::String),
         Some("receive_nearby") => socket::receive_nearby(string("address")?).map(Value::String),
         Some("open_pair") => socket::open_pair(string("packet")?).map(Value::String),
         Some("poll_pair") => socket::poll_pair(string("approve")?),
         Some("pair_block") => {
-            let req = serde_json::from_value(args["request"].clone()).map_err(|_|"数据块无效")?;
-            socket::pair_block(string("address")?,req).map(Value::String)
+            let req = serde_json::from_value(args["request"].clone()).map_err(|_| "数据块无效")?;
+            socket::pair_block(string("address")?, req).map(Value::String)
         }
         _ => Err("未知的传输操作".into()),
     }
@@ -26,8 +29,12 @@ fn call(body: &Value) -> Result<Value, String> {
 #[no_mangle]
 pub unsafe extern "C" fn campus_nearby(input: *const c_char) -> *mut c_char {
     let reply = serde_json::from_slice(unsafe { CStr::from_ptr(input) }.to_bytes())
-        .map_err(|_| "请求格式错误".to_owned()).and_then(|b| call(&b));
-    let json = match reply { Ok(v)=>json!({"value":v}), Err(e)=>json!({"error":e}) };
+        .map_err(|_| "请求格式错误".to_owned())
+        .and_then(|b| call(&b));
+    let json = match reply {
+        Ok(v) => json!({"value":v}),
+        Err(e) => json!({"error":e}),
+    };
     CString::new(json.to_string()).unwrap().into_raw()
 }
 /// # Safety

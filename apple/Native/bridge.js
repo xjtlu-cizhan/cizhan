@@ -18,8 +18,12 @@
     const value = localStorage.getItem(timerKey);
     if (value === last) return;
     last = value;
-    const data = JSON.parse(value || 'null');
-    invoke('focus', {end: data?.end || 0}).catch(() => {});
+    let end = 0;
+    try {
+      const clock = JSON.parse(value || 'null');
+      if (Number.isFinite(clock?.end)) end = clock.end;
+    } catch { /* A damaged clock should not block the rest of the app. */ }
+    invoke('focus', {end}).catch(() => {});
   }
   document.addEventListener('visibilitychange', update);
   window.addEventListener('pagehide', update);
