@@ -1,0 +1,28 @@
+name: Attach verified iOS build to v1.4.0
+on:
+  push:
+    branches: [codex/ios-release-140]
+    paths: [.github/workflows/ios-release-140.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: Apple-Xcode
+          run-id: 51031235416
+          github-token: ${{ github.token }}
+      - name: Verify and attach phone packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ipa=CampusDesk-1.4.0-iOS-Unsigned.ipa
+          zip=CampusDesk-1.4.0-iOS-Unsigned.zip
+          echo "b4b366321190031351fe9b22a3f679181d2fe24a786d18eca5e0996e6f17030f  $ipa" | sha256sum -c
+          python3 -m zipfile -c "$zip" "$ipa"
+          sha256sum "$ipa" "$zip" > CampusDesk-1.4.0-iOS-SHA256SUMS.txt
+          gh release upload v1.4.0 -R "$GITHUB_REPOSITORY" "$ipa" "$zip" CampusDesk-1.4.0-iOS-SHA256SUMS.txt
