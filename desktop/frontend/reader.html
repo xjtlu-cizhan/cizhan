@@ -427,6 +427,7 @@ function chooseStudyPhoto(onPhoto){
     input.type='file';
     input.accept='image/*';
     input.setAttribute('capture','environment');
+    input.oncancel=()=>{if(confirm(studyText('未拍照。改从相册选择？','No photo taken. Choose from gallery?')))chooseStudyFile('image/*',onPhoto)};
     input.onchange=()=>{const photo=input.files[0];if(photo)onPhoto(photo);};
     input.click();
 }

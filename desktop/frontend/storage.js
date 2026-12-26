@@ -3,6 +3,7 @@
 const banner=document.createElement('div');banner.id='save50';document.body.append(banner);
 function message(t){banner.hidden=!t;banner.textContent=t}
 message('正在打开本机学习库…');
+let recovery;
 try{
  const db=await new Promise((resolve,reject)=>{
  const req=indexedDB.open('campus-study-50',1);
@@ -16,6 +17,7 @@ try{
  tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)});
  // Snapshot before any 1.0 migration writes. Never overwrite this recovery point.
  const primary='wbshare-campus-v1',snapshot=primary+'-before-1.0';
+ recovery=cache.get(primary+'-upgrade')||cache.get(snapshot);
  const old=cache.get(primary)??localStorage.getItem(primary);
  if(old && !cache.has('_campus100')){
    const previous=JSON.parse(old);
@@ -38,11 +40,20 @@ try{
   if(old)JSON.parse(old);
   await new Promise((ok,fail)=>{
    const tx=db.transaction('app','readwrite'),store=tx.objectStore('app');
-   if(old)store.put(old,key101);
-   store.put(version,'_release');
+   const current=store.get('_release');
+   current.onsuccess=()=>{
+    if(current.result!==cache.get('_release')){tx.abort();return}
+    const revision=store.get('_revision');
+    revision.onsuccess=()=>{
+     if(revision.result!==cache.get('_revision')){tx.abort();return}
+     if(old)store.put(old,key101);
+     store.put(version,'_release');
+     store.put((revision.result||0)+1,'_revision')
+    }
+   };
    tx.oncomplete=ok;tx.onabort=()=>fail(tx.error)
   });
-  if(old)cache.set(key101,old)
+  cache.set("_revision",(cache.get("_revision")||0)+1);if(old)cache.set(key101,old)
  }
  let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
  const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
@@ -66,5 +77,11 @@ try{
  script.textContent=node.textContent;node.replaceWith(script)
  }
  document.dispatchEvent(new Event('deskready'));
-}catch(e){message('学习库打开失败，未覆盖已有记录。请检查设备存储并重新打开。'+e.message)}
+}catch(e){message('学习库打开失败，未清空数据。请关闭其他窗口并检查存储空间。 / Close other windows and check storage.');
+ const retry=document.createElement('button');retry.textContent='重试 / Retry';retry.onclick=()=>location.reload();banner.append(retry);
+ if(recovery){
+  const backup=document.createElement('button');backup.textContent='取回升级快照 / Save recovery copy';
+  backup.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([recovery],{type:'application/json'}));a.download='CampusDesk-local-recovery.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
+  banner.append(backup)
+ }}
 })();

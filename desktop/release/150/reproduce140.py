@@ -1,0 +1,23 @@
+import fitz
+page.set_default_timeout(40000)
+page.on('dialog',lambda d:d.accept())
+seed()
+ev("""commitStudy(d=>{d.questions=d.questions.slice(0,2);d.questions.forEach((q,i)=>{q.order60=i;q.set52={id:'demo',name:'高数'};q.answer=[i?'B':'A']})});render()""")
+x('review110'); click('#sx [data-x=review110][data-id="2"]'); assert '标记或薄弱' in page.inner_text('#sx'); print("B2 first error in exam priorities");x('exit')
+with fitz.open() as pdf:
+ p1=pdf.new_page();p1.insert_text((60,100),'1. Matrix algebra and calculus?');p1.insert_text((60,150),'2. Matrix algebra and calculus?');pdf.save(str(work/'paper.pdf'))
+x('library120')
+with page.expect_file_chooser() as f:x('import120')
+f.value.set_files(str(work/'paper.pdf'));page.wait_for_selector('#tokens60 button')
+x('paper120');x('start120')
+click('[data-answer="0"][value="A"]');click('[data-answer="1"][value="B"]');x('submit120')
+x('exit');ev("commitStudy(d=>d.questions[0].order60=3)")
+x('paper120');x('resume120');page.wait_for_selector('[data-x=again120]')
+print('B1',ev("""[...document.querySelectorAll('#responses120 article')].map(e=>[e.querySelector('[data-x=detail110]').dataset.id,e.querySelector('[aria-pressed=true]').value])"""))
+assert ev("document.querySelector('#responses120 [data-x=detail110]').dataset.id==='q1'")
+x('exit')
+for n in [180,181]:
+ ev("""n=>{commitStudy(d=>d.attempts=[0,1,2].map(i=>({id:'t'+i,questionId:'q0',at:Date.now(),result:'correct',elapsed:n*1000})));render()}""",n)
+ x('map110');x('from110');print('B3',n,page.locator('#sx .metricD').all_inner_texts());x('exit')
+ev("""commitStudy(d=>{d.settings.suite={...d.settings.suite,sprint:{id:'E1',name:'线代',date:new Date(Date.now()+4*86400000).toISOString().slice(0,10),minutes:60}}; d.tasks=[45,40].map((m,i)=>({title:'test'+i,id:'t'+i,date:today(),lock130:!i,study100:{phase:'chapter',sprint:i?'E1':'E2',minutes:m}}))})""")
+x('center130');x('replan130');print('B4',page.inner_text('#sx')[:200])
