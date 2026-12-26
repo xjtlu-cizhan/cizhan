@@ -87,10 +87,11 @@ function blueprint110(t=sample110){
 acts.blue110=id=>blueprint110(listD('plans110').find(x=>x.id===id));
 // Only evaluated attempts are evidence. Repeated recall of one item is capped.
 const gradedD=a=>['correct','wrong'].includes(a.result), logsD=id=>state.attempts.filter(a=>a.questionId===id).sort((a,b)=>a.at-b.at);
+const weak141=p=>Number.isFinite(p)&&p<55;
 function evidence110(rows){
- const scored=rows.filter(gradedD),n=scored.length,wrong=scored.filter(a=>a.result==='wrong'),slow=scored.filter(a=>a.elapsed>180000).length;
- const percent=n<3?null:Math.max(0,Math.round(100*(n-wrong.length)/n-Math.min(12,wrong.length*2)-10*slow/n));
- return {n,wrong,percent,scored,slow}
+ const scored=rows.filter(gradedD),n=scored.length,wrong=scored.filter(a=>a.result==='wrong'),seconds=Math.round(scored.reduce((t,a)=>t+(Number.isFinite(a.elapsed)?Math.max(0,a.elapsed):0),0)/1000);
+ const percent=n<3?null:Math.max(0,Math.round(100*(n-wrong.length)/n-Math.min(12,wrong.length*2)));
+ return {n,wrong,percent,scored,seconds}
 }
 function interval110(q,n,t,base,rows){
  const e=evidence110(rows);
@@ -99,9 +100,10 @@ function interval110(q,n,t,base,rows){
  return Math.max(1,Math.round(base*(.45+e.percent/125)*(days>base*2?.8:1)*(e.scored.at(-1).result==='wrong'?.5:1)))
 }
 function metricD(rows){
- const {n,wrong,percent,scored,slow}=evidence110(rows);
- const status=!n?0:percent==null?1:percent<55?2:percent<80||new Set(scored.filter(a=>a.result==='correct').map(a=>a.questionId)).size<2?3:4;
- return '<b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+(percent==null?'':' · '+percent+'%')+'</b>'+hint(trD('已评 / 错误 / 超过 3 分钟','Graded / errors / over 3 min')+'　'+[n,wrong.length,slow].join(' / '))
+ const {n,wrong,percent,scored,seconds}=evidence110(rows);
+ const status=!n?0:percent==null?1:weak141(percent)?2:percent<80||new Set(scored.filter(a=>a.result==='correct').map(a=>a.questionId)).size<2?3:4;
+ const reason=!n&&rows.length?trD('未判分','Not graded'):n===1&&wrong.length?trD('首次错误','First error'):'';
+ return E(reason)+' <b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+(percent==null?'':' · '+percent+'%')+'</b>'+hint(trD('已评 / 错误 / 主动用时（秒）','Graded / errors / active seconds')+'　'+[n,wrong.length,seconds].join(' / '))
 }
 const reasons110=()=>trD(['今日到期','本周高频错题','考前重点','长期未复习','反复做错'],['Due today','Frequent this week','Exam priorities','Long overdue','Repeated mistakes']);
 function reviewPool110(key){
@@ -109,8 +111,9 @@ function reviewPool110(key){
  for(const a of state.attempts.filter(gradedD)){if(!index.has(a.questionId))index.set(a.questionId,[]);index.get(a.questionId).push(a)}
  return qD().flatMap(q=>{
   const e=evidence110(index.get(q.id)||[]),last=q.notebookReviews?.at(-1),due=last?.day||day(e.wrong.at(-1)?.at),week=e.wrong.filter(a=>day(a.at)>=shiftDay(today(),-6)).length;
-  if(!e.wrong.length)return [];
-  const reason=[due<=today()&&due,week>=2&&week,(q.favorite||q.marked||e.percent<55)&&trD('标记或薄弱','Flagged or weak'),day(last?.at||e.scored.at(-1).at)<=shiftDay(today(),-14)&&'≥ 14 d',e.wrong.length>=2&&e.wrong.length][key];
+  const priority=[q.favorite&&trD('收藏','Favorite'),q.marked&&trD('主动标记','Flagged'),weak141(e.percent)&&trD('薄弱','Weak')].filter(Boolean).join(' · ');
+  if(!e.wrong.length&&!(+key===2&&priority)&&!(+key===0&&last?.source==='retest150'))return [];
+  const reason=[due<=today()&&due+(e.n===1&&e.wrong.length?trD(' · 首次错误',' · First error'):''),week>=2&&week,priority,day(last?.at||e.scored.at(-1)?.at)<=shiftDay(today(),-14)&&'≥ 14 d',e.wrong.length>=2&&e.wrong.length][key];
   return reason?[{q,reason}]:[]
  })
 }

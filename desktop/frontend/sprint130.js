@@ -71,7 +71,7 @@ acts.center130=()=>{
  if(!s)return acts.sprint();
  const rows=sprintRowsD(s),scoped=scopeQsD(s),ids=new Set(scoped.map(q=>q.id)),logs=state.attempts.filter(a=>ids.has(a.questionId)&&gradedD(a));
  const seen=new Set(logs.map(a=>a.questionId)),missed=mistakeEntries().filter(m=>ids.has(m.q.id)&&!masteredQuestion(m.q));
- const weak=nodesD().filter(n=>{const setN=new Set(nodeQsD(n).map(q=>q.id)),p=evidence110(logs.filter(a=>setN.has(a.questionId))).percent;return p!=null&&p<55});
+ const weak=nodesD().filter(n=>{const setN=new Set(nodeQsD(n).map(q=>q.id)),p=evidence110(logs.filter(a=>setN.has(a.questionId))).percent;return weak141(p)});
  const last=listD('mockReports').slice().reverse().find(m=>m.ids.some(i=>logs.some(a=>a.id===i))),score=last&&score50(last);
  panel(s.name,gridD(xn('sprint',T('剩余天数','Days left')+' · '+daysRemaining(s.date)),xn('sprint',T('目标','Target')+' · '+(s.goal?s.goal+'%':'—')),
  xn(last?'report':'paper',T('最近模考','Latest mock')+' · '+(score?(score.toDo?T('待评','Pending'):score.total+'/'+score.max):'—'),last?.id),

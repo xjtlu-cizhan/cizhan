@@ -1,0 +1,28 @@
+{
+  "baseline": "04c24c55db7d0c1e8c11b8285c3688e0df01fd66",
+  "firstWrong": {
+    "label": "数据不足",
+    "priority": [
+      "Q1"
+    ]
+  },
+  "allCorrect": {
+    "at180s": 100,
+    "at181s": 90
+  },
+  "otherPlanNotIncluded": {
+    "date": "2026-12-26",
+    "planGap": 0,
+    "combinedMinutes": 85
+  },
+  "archivedQuestionAndAnswer": {
+    "before": [
+      "A=A",
+      "B=B"
+    ],
+    "after": [
+      "B=A",
+      "A=B"
+    ]
+  }
+}

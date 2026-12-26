@@ -194,13 +194,20 @@ let run,started,examTimer,submitting=false;
 const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 function checkpoint(){
  if(!run)return;
- const t=Math.min(now(),run.end);run.spent[run.i]+=Math.max(0,t-started);started=t;put('run',run)
+ const t=Math.min(now(),run.end);
+ if(started!=null&&started<t){
+  run.spent[run.i]+=t-started;
+  const spans=run.active141??=[],last=spans.at(-1);
+  if(last?.end===started)last.end=t;else spans.push({start:started,end:t})
+ }
+ started=document.hidden?null:t;put('run',run)
 }
+document.addEventListener('visibilitychange',()=>{if(run&&mode==='exam')checkpoint()});
 function examOpen(){
  if(mode==='exam')return;
  run=get('run');if(!run)return paper();
  if(state.mockReports?.some(m=>m.id===run.id)){const id=run.id;run=null;put('run',null);return report(id)}
- started=Math.min(now(),run.end);byQuestion=new Map(state.questions.map(q=>[q.id,q]));
+ started=document.hidden?null:Math.min(now(),run.end);byQuestion=new Map(state.questions.map(q=>[q.id,q]));
  if(run.ids.some(id=>!byQuestion.has(id))){run=null;paper();return note('部分原题已移除。请从组卷页放弃这次模拟并重新组卷。')}
  examQuestion();onClose=()=>{clearInterval(examTimer);try{if(!submitting)checkpoint()}finally{run=null}};examTimer=setInterval(tick,500);tick()
 }
@@ -243,7 +250,7 @@ function submitMock(timeout=false){
   d.mockReports??=[];if(d.mockReports.some(m=>m.id===run.id))return;
   const ids=run.ids.map((qid,i)=>{
     const q=byQuestion.get(qid),answer=run.a[i],grading=answer.length?gradeFinalAnswer(q,answer):isFilled(run,i)?{result:'ungraded',basis:'手写答案请自评'}:{result:'blank',basis:'未作答'},id=uid();
-    d.attempts.push({id,scratch110:get('scratch100.'+JSON.stringify([run.id,qid]),''),studyRanges:i===0?[{start:run.start,end:t}]:undefined,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i],confidence80:run.conf80?.[i],rubric80:q.parts80});
+    d.attempts.push({id,scratch110:get('scratch100.'+JSON.stringify([run.id,qid]),''),studyRanges:i===0?run.active141:undefined,questionId:qid,answer,grading,result:grading.result,originalResult:grading.result,at:t,roundId:run.id,elapsed:run.spent[i],flagged:run.flags.includes(i),source:'mock',set60:run.set60,points60:run.points?.[i],confidence80:run.conf80?.[i],rubric80:q.parts80});
     window.stampAttempt50(d,d.attempts.at(-1),run.id);if( grading.result==='wrong')(d.questionReview??={})[qid]='待复习';
     return id
   });
@@ -449,7 +456,13 @@ function materials(){
  $('#lessonFile').onchange=async e=>{
   const f=e.target.files[0],status=$('#lessonStatus'),seq=pageSeq;if(!f)return;
   const update=t=>status.textContent=t;update('正在读取 '+f.name);
-  try{const text=await readFile(f,update,()=>seq!==pageSeq);if(seq!==pageSeq)return;
+  try{
+   if(f.type.startsWith('image/')){
+    await savePDF60(f);
+    if(seq!==pageSeq)return;
+    status.insertAdjacentHTML('afterend',xn('library120',trD('原图已存入资料中心','Original saved to Library')))
+   }
+   const text=await readFile(f,update,()=>seq!==pageSeq);if(seq!==pageSeq)return;
    openClip50='';docText=text;docName=f.name;$('#lessonText').value=text;update(f.name+' · '+text.length+' 字符，请核对公式与分栏。')
   }catch(e){update('未能完整读取 · '+e.message)}
  }
@@ -889,6 +902,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@organizer.js@@
 @@safety101.js@@
 @@depth110.js@@
+@@history141.js@@
 @@source120.js@@
 @@sprint130.js@@
 @@sync140.js@@

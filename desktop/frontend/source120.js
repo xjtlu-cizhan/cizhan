@@ -101,27 +101,39 @@ acts.paper120=async id=>{
  const doc=docs.find(d=>d.id===id)||docs[0],g=gs.find(g=>g.id===id)||gs.find(g=>g.id===metaD(doc?.id).paper);
  panel(trD('原卷作答','Write on PDF'),pickD('docD','PDF',docs.map(d=>[d.id,d.name]),doc?.id)+pickD('paperD',trD('选择题库试卷','Linked question set'),gs.map(g=>[g.id,g.name]),g?.id)+
  hint(trD('先从 PDF 框选录题或导入试卷。题号位置可逐题校正。','Import a paper or crop questions first. Place markers manually as needed.'))+
- row(docs.length&&gs.length?primary('start120',trD('打开原卷','Open paper')):'',xn('library120',trD('资料中心','Library')),xn('shelf60',trD('试卷','Papers')))+titleD(trD('原卷历史','Paper history'))+row(...listD('sheets120').filter(x=>x.archive).reverse().map(x=>xn('resume120',(gs.find(g=>g.id===x.group)?.name||'PDF')+' · '+day(x.submitted)+' '+stamp(x.submitted),x.id))),'paper120');
+ row(docs.length&&gs.length?primary('start120',trD('打开原卷','Open paper')):'',xn('library120',trD('资料中心','Library')),xn('shelf60',trD('试卷','Papers')))+titleD(trD('原卷历史','Paper history'))+row(...listD('sheets120').filter(x=>!x.submitted||x.archive||!listD('sheets120').some(y=>y.archive&&y.roundId===x.roundId)).slice().reverse().map(x=>xn('resume120',(x.title141||gs.find(g=>g.id===x.group)?.name||'PDF')+' · '+(x.submitted?'':trD('草稿 ','Draft '))+day(x.submitted||x.at)+' '+stamp(x.submitted||x.at),x.id))),'paper120');
  acts.start120=()=>sheet120(valD('docD'),valD('paperD'))
 };
 async function sheet120(doc,group,fresh=false,archive=null){
- const qs=members52(group),key=doc+'.'+group,f=await fetch60('files',doc),seq=pageSeq;
- if(!qs.length||!f)return;
- const pdf=await pdfD(f);
- if(seq!==pageSeq){pdf.destroy();return}
+ const seq=pageSeq,prev=archive||(fresh?null:listD('sheets120').filter(x=>x.doc===doc&&x.group===group).sort((a,b)=>(b.updatedAt||b.at)-(a.updatedAt||a.at))[0]);
+ if(prev&&!prev.roster141)return legacy141(prev);
+ const key=prev?.id||uid(),s=structuredClone(prev)||blankSheetD(key,group);
+ const current=members52(group);
+ if(!prev&&!current.length)return note(trD('试卷没有可用题目','Paper has no questions'));
+ const f=await fetch60('files',doc).catch(()=>null);
+ let pdf;
+ try{if(f)pdf=await pdfD(f)}catch{}
+ if(seq!==pageSeq){pdf?.destroy();return}
+ if(!pdf&&!prev)return note(trD('请重新导入 PDF','Reimport the PDF'));
  if(mode==='sheet120')finish();
- const old=listD('sheets120').find(s=>s.id===key),s=structuredClone(archive||(fresh?null:old))||blankSheetD(key,group);
- s.doc=doc;
+ if(!prev){
+  s.doc=doc;s.title141=current[0].set52.name;s.roundId=key;
+  if(!storeData(d=>{
+   s.roster141=seal141(current,key,d.media141??=[]);
+   (d.sheets120??=[]).push(structuredClone(s))
+  })){pdf?.destroy();return}
+ }
+ const qs=frozen141(s),intro=trace141(s,qs);
  const T=trD,marks=s.marks;
  let busy=false,live=true,zoom=1,drag=null,pinch=null,selection=null,undo=[],page=s.page,locked=!!s.submitted;
  const opts=T(['浏览','书写','荧光笔','橡皮','框选套索','移动','定位题号'],['Browse','Pen','Highlighter','Eraser','Lasso','Move','Locate']);
- for(const [i,q] of qs.entries())if(!s.anchors[i]&&q.origin60?.id===doc&&q.origin60.region)s.anchors[i]=[q.origin60.page,...q.origin60.region.slice(0,2)];
- panel(qs[0].set52.name,'<div class="bar120">'+xn('prev120','‹')+fieldD('pg120',' / '+pdf.numPages,page,'number')+xn('next120','›')+
+ for(const [i,q] of qs.entries())if(!locked&&!s.anchors[i]&&q.origin60?.id===doc&&q.origin60.region)s.anchors[i]=[q.origin60.page,...q.origin60.region.slice(0,2)];
+ panel(s.title141||'PDF',intro+(!pdf?hint(trD('原件缺失或损坏，重新导入相同 PDF 即可找回','Missing PDF. Reimport the original.'))+xn('library120',trD('找回原件','Locate file')):'')+'<div class="bar120">'+xn('prev120','‹')+fieldD('pg120',' / '+(pdf?.numPages||'—'),page,'number')+xn('next120','›')+
  pickD('tool120','',opts.map((v,i)=>[i,v]),1)+xn('undo120','↶')+xn('rotate120','⟳')+xn('less120','−')+xn('more120','＋')+'</div>'+
  '<div class="paperGrid"><div class="surface120"><canvas id="ink120"></canvas></div><section id="responses120"></section></div>','sheet120');
- tabD('resume120',s.id,qs[0].set52.name);
+ tabD('resume120',s.id,s.title141||'PDF');
  const c=$('#ink120'),ctx=c.getContext('2d'),base=canvas(1,1),pointers=new Map(),tool=$('#tool120'),side=$('#responses120');
- const lines=()=>s.lines[page]??=[],save=()=>{s.page=page;s.updatedAt=now();return useD('sheets120',structuredClone(s))};
+ const lines=()=>s.lines[page]??=[],save=()=>{if(locked||!live)return;s.page=page;s.updatedAt=now();return storeData(d=>{const i=d.sheets120.findIndex(x=>x.id===s.id);if(i<0||d.sheets120[i].submitted)throw Error('Closed');d.sheets120[i]=structuredClone(s)})};
  function size(){c.style.width=zoom*100+'%'}
  function paint(){
   const w=base.width,h=base.height;
@@ -142,8 +154,8 @@ async function sheet120(doc,group,fresh=false,archive=null){
   const graded=Object.values(marks).filter(a=>a==='correct'||a==='wrong'),correct=graded.filter(a=>a==='correct').length;
   side.innerHTML=pickD('anchor120',T('手动定位后点原卷','Pick a number then tap the page'),qs.map((q,i)=>[i,(i+1)+(s.anchors[i]?' · P'+s.anchors[i][0]:' ?')]),$('#anchor120')?.value||0)+
   (locked?titleD(correct+' / '+graded.length+' · '+T('未评或未答','Pending / blank')+' '+(qs.length-graded.length)):'')+
-  row(locked?primary('again120',T('隐藏答案重练','Retry blind')):primary('submit120',T('交卷','Submit')),xn('library120',T('资料','Files')))+
-  qs.map((q,i)=>boxD(row(xn('locate120','#'+(i+1)+(s.anchors[i]?' · P'+s.anchors[i][0]:' ?'),i),locked?xn('detail110',T('复盘','Review'),q.id):''),
+  row(locked?primary('again120',T('隐藏答案重练','Retry blind')):primary('submit120',T('交卷','Submit')),locked?'':xn('again120',T('用新版重新开始','Start current edition')),xn('library120',T('资料','Files')))+
+  qs.map((q,i)=>boxD(row(xn('locate120','#'+(i+1)+(s.anchors[i]?' · P'+s.anchors[i][0]:' ?'),i),xn('read141',T('题面','Question'),i)),titleD(q.stem||'#'+(i+1)),hint((q.points60||1)+' pt · '+(q.options||[]).map(o=>o.id+'. '+o.text).join(' / ')),
    q.options?.length?row(...q.options.map(o=>'<button data-answer="'+i+'" value="'+E(o.id)+'" aria-pressed="'+(s.answers[i]||[]).includes(o.id)+'" '+(locked?'disabled':'')+'>'+E(o.id)+'</button>')):
    '<textarea rows="2" aria-label="Answer '+(i+1)+'" data-written="'+i+'" '+(locked?'readonly':'')+'>'+E(s.answers[i]?.[0])+'</textarea>',
    locked?hint(({wrong:T('错误','Wrong'),correct:T('正确','Correct'),blank:T('未答','Blank'),ungraded:T('未评分','Ungraded')})[marks[i]]+' · '+(q.answer||[]).join(' '))+tex50(q.explanation):'')).join('');
@@ -152,13 +164,13 @@ async function sheet120(doc,group,fresh=false,archive=null){
  side.onclick=e=>{
   const b=e.target.closest('[data-answer]');if(!b||locked)return;
   const i=b.dataset.answer,v=b.value,arr=s.answers[i]||[];
-  s.answers[i]=arr.includes(v)?arr.filter(a=>a!==v):qs[i].type==='多选'?[...arr,v]:[v];
+  s.position141=+i;s.answers[i]=arr.includes(v)?arr.filter(a=>a!==v):qs[i].type==='多选'?[...arr,v]:[v];
   for(const el of all('[data-answer="'+i+'"]',side))el.setAttribute('aria-pressed',String(s.answers[i].includes(el.value)));
   save()
  };
- side.oninput=e=>{if(!locked&&e.target.hasAttribute('data-written')){s.answers[e.target.dataset.written]=e.target.value.trim()?[e.target.value.trim()]:[];save()}};
+ side.oninput=e=>{if(!locked&&e.target.hasAttribute('data-written')){s.position141=+e.target.dataset.written;s.answers[e.target.dataset.written]=e.target.value.trim()?[e.target.value.trim()]:[];save()}};
  async function turn(n){
-  if(busy||n<1||n>pdf.numPages||!Number.isInteger(n))return;
+  if(!pdf||busy||n<1||n>pdf.numPages||!Number.isInteger(n))return;
   busy=true;
   try{
    const p=await pdf.getPage(n),v=p.getViewport({scale:1}),vp=p.getViewport({scale:1900/Math.max(v.width,v.height)});
@@ -166,7 +178,7 @@ async function sheet120(doc,group,fresh=false,archive=null){
    if(!live)return;
    page=n;$('#pg120').value=n;undo=[];selection=drag=null;
    const txt=await p.getTextContent();
-   for(const item of txt.items){
+   if(!locked)for(const item of txt.items){
     const m=item.str.match(/^\s*(?:Q(?:uestion)?\s*|第)?(\d{1,3})\s*[.、)题：]/i);if(!m)continue;
     const i=qs.findIndex((q,j)=>+(q.number60||j+1)===+m[1]);if(i<0||s.anchors[i])continue;
     const [x,y]=vp.convertToViewportPoint(...item.transform.slice(4));
@@ -191,7 +203,7 @@ async function sheet120(doc,group,fresh=false,archive=null){
    drag=null;pinch=zoom/distance();paint();return
   }
   const v=+tool.value,pos=point(e);
-  if(v===6){s.anchors[valD('anchor120')]=[page,...pos];paint();answers();save();return}
+  if(!locked&&v===6){s.anchors[valD('anchor120')]=[page,...pos];paint();answers();save();return}
   if(locked&&v)return;
   drag={pos,v,edit:[1,2,3,5].includes(v),x:e.clientX,y:e.clientY};
   if(drag.edit)remember();
@@ -226,21 +238,23 @@ async function sheet120(doc,group,fresh=false,archive=null){
  acts.again120=()=>sheet120(doc,group,true);
  acts.submit120=()=>{
   if(busy||locked||!confirm(T('提交原卷？手写未评题不计正确率。','Submit? Ungraded answers are excluded.')))return;
-  const roundId=uid(),at=now();
+  const roundId=s.roundId,at=now();
   if(!storeData(d=>{
+   if(d.sheets120.find(x=>x.id===key)?.submitted||d.attempts.some(a=>a.roundId===roundId))throw Error('Already submitted');
    qs.forEach((q,i)=>{
     const answer=s.answers[i]||[],grading=answer.length?gradeFinalAnswer(q,answer):{result:q.options?.length?'blank':'ungraded'};
     marks[i]=grading.result;
-    const a={id:uid(),roundId,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,at,source:'practice',set60:group,points60:q.points60||1,original120:key};
-    window.levelResult50(d,a);d.attempts.push(a)
+    const a={id:uid(),roundId,slot141:q.slot141,questionId:q.id,rubric80:q.parts80,answer,result:grading.result,originalResult:grading.result,grading,at,source:'practice',set60:group,points60:q.points60||1,original120:key};
+    s.roster141[i].attempt141=a.id;window.levelResult50(d,a);d.attempts.push(a)
    });
-   s.submitted=at;s.roundId=roundId;
+   s.submitted=s.updatedAt=at;s.archive=true;
    d.sheets120=d.sheets120.filter(x=>x.id!==key);
-   d.sheets120.push(structuredClone(s),structuredClone({...s,id:roundId,archive:true}))
-  })){s.marks={};return}
+   d.sheets120.push(structuredClone(s))
+  })){delete s.submitted;delete s.archive;for(const i in marks)delete marks[i];return}
   locked=true;paint();answers();render()
  };
- onClose=()=>{live=false;pdf.destroy()};
- await turn(page)
+ onClose=()=>{live=false;pdf?.destroy()};
+ if(!pdf){c.parentElement.hidden=true;answers()}else await turn(page);
+ if(s.position141)side.querySelectorAll('article')[s.position141]?.scrollIntoView({block:'nearest'})
 }
-acts.resume120=key=>{const s=listD('sheets120').find(x=>x.id===key);if(s)return sheet120(s.doc,s.group,false,s.archive?s:null)};
+acts.resume120=key=>{const s=listD('sheets120').find(x=>x.id===key);if(s)return sheet120(s.doc,s.group,false,s)};

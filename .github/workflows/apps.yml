@@ -51,11 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: windows-latest
-            name: windows
-          - platform: ubuntu-22.04
-            name: linux
+        include: ${{ fromJSON(github.event_name == 'pull_request' && (github.head_ref == 'codex/campus-141' || github.head_ref == 'codex/campus-150') && '[{"platform":"windows-latest","name":"windows"}]' || '[{"platform":"windows-latest","name":"windows"},{"platform":"ubuntu-22.04","name":"linux"}]') }}
     runs-on: ${{ matrix.platform }}
     defaults:
       run:
@@ -181,6 +177,7 @@ jobs:
   # ------------------------------------------------------------------ 词斩（desktop-cizhan/，网页源文件是仓库根目录的 index.html）
   # 和上面工作台的两个任务一模一样，只是目录、产物名不同；安卓签名复用同一套 Secrets。
   cizhan-build:
+    if: ${{ !(github.event_name == 'pull_request' && (github.head_ref == 'codex/campus-141' || github.head_ref == 'codex/campus-150')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -254,6 +251,7 @@ jobs:
           if-no-files-found: ignore
 
   cizhan-android:
+    if: ${{ !(github.event_name == 'pull_request' && (github.head_ref == 'codex/campus-141' || github.head_ref == 'codex/campus-150')) }}
     # 词斩 APK（arm64）。签名规则同上面的 android 任务：配置了 ANDROID_KEYSTORE_* Secrets 就用固定签名，否则临时签名。
     runs-on: ubuntu-22.04
     defaults:

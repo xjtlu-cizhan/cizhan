@@ -5,7 +5,8 @@ const levelOf=q=>masteredQuestion(q)?5:Math.min(4,Number(q.level50)||1);window.l
 function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id)){
  const interval=interval110(q,n,at,intervals50[n-1],rows);
  q.level50=n;q.levelAt50=at;q.mastered=q.slain=n===5;q.mastery=q.mastered?'mastered':'learning';
- (q.notebookReviews??=[]).push({rating:'L'+n+' · '+levelLabels[n-1],day:shiftDay(day(at),interval),at,source})
+ const scheduled=q.notebookReviews?.at(-1),manual=scheduled&&['manual','手动安排'].includes(scheduled.source)&&scheduled.day>=day(at);
+ (q.notebookReviews??=[]).push({rule:'1.4.1',rating:'L'+n+' · '+levelLabels[n-1],day:manual?scheduled.day:shiftDay(day(at),interval),at,source:manual?scheduled.source:source})
 }
 window.levelResult50=(d,a)=>{
  const q=d.questions.find(x=>x.id===a.questionId);
