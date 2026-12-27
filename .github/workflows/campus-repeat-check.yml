@@ -1,0 +1,49 @@
+name: Repeat scoped history test and compare performance
+on:
+  push:
+    branches: [codex/campus-150-assets]
+    paths: ['.github/workflows/campus-repeat-check.yml','verification/**']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 04c24c55db7d0c1e8c11b8285c3688e0df01fd66
+          persist-credentials: false
+          path: old
+          sparse-checkout: campus-desk
+      - name: Repeat both widths and alternate three runs per version
+        env:
+          DESK_URL: http://127.0.0.1:3953/index.html
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          set -eu
+          echo "9ca5a9bf9833cdb442d77af7d50e0ddef72b5b38254621ff47d65cfe3ec39aac  campus-desk/index.html" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -qy fonts-noto-cjk >/dev/null
+          python -m pip install --disable-pip-version-check playwright pymupdf psutil
+          mkdir -p evidence desktop/dist
+          cp campus-desk/index.html desktop/dist/index.html
+          google-chrome --version
+          python -m http.server 3953 --bind 127.0.0.1 -d desktop/dist >/dev/null 2>&1 &
+          python -m http.server 3952 --bind 127.0.0.1 -d old/campus-desk >/dev/null 2>&1 &
+          sleep 1
+          for w in 390 1280; do
+            python -u desktop/frontend/qa/test.py "$w" <verification/trust141 | tee evidence/trust141-$w.log
+            grep 'LEGACY UNDO PASS' evidence/trust141-$w.log
+          done
+          python verification/bench.py | tee evidence/bench
+          test "$(wc -l <evidence/bench)" -eq 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-measurements
+          path: evidence/
+          retention-days: 7
