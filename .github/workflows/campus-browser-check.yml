@@ -1,0 +1,57 @@
+name: Campus Desk 1.5.0 browser regression
+on:
+  push:
+    branches: [codex/campus-150-assets]
+    paths: ['.github/workflows/campus-browser-check.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a03858c2b8ba1a213b995899cb36d118041c73e
+          persist-credentials: false
+      - name: Verify the packaged front end and run in isolated profiles
+        env:
+          DESK_URL: http://127.0.0.1:3953/index.html
+          SHARD: ${{ matrix.shard }}
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -qy fonts-noto-cjk >/dev/null
+          python -m pip install --disable-pip-version-check playwright pymupdf
+          google-chrome --version
+          mkdir -p desktop/dist evidence
+          cp campus-desk/index.html desktop/dist/index.html
+          export DESK_SHOTS="$PWD/evidence"
+          python -m http.server 3953 --bind 127.0.0.1 -d desktop/dist >/dev/null 2>&1 &
+          python - <<'PY'
+          import ast,os,subprocess,time
+          from pathlib import Path
+          qa=Path("desktop/frontend/qa")
+          cases=list(ast.literal_eval((qa/'run.py').read_text().split('in ((',1)[1].split(')):',1)[0].join(['((', '))'])))
+          cases.extend([('trust141',390),('plan150',390),('session150',1280),('report150',390),('size150',1280),('vocab150',390),('plan150',1366),('report150',1366),('trust141',1280)])
+          failed=False
+          for n,w in cases[int(os.environ['SHARD'])::6]:
+              t=time.monotonic()
+              with (qa/n).open('rb') as source, open('evidence/'+n+'-'+str(w)+'.log','wb') as log:
+                  try: code=subprocess.run(['python','-u',str(qa/'test.py'),str(w)],stdin=source,stdout=log,stderr=log,timeout=240).returncode
+                  except subprocess.TimeoutExpired: code=-1
+              failed|=code!=0
+              print('FAIL' if code else 'PASS',n,w,round(time.monotonic()-t,2),flush=True)
+          raise SystemExit(failed)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regression-${{ matrix.shard }}
+          path: evidence/
+          retention-days: 7
