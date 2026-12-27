@@ -1,0 +1,22 @@
+seed()
+ev("""commitStudy(d=>{
+ const q=d.questions[0];
+ q.stem='下列哪个选项正确？'; q.status='待核对'; q.answer=['A'];
+ q.options=['第一项','第二项 <文本>','第三项','第四项'].map((text,i)=>({id:'ABCD'[i],text}));
+})""")
+tab('practice')
+click('[data-pb-id="q0"]')
+click('#activeQuestion input[value=D]')
+click('[data-submit-practice]')
+card=page.locator('.pb-feedback')
+print(card.inner_text()[:250])
+assert '第四项' in card.inner_text()
+rows=card.locator('.pb-options li')
+assert rows.count()==4 and rows.nth(1).inner_text()=='B 第二项 <文本>'
+assert rows.first.locator('.pb-key').is_visible()
+assert rows.last.locator('.pb-chosen').is_visible()
+assert card.locator('.cd-mark [data-assess]:visible').count()==2
+assert not card.locator('.pb-options input').count()
+assert ev("document.documentElement.scrollWidth<=innerWidth")
+click('[data-pb-next]')
+assert not page.locator('.pb-options').count()

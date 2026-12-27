@@ -230,6 +230,15 @@ body.desk36:before,body.desk36:after,.desk36 main:before,.desk36 main:after,.des
 .desk36 #activeQuestion .pb-navigation [data-submit-practice]{order:2;flex:1.5}
 .desk36 #activeQuestion #draftStatus{font-size:13px;color:var(--sub)}
 .desk36 .pb-feedback h3{font-size:16px;padding:7px 14px}
+.desk36.xnight .pb-feedback h3.cd-orange{background:#583719}
+.desk36.xnight .pb-feedback h3.cd-green{background:#13523f}
+.desk36 .pb-feedback{grid-template-columns:minmax(0,1fr)}
+.desk36 .pb-options{list-style:none;padding:0;margin:0;display:grid;gap:7px}
+.desk36 .pb-options li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border:1px solid var(--edge);border-radius:10px;padding:9px 12px}
+.desk36 .pb-options li>span{flex:1 1 10em;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.desk36 .pb-options small{font-size:13px;font-weight:600;border-radius:6px;padding:3px 7px}
+.desk36 .pb-options .pb-key{background:#d5f5e5;color:#07583e!important}
+.desk36 .pb-options .pb-chosen{background:#deeaff;color:#183f80!important}
 .desk36 .pb-feedback p{margin:0;font-size:16px;line-height:1.7}
 .desk36 .pb-feedback [data-pb-next]{min-height:45px;font-size:16px}
 
