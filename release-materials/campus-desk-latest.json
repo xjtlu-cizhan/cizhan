@@ -1,0 +1,18 @@
+{
+  "version": "1.5.1",
+  "notes": "# Campus Desk v1.5.1\n\n- 修复刷题提交后“核对作答”只显示答案字母的问题。全部选项按原顺序展示，标明“我的作答”和“参考答案”，多选题可逐项对照。\n- 改善深色模式下核对结果的文字对比度。待核对题仍由用户自评，判分规则不变。\n\n适用于 Android ARM64 和 Windows x64。升级前建议导出含附件的完整迁移包。",
+  "pub_date": "2026-12-27T12:40:15Z",
+  "platforms": {
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNi8ybmE1c3c4MUdWeVhMemE4cEt6VDIyTTI0U1ZBbmVNRUJSUlMwQnJ0bmNteHVReENUVGNFdG90QkVKN3JReUxVMVpiOURFeGU0WjZjbnJmNXNFTExOdlZWTitVeUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1MDgxCWZpbGU6Q2FtcHVzIERlc2tfMS41LjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4xCjhQcTVEZW4reGJsdXRyWGp1d2tIRFAzTEFGYTRWWkgwZ3JOdDArUWoyQkk3QnFwTlVkUTVRMllZQSt6dnUrckFHVXk4Z1B0TGR1OGpWQkg0TzlyY0F3PT0K",
+      "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.5.1/CampusDesk-1.5.1-windows-x64-setup.exe"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNi8ybmE1c3c4MUdWeVhMemE4cEt6VDIyTTI0U1ZBbmVNRUJSUlMwQnJ0bmNteHVReENUVGNFdG90QkVKN3JReUxVMVpiOURFeGU0WjZjbnJmNXNFTExOdlZWTitVeUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1MDgxCWZpbGU6Q2FtcHVzIERlc2tfMS41LjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4xCjhQcTVEZW4reGJsdXRyWGp1d2tIRFAzTEFGYTRWWkgwZ3JOdDArUWoyQkk3QnFwTlVkUTVRMllZQSt6dnUrckFHVXk4Z1B0TGR1OGpWQkg0TzlyY0F3PT0K",
+      "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.5.1/CampusDesk-1.5.1-windows-x64-setup.exe"
+    }
+  },
+  "android": {
+    "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.5.1/CampusDesk-1.5.1-android-arm64.apk"
+  }
+}
