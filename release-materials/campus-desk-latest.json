@@ -1,0 +1,18 @@
+{
+  "version": "1.5.0",
+  "notes": "# Campus Desk v1.5.0 候选版\n\nAndroid ARM64 与 Windows x64。包含 v1.4.1 全部修复，沿用原应用标识。覆盖安装前请导出含资料的完整迁移包并保管密码。安装版与便携版共用当前用户的学习库，请依次运行。\n\n## v1.4.1\n\n- 原卷按本次答卷固定题序、答案依据、分值、定位和笔迹。暂存后可另开新版，缺失原件时保留可复核内容。原序不明的旧卷需要本人核对，支持撤销。\n- 区分主动标记、收藏、首次错误和证据不足。无题型基准时用时只供参考。保留已安排的复习日期。\n- Android 启动沿用系统字体，关闭 AndroidX 表情字体自动下载，降低系统字体服务重启导致应用退出的风险。\n- 增加迁移恢复点与并发写入检查。识别中断后保留已存原图，可重试或改用手动录题。\n\n## v1.5.0\n\n- 原卷、模考及题组报告按作答状态复盘。支持按步骤补评、记录失分原因、本地选题补练，分别统计原题改对和换题表现。\n- 冲刺中心支持多门考试、共享每日预算与单日调整。预览可拆分的练习与需连续完成的模考，保护锁定或已开始任务，支持撤销。\n- 在设备互传中选择发送当前进度。附件需主动勾选，模考沿用原截止时间。仅限同一局域网的短时配对，超限可用加密附件同步或完整迁移包。\n- 在 PDF 及报告中按本卷语境挖空复习，同词共享学习进度。支持区分词义和学科失分。\n\n旧卷缺失的信息不会自动补造。Windows 更新签名用于应用内更新，安装程序未附 Windows Authenticode 证书。请核对 SHA256SUMS.txt。",
+  "pub_date": "2026-12-27T09:55:44Z",
+  "platforms": {
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNi8ybmE1c3c4MUdpUmgwZXJzQUdkWTJxNU5GVnpmdGg2QnJ4a2t5OUtlK0xpRGdPM2JDNTRXKzVxak1jeGJKK3ArSis2VG94Y3IyMEpaUWF5MWs0dkY1OGlMNGFKSUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzY1Mjg4CWZpbGU6Q2FtcHVzIERlc2tfMS41LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4wCno0SUlDajAzS29FM2tDTDJJVTNjWWErc3ZuSTY1U0o1UzJuVjdLVk44b2xPMHRMczV0MTlweEx0NnYxOTFtdDgycXo4SWtJZ2wraHZRUkxDdU9IUUJnPT0K",
+      "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.5.0/CampusDesk-1.5.0-windows-x64-setup.exe"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNi8ybmE1c3c4MUdpUmgwZXJzQUdkWTJxNU5GVnpmdGg2QnJ4a2t5OUtlK0xpRGdPM2JDNTRXKzVxak1jeGJKK3ArSis2VG94Y3IyMEpaUWF5MWs0dkY1OGlMNGFKSUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzY1Mjg4CWZpbGU6Q2FtcHVzIERlc2tfMS41LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4wCno0SUlDajAzS29FM2tDTDJJVTNjWWErc3ZuSTY1U0o1UzJuVjdLVk44b2xPMHRMczV0MTlweEx0NnYxOTFtdDgycXo4SWtJZ2wraHZRUkxDdU9IUUJnPT0K",
+      "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.5.0/CampusDesk-1.5.0-windows-x64-setup.exe"
+    }
+  },
+  "android": {
+    "url": "https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.5.0/CampusDesk-1.5.0-android-arm64.apk"
+  }
+}
