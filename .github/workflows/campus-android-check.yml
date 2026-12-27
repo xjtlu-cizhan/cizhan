@@ -15,6 +15,7 @@ jobs:
         include:
           - {api: 34, flavor: google_apis, old: '1.0.0'}
           - {api: 34, flavor: google_apis, old: '1.4.0'}
+          - {api: 34, flavor: google_apis, old: '1.4.0', second: '-replicate'}
           - {api: 35, flavor: google_apis, old: 'clean'}
           - {api: 30, flavor: google_apis, old: '1.4.0'}
     runs-on: ubuntu-latest
@@ -55,8 +56,8 @@ jobs:
             df -h /
           }
           trap check_logs EXIT
-          run=52049090767
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 4a03858c2b8ba1a213b995899cb36d118041c73e
+          run=52090653970
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 6991875a0f4ff2491a55acdf14fef11e6b01cdc8
           for attempt in {1..60}; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
             if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
@@ -68,6 +69,9 @@ jobs:
           echo "${digest#sha256:}  android.zip" | sha256sum -c
           unzip android.zip
           sha256sum campus-desk-android-arm64.apk
+          "$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)" dump xmltree campus-desk-android-arm64.apk AndroidManifest.xml > manifest-check.txt
+          grep -F 'androidx.lifecycle.ProcessLifecycleInitializer' manifest-check.txt
+          if grep -F 'androidx.emoji2.text.EmojiCompatInitializer' manifest-check.txt; then exit 1; fi
           adb start-server
           python -m pip install -q --disable-pip-version-check pillow
           graphics=software
@@ -185,6 +189,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-upgrade-screens-${{ matrix.api }}-${{ matrix.old }}
+          name: Android-upgrade-screens-${{ matrix.api }}-${{ matrix.old }}${{ matrix.second }}
           path: '*.png'
           if-no-files-found: ignore
