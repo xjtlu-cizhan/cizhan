@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4a03858c2b8ba1a213b995899cb36d118041c73e
+          ref: 6991875a0f4ff2491a55acdf14fef11e6b01cdc8
           persist-credentials: false
       - name: Verify the packaged front end and run in isolated profiles
         env:
