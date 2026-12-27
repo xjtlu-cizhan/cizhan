@@ -68,10 +68,23 @@
     ${choices||(favorites?'<p>暂无匹配的收藏。可在「我的试卷」收藏整卷，或在答题时收藏单题。</p>':'<p>当前筛选下没有题目，可调整筛选或导入题库。</p>')}${window.pages70?.('pb',offset70,length70)||''}
     <footer>${studyCameraButton('question')}<button data-shot="question">导入题库</button></footer></section>`;
  }
+ function feedbackOptions(q,attempt){
+   const options=q.type==='判断'&&!q.options?.length ? [{id:'对'},{id:'错'}] : q.options;
+   if(!options?.length)return '';
+   const chosen=new Set((attempt?.answer||[]).map(String));
+   const reference=new Set((q.answer||[]).map(String));
+   return `<ul class="pb-options">${options.map(o=>{
+     const id=String(o.id), selected=chosen.has(id), expected=reference.has(id);
+     return `<li><span data-user-text><b>${esc(id)}</b> ${esc(String(o.text??''))}</span>
+       ${expected?`<small class="pb-key">${t('参考答案','Reference answer')}</small>`:''}
+       ${selected?`<small class="pb-chosen">${t('我的作答','My answer')}</small>`:''}</li>`;
+   }).join('')}</ul>`;
+ }
  function feedbackCard(q){
    const a=latestAttempt(q.id);
    return `<article class="pb-feedback" data-question50="${esc(q.id)}"><h3>${a?.result==='correct'?t('回答正确','Correct'):a?.result==='wrong'?t('回答有误','Incorrect'):t('作答已保存，请自评','Saved · self-check')}</h3><p>${esc(q.stem)}</p>
     ${bankImages(q).map(src=>`<img class="question-image" src="${esc(src)}" alt="题图">`).join('')}
+    ${feedbackOptions(q,a)}
     <p>我的作答 · ${esc((a?.answer||[]).join('、')||a?.responseText||'见作答记录')}</p>
     <p>参考答案 · ${esc((q.answer||[]).join('、')||'见解析或自行核对')}</p>
     ${a?.result==='ungraded'?`<div class="cd-mark"><button data-assess="${esc(a.id)}" data-result="wrong">${t('答错了，加入错题本','Missed · Add to notebook')}</button><button data-assess="${esc(a.id)}" data-result="correct">${t('我答对了','I got it right')}</button></div>`:''}
