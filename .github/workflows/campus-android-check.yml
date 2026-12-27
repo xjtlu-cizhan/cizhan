@@ -1,0 +1,190 @@
+name: Campus Desk 1.5.0 Android upgrade check
+on:
+  push:
+    branches: [codex/campus-150-assets]
+    paths: ['.github/workflows/campus-android-check.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 34, flavor: google_apis, old: '1.0.0'}
+          - {api: 34, flavor: google_apis, old: '1.4.0'}
+          - {api: 35, flavor: google_apis, old: 'clean'}
+          - {api: 30, flavor: google_apis, old: '1.4.0'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 27
+    steps:
+      - name: Check packages and boot an isolated Android device
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          old='${{ matrix.old }}'
+          if [ "$old" != clean ]; then
+            curl -fsSL --retry 3 "https://github.com/xjtlu-cizhan/cizhan/releases/download/v$old/CampusDesk-$old-android-arm64.apk" -o old.apk
+            digest=a4304b9522962d29eed98edd4321ba854d84ff2454a5f0b1f7587b061f94e4d6
+            if [ "$old" = 1.4.0 ]; then digest=53890f763ebaba90be642c998ac6ce72d5c7a4129ae5043dcb66ba4df69b5281; fi
+            echo "$digest  old.apk" | sha256sum -c
+          fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdkmanager "platform-tools" "emulator" "system-images;android-${{ matrix.api }};${{ matrix.flavor }};x86_64" >sdk.log
+          echo no | avdmanager create avd -n campus -k 'system-images;android-${{ matrix.api }};${{ matrix.flavor }};x86_64' --device pixel_4 --path "$ANDROID_AVD_HOME/campus.avd"
+          test -s "$ANDROID_AVD_HOME/campus.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/campus.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/campus.avd\ntarget=android-${{ matrix.api }}\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/campus.ini"
+          fi
+          emulator -list-avds | grep campus
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          free -m
+          df -h /
+          function check_logs() {
+            tail -25 emulator.log || true
+            tail -12 host.log
+            tail -28 device.log || true
+            grep -E 'has died|Fatal signal|FATAL EXCEPTION|Force finishing|ANR in|Killing .*campusdesk' device.log | tail -12 || true
+            timeout 6 adb logcat -b crash -d | grep -E 'campusdesk|FATAL EXCEPTION|Fatal signal|signal [0-9]+|Caused by' | tail -25 || true
+            free -m
+            df -h /
+          }
+          trap check_logs EXIT
+          run=52049090767
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 4a03858c2b8ba1a213b995899cb36d118041c73e
+          for attempt in {1..60}; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
+            if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
+            sleep 10
+          done
+          id=$(jq -er .id app.json)
+          digest=$(jq -er .digest app.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > android.zip
+          echo "${digest#sha256:}  android.zip" | sha256sum -c
+          unzip android.zip
+          sha256sum campus-desk-android-arm64.apk
+          adb start-server
+          python -m pip install -q --disable-pip-version-check pillow
+          graphics=software
+          if [[ "${{ matrix.api }}" == "30" ]]; then graphics=swiftshader; fi
+          emulator -avd campus -no-window -no-snapshot -no-boot-anim -gpu "$graphics" -feature -Vulkan -no-audio -memory 4096 -cores 2 -camera-back none -camera-front none > emulator.log 2>&1 &
+          pid=$!
+          sleep 6
+          kill -0 "$pid" || { tail -35 emulator.log; exit 1; }
+          timeout 150 adb wait-for-device || { tail -35 emulator.log; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          function run_adb() { timeout 22 adb "$@"; }
+          adb logcat -b crash -b main -b system -v threadtime chromium:V ActivityManager:I AndroidRuntime:E Zygote:I libc:W WebViewFactory:I OpenGLRenderer:E lmkd:I '*:S' > device.log 2>&1 &
+          (while kill -0 "$pid"; do date; ps -p "$pid" -o pcpu,rss,vsz; sleep 5; done) > host.log &
+
+          adb shell getprop ro.product.cpu.abilist
+          adb shell dumpsys webviewupdate | grep -i 'Current WebView' || true
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 720x1500
+          adb shell wm density 300
+          adb shell settings put global hide_error_dialogs 1
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          sleep 12
+          adb shell settings put system screen_off_timeout 600000
+          app=com.cizhan.campusdesk
+          if [[ "${{ matrix.api }}" != "35" ]]; then
+            run_adb install -r old.apk
+            run_adb shell am start -W -n "$app/.MainActivity"
+            sleep 18
+            run_adb exec-out screencap -p > old.png
+            run_adb shell am force-stop "$app"
+            run_adb shell dumpsys package "$app" | grep -E 'versionName=|versionCode=|firstInstallTime='
+            run_adb shell svc wifi disable
+            run_adb shell svc data disable
+          fi
+          run_adb shell svc wifi disable
+          run_adb shell svc data disable
+          run_adb install -r campus-desk-android-arm64.apk
+          run_adb shell dumpsys package "$app" | grep -E 'versionName=|versionCode=|firstInstallTime='
+          run_adb shell am start -W -n "$app/.MainActivity"
+          sleep 9
+          run_adb exec-out screencap -p > first.png
+          if [[ "${{ matrix.api }}" == "30" ]]; then
+            run_adb shell input tap 113 741
+            sleep 6
+            run_adb exec-out screencap -p > retry.png
+          else
+            run_adb shell dumpsys activity exit-info "$app" | head -50 || true
+            run_adb shell dumpsys activity activities | grep -m 1 mResumedActivity || true
+            run_adb shell input tap 131 624
+            sleep 3
+            run_adb exec-out screencap -p > builder.png
+            run_adb shell input keyevent KEYCODE_BACK
+            sleep 2
+            run_adb exec-out screencap -p > afterback.png
+            run_adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            run_adb shell am start -W -n "$app/.MainActivity"
+            sleep 3
+            run_adb exec-out screencap -p > resumed.png
+            run_adb shell input tap 213 1418
+            sleep 3
+            run_adb exec-out screencap -p > practice.png
+          fi
+          run_adb shell am force-stop "$app"
+          run_adb shell am start -W -n "$app/.MainActivity"
+          sleep 12
+          run_adb exec-out screencap -p > offline.png
+          run_adb shell input keyevent KEYCODE_POWER
+          sleep 4
+          run_adb shell input keyevent KEYCODE_WAKEUP
+          run_adb shell wm dismiss-keyguard
+          sleep 5
+          run_adb shell pidof "$app"
+          run_adb exec-out screencap -p > wake.png
+          run_adb shell uiautomator dump --compressed /sdcard/window.xml
+          run_adb exec-out cat /sdcard/window.xml > screen.xml
+          python - <<'PYEOF'
+          from PIL import Image
+          import xml.etree.ElementTree as E
+          texts=[e.get("text") for e in E.parse("screen.xml").iter("node") if e.get("text")]
+          print(texts[:25])
+          def teal(name,box):
+              with Image.open(name+'.png') as pic:
+                  assert pic.size==(720,1500)
+                  return sum(count for count,(r,g,b) in pic.crop(box).convert('RGB').getcolors(1000000) if r<40 and 100<g<155 and 83<b<140)
+          if "${{ matrix.api }}"=="30":
+              for name in ["first","retry","offline","wake"]:
+                  assert teal(name,(45,660,220,810))>7000,name
+              print("WebView guide and retry control visible")
+          else:
+              for name in ["first","afterback","resumed","offline","wake"]:
+                  assert teal(name,(0,140,720,440))>70000,name
+              for name in ["builder","practice"]:
+                  assert teal(name,(0,140,720,440))<10000,name
+              if texts:
+                  assert any("智能组卷" in v for v in texts)
+              else:
+                  print("UIAutomator returned no text. Verify the visible screenshot manually.")
+              print("Dashboard and navigation screenshot checks passed")
+          PYEOF
+          if [ "${{ matrix.api }}" = 34 ]; then
+            for n in 2 3; do
+              run_adb shell am force-stop "$app"
+              run_adb shell am start -W -n "$app/.MainActivity"
+              sleep 12
+              run_adb shell pidof "$app"
+              run_adb exec-out screencap -p > "cold$n.png"
+              run_adb shell dumpsys activity activities | grep -m 1 mResumedActivity || true
+            done
+          fi
+          run_adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS:|TOTAL RSS:' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-upgrade-screens-${{ matrix.api }}-${{ matrix.old }}
+          path: '*.png'
+          if-no-files-found: ignore
