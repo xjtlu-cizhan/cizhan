@@ -10,7 +10,7 @@ function base70(bytes){
 }
 async function send70(data,existing){
  const raw=new TextEncoder().encode(JSON.stringify(data));
- if(raw.length>18*1024*1024-40)throw Error('资料超过 18 MB，请先拆分');
+ if(!fits150(raw.length))throw Error('资料超过 18 MB，请先拆分');
  const secret=existing?bytes70(existing):crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
  const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['encrypt']);
  const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,raw);

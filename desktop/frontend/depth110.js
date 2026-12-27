@@ -89,7 +89,7 @@ acts.blue110=id=>blueprint110(listD('plans110').find(x=>x.id===id));
 const gradedD=a=>['correct','wrong'].includes(a.result), logsD=id=>state.attempts.filter(a=>a.questionId===id).sort((a,b)=>a.at-b.at);
 const weak141=p=>Number.isFinite(p)&&p<55;
 function evidence110(rows){
- const scored=rows.filter(gradedD),n=scored.length,wrong=scored.filter(a=>a.result==='wrong'),seconds=Math.round(scored.reduce((t,a)=>t+(Number.isFinite(a.elapsed)?Math.max(0,a.elapsed):0),0)/1000);
+ const scored=rows.filter(a=>gradedD(a)&&a.errorClass150!=="word"),n=scored.length,wrong=scored.filter(a=>a.result==='wrong'),seconds=Math.round(scored.reduce((t,a)=>t+(Number.isFinite(a.elapsed)?Math.max(0,a.elapsed):0),0)/1000);
  const percent=n<3?null:Math.max(0,Math.round(100*(n-wrong.length)/n-Math.min(12,wrong.length*2)));
  return {n,wrong,percent,scored,seconds}
 }

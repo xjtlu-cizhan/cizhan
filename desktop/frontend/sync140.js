@@ -17,7 +17,7 @@ function qr140(data){
 }
 acts.connect140=async()=>{
  const T=T140,gs=groups60(),sync=campusDeskSync,st=sync.status(),seq=pageSeq,pending=await sync.count140();if(seq!==pageSeq)return;
- panel(T('设备互传','Devices'),titleD(T('同一 Wi-Fi · 配对有效 3 分钟','Same Wi-Fi · pairing expires in 3 minutes'))+
+ panel(T('设备互传','Devices'),row(primary('send150',T('发送当前进度','Send progress')),xn('saved150',T('已保留进度','Saved sessions')))+titleD(T('同一 Wi-Fi · 配对有效 3 分钟','Same Wi-Fi · pairing expires in 3 minutes'))+
  pickD('sendD',T('发送内容','Share'),[['receive',T('等待手机上传题图','Receive phone photo')],...gs.map(g=>[g.id,g.name])],'receive')+
  row(primary('host140',T('生成二维码','Show QR')),xn('near70',T('兼容旧版','Legacy transfer')))+
  boxD(row(xn('scan140',T('拍摄二维码','Scan QR')),xn('photo140',T('从图片识别','Read QR image'))),fieldD('pairD',T('或粘贴配对信息','Or paste pairing details')),primary('join140',T('连接','Connect')))+
@@ -44,20 +44,22 @@ async function readQR140(f){
 acts.scan140=()=>chooseStudyPhoto(readQR140);
 acts.photo140=()=>chooseStudyFile('image/*',readQR140);
 async function receive140(data){
+ if(data?.format==='desk-session-150')return receive150(data);
  if(data?.format!=='desk-paper-1'||!Array.isArray(data.items)||data.items.length>1000||!data.items.length)throw Error('Invalid packet');
  const id=await checksum(JSON.stringify(data));
  if(state.questions.some(q=>q.transfer140===id))return note(T140('已接收，未重复导入','Already received'));
  accept60(data,false,id)
 }
-acts.host140=async(_,b)=>{
- const T=T140,id=valD('sendD'),upload=id==='receive',seq=pageSeq;
- if(!upload&&!confirm(T('分享试题、图像、答案与解析？不含个人作答。','Share paper, images, answers and solutions?')))return;
+acts.host140=(_,b)=>hostPair150(b);
+async function hostPair150(b,selected){
+ const T=T140,id=selected?'progress':valD('sendD'),upload=id==='receive',seq=pageSeq;
+ if(!selected&&!upload&&!confirm(T('分享试题、图像、答案与解析？不含个人作答。','Share paper, images, answers and solutions?')))return;
  b.disabled=true;
  try{
-  const {code,packet}=await send70(upload?{}:shareData60(id));if(seq!==pageSeq)return;
+  const {code,packet}=await send70(selected||(upload?{}:shareData60(id)));if(seq!==pageSeq)return;
   const host=await native70('open_pair',{packet:upload?'':packet}),expires=now()+180000;
   if(seq!==pageSeq)return native70('stop_nearby');
-  const value=['CD140',host,code,expires,upload?'photo':'paper'].join('|');
+  const value=['CD140',host,code,expires,upload?'photo':selected?'progress':'paper'].join('|');
   panel(T('核对两端配对码','Compare device PINs'),qr140(value)+hint(host)+'<p id="pairClock"></p><div id="approvalD"></div>'+row(xn('copy140',T('复制配对信息','Copy code')),xn('connect140',T('撤销配对','Revoke'))),'host140');
   const el=$('#approvalD'),clock=$('#pairClock');let done=false,timer;
   acts.copy140=()=>navigator.clipboard.writeText(value);
@@ -81,7 +83,7 @@ acts.host140=async(_,b)=>{
 };
 acts.join140=()=>{
  const T=T140,[schema,address,key,until,kind]=valD('pairD').split('|'),expires=+until;
- if(schema!=='CD140'||!/^\d{1,3}(?:\.\d{1,3}){3}:\d{4,5}$/.test(address)||!/^[A-Za-z0-9+/]{22}$/.test(key)||!['photo','paper'].includes(kind)||!Number.isFinite(expires)||expires<=now()||expires>now()+210000)return note(T('配对信息无效或已过期','Invalid or expired QR'));
+ if(schema!=='CD140'||!/^\d{1,3}(?:\.\d{1,3}){3}:\d{4,5}$/.test(address)||!/^[A-Za-z0-9+/]{22}$/.test(key)||!['photo','paper','progress'].includes(kind)||!Number.isFinite(expires)||expires<=now()||expires>now()+210000)return note(T('配对信息无效或已过期','Invalid or expired QR'));
  if(!confirm(T('连接到 ','Connect to ')+address+' · '+kind+' ?'))return;
  const pin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
  const upload=kind==='photo';
@@ -122,7 +124,7 @@ acts.join140=()=>{
     }
     progress.textContent=avg(pos,total)
    }while(!total||pos<total);
-   if(!upload)await receive140(await unseal70(packet,key));
+   if(!upload){const data=await unseal70(packet,key);if(!progress.isConnected||now()>expires)return;await receive140(data)}
    if(progress.isConnected)progress.textContent=T('传输完成','Transfer complete')
   }catch(e){progress.textContent=e.message}finally{active=false}
  }

@@ -55,7 +55,7 @@ async function openPDF60(id,start,qid,region=queryQ(qid)?.origin60?.region){
  <button id="take60" class="primary">保存框选题目</button><button id="card120">框选制卡</button></div>
  <div class="xrow"><button id="extract120">核对本页要点</button><button data-x="paper120" data-id="${E(id)}">原卷作答</button><button data-x="library120">资料中心</button></div>
  <h3>本页查词</h3><div class="xrow"><input id="lookup60" placeholder="输入英文单词"><button id="look60">查词</button></div>
- <div id="tokens60"></div>${row(xn('exportDoc60','另存批注 PDF'),back?xn('openSet52','返回试卷',back):xn('docs60','书架'))}</section></div>`,'reader60');
+ <div id="tokens60"></div>${row(xn('vocab150',trD('本卷生词回顾','Paper vocabulary'),'doc:'+id),xn('exportDoc60','另存批注 PDF'),back?xn('openSet52','返回试卷',back):xn('docs60','书架'))}</section></div>`,'reader60');
  tabD('file120',id,f.name);
  const c=$('#page60'),ctx=c.getContext('2d'),base=canvas(1,1),tool=$('#tool60'),status=$('#status60'),jump=$('#pg60');
  let memo=$('#memo60');

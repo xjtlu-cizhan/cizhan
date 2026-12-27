@@ -1,1 +1,8 @@
 #sx .qr140{width:min(300px,85%);margin:auto;display:block;image-rendering:pixelated}
+.summary150,.budget150{background:color-mix(in srgb,#10a794 7%,transparent);border:1px solid #10a79444;border-radius:16px;display:flex;flex-direction:column;gap:.5rem;padding:clamp(10px,2vw,20px);margin:0 0 12px;min-width:0;overflow-wrap:anywhere}
+.summary150 h3{font-size:1.28em;margin:0;font-variant-numeric:tabular-nums}
+.summary150 .xrow,.budget150{flex-wrap:wrap}
+#sx .summary150 button,.budget150 button,#sx.sx-preview130 button,#sx.sx-center130 button{white-space:normal;max-width:100%;height:auto;min-height:42px;overflow-wrap:anywhere}
+#sx.sx-inspect150 .xbox,#sx.sx-vocab150 .xbox{overflow-wrap:anywhere;min-width:0}
+#sx.sx-send150 .xbody,#sx.sx-vocab150 .xbody,#sx.sx-preview130 .xbody{padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
+@media(max-width:500px){#sx .summary150 button{flex:1 0 38%}#sx .summary150 button.primary{flex-basis:100%}}

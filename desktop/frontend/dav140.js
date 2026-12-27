@@ -28,9 +28,37 @@ function conflict140(name,a,b){
 }
 async function merge140(local,other,base,reason){
  const out=syncMerge(local,other);
- if(!base)return out;
+
  for(const c of COLLS){
-  const prev=base.colls?.[c]||{},ls=new Map((local[c]||[]).map(r=>[r.id,r])),rs=new Map((other[c]||[]).map(r=>[r.id,r]));
+  const prev={...base?.colls?.[c]},ls=new Map((local[c]||[]).map(r=>[r.id,r])),rs=new Map((other[c]||[]).map(r=>[r.id,r]));
+  if(c==='mockReports'||c==='sheets120')for(const [id,l] of ls){
+   const r=rs.get(id);if(!r||c==='sheets120'&&(!r.submitted||!l.submitted))continue;
+   const ids=q=>c==='mockReports'?q.ids:q.roster141?.map(t=>t.attempt141);
+   if(!ids(l)||!ids(r)||sj(ids(l))===sj(ids(r)))continue;
+   // A device may have submitted the same sitting while disconnected.
+   // Resolve the entire sitting together, retaining the other answers read-only.
+   if(reason==='auto')throw Error(L('同一卷次有两份成绩，请手动同步','Two submissions. Resolve manually.'));
+   const choice=await conflict140(c+' · '+id,l,r);
+   if(choice==='3')throw Error(L('已取消，本机未替换','Cancelled. Local data retained.'));
+   const remote=choice==='1',keep=remote?r:l,loser=remote?l:r;
+   const chosen=new Set(ids(keep)),removed=new Set(ids(loser).filter(a=>!chosen.has(a)));
+   const at=Math.max(Date.now(),rowTime(l),rowTime(r))+1;
+   (out.transferConflicts??=[]).push({key:c+':'+id+':'+at,local:l,incoming:r,answers:out.attempts.filter(a=>removed.has(a.id)),resolution:'one-grade'});
+   out[c]=out[c].filter(x=>x.id!==id);out[c].push({...structuredClone(keep),updatedAt:at});
+   out.attempts=out.attempts.filter(a=>!removed.has(a.id));
+   ((out.deletedRecords??={}).attempts??={});
+   for(const k of removed)out.deletedRecords.attempts[k]={at,device:deviceId()};
+   delete prev[id];ls.delete(id)
+  }
+  if(c==='sheets120')for(const [id,l] of ls){
+   const r=rs.get(id);if(!r)continue;
+   if(!!l.submitted!==!!r.submitted){
+    out[c]=out[c].filter(x=>x.id!==id);out[c].push(structuredClone(l.submitted?l:r));
+    (out.transferConflicts??=[]).push({key:c+':'+id,local:l,incoming:r,resolution:'submitted'});
+    delete prev[id];continue
+   }
+   prev[id]??=[null]
+  }
   for(const [id,[fp]] of Object.entries(prev)){
    const l=ls.get(id),r=rs.get(id);
    if(!l&&!r||!l&&!local.deletedRecords?.[c]?.[id]||!r&&!other.deletedRecords?.[c]?.[id])continue;
@@ -49,8 +77,12 @@ async function merge140(local,other,base,reason){
    }else out.deletedRecords[c][id]={at,device:deviceId()};
    if(choice==='2'){
     (out.transferConflicts??=[]).push({key:c+':'+id+':'+at,local:l||null,incoming:r||null,resolution:'kept-both'});
-    if(l&&r&&c!=='words'&&c!=='sources120'){
+    if(l&&r&&!(c==='sheets120'&&r.submitted)&&c!=='words'&&c!=='sources120'){
      const copy={...structuredClone(r),id:crypto.randomUUID(),updatedAt:at};
+     if(c==='sheets120'){
+      copy.roundId=copy.id;
+      for(const q of copy.roster141||[])q.slot141=JSON.stringify([copy.id,q.id,q.slot141])
+     }
      out[c].push(copy);
      if(c==='questions'){
       const existing=new Set(local.attempts.map(a=>a.id)),remoteIds=new Set(other.attempts.filter(a=>a.questionId===id).map(a=>a.id));

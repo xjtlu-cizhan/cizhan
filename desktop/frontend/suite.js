@@ -29,7 +29,8 @@ function note(msg){if(!dlg.open)return toast(msg);$('.xalert',dlg)?.remove();con
 function storeData(fn){if(!commitStudy(fn)){note('未能保存，请检查存储空间后重试');return false}return true}
 const settings=()=>state.settings.suite||{}, savePrefs=p=>storeData(d=>{d.settings.suite={...d.settings.suite,...p}});
 const leave=()=>{close();render()};
-acts.exit=leave;
+acts.exit=()=>back150?back150():leave();
+dlg.addEventListener('cancel',e=>{if(back150){e.preventDefault();back150()}});
 window.addEventListener('click',async e=>{
  const b=e.target.closest?.('[data-x]');if(!b)return;
  e.preventDefault();e.stopImmediatePropagation();
@@ -109,8 +110,8 @@ acts.nextTask=()=>{if(get('run'))return examOpen();const {active,v,goals}=progre
 acts.resume=()=>{const p=pending61();if(p)return acts[p[0]](p[3]);const prev=get('last','words');showIn(prev);if(prev==='practice'&&practiceState().round&&!practiceState().round.completed)$('[data-pb-start]')?.click();if(prev==='notes'&&get('noteId'))all('[data-nb-open]').find(el=>el.dataset.nbOpen===get('noteId'))?.click()};
 function daysRemaining(d){return Math.round((Date.parse(d)-Date.parse(today()))/86400000)}
 function stages(d){return d<=0?'考前速览与休息':d===1?'公式、定义与错因回顾':d===2?'限时模拟与试卷复盘':d===3?'综合模拟考试':d===4?'薄弱考点专项练习':d===5?'高频错题重练':d===6?'按章节补弱':'知识诊断与分章练习'}
-function sprint(){
- const s=settings().sprint||{date:shiftDay(today(),7),scope:'',name:''},d=daysRemaining(s.date);
+function sprint(override){
+ const s=override||settings().sprint||{date:shiftDay(today(),7),scope:'',name:''},d=daysRemaining(s.date);
  panel('考前冲刺',`<label>考试名称<input id="xn" value="${E(s.name)}" placeholder="如 期末考试"></label><label>考试日期<input type="date" id="xd" value="${E(s.date)}"></label><label>范围（用逗号分开）<input id="xs" value="${E(s.scope)}" placeholder="学科、章节或知识点，留空为全部"></label>
  <label>每日可用分钟<input type="number" id="minutes100" min="5" max="1440" value="${E(s.minutes||45)}"></label>
  ${row(primary('saveSprint','生成冲刺计划'),xn('plan','编辑每日安排'),xn('clearSprint','移除计划'))}
@@ -188,7 +189,7 @@ acts.startMock=()=>{
  if(get('run'))return note('请先继续或放弃未完成的模考。');
  if(!sheet.length||!saveCurrentDraft())return;
  const min=Number($('#xlimit').value);if(!Number.isInteger(min)||min<1||min>360)return note('请设置 1 至 360 分钟');
- const start=now();put('run',{id:uid(),set60:mode==='timed60'?sheet[0]?.set52?.id:null,ids:sheet.map(q=>q.id),points:weights50,sections:sectionNames,title:$('#fname').value.trim()||(spec.sub==='全部'?'综合':spec.sub)+' · '+spec.type,start,end:start+min*60000,i:0,spent:sheet.map(()=>0),a:sheet.map(()=>[]),flags:[]});examOpen()
+ const start=now();startRun150({id:uid(),exam150:examFor150(sheet),set60:mode==='timed60'?sheet[0]?.set52?.id:null,ids:sheet.map(q=>q.id),points:weights50,sections:sectionNames,title:$('#fname').value.trim()||(spec.sub==='全部'?'综合':spec.sub)+' · '+spec.type,start,end:start+min*60000,i:0,spent:sheet.map(()=>0),a:sheet.map(()=>[]),flags:[]},sheet)
 };
 let run,started,examTimer,submitting=false;
 const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
@@ -207,7 +208,7 @@ function examOpen(){
  if(mode==='exam')return;
  run=get('run');if(!run)return paper();
  if(state.mockReports?.some(m=>m.id===run.id)){const id=run.id;run=null;put('run',null);return report(id)}
- started=document.hidden?null:Math.min(now(),run.end);byQuestion=new Map(state.questions.map(q=>[q.id,q]));
+ started=document.hidden?null:Math.min(now(),run.end);byQuestion=new Map((source150(run.id)?.roster141?frozen141(source150(run.id)):state.questions).map(q=>[q.id,q]));
  if(run.ids.some(id=>!byQuestion.has(id))){run=null;paper();return note('部分原题已移除。请从组卷页放弃这次模拟并重新组卷。')}
  examQuestion();onClose=()=>{clearInterval(examTimer);try{if(!submitting)checkpoint()}finally{run=null}};examTimer=setInterval(tick,500);tick()
 }
@@ -254,7 +255,7 @@ function submitMock(timeout=false){
     window.stampAttempt50(d,d.attempts.at(-1),run.id);if( grading.result==='wrong')(d.questionReview??={})[qid]='待复习';
     return id
   });
-  d.mockReports.push({id:run.id,title:run.title,points:run.points,sections:run.sections,at:t,ids,elapsed:t-run.start,timeout:timeout||now()>=run.end})
+  d.mockReports.push({id:run.id,exam150:run.exam150,follow150:run.follow150,title:run.title,points:run.points,sections:run.sections,at:t,ids,elapsed:t-run.start,timeout:timeout||now()>=run.end})
  });
  if(!ok){submitting=false;clearInterval(examTimer);return}
  all('dialog.fpad[open]').forEach(d=>d.close());const id=run.id;put('run',null);close();submitting=false;render();report(id)
@@ -266,8 +267,9 @@ function report(id){
  lastReport=id;
  const m=state.mockReports.find(m=>m.id===id),idx=new Map(state.attempts.map(a=>[a.id,a])),a=m.ids.map(i=>idx.get(i)).filter(Boolean);
  const right=a.filter(x=>x.result==='correct').length,manual=a.filter(x=>x.result==='ungraded').length;
- panel('考试报告',`<div class="xbox"><small>${E(m.title)} · ${day(m.at)} · ${m.timeout?'到时交卷':'已交卷'}</small>${reportHeader50(m)}<p>${right} / ${m.ids.length} 题正确</p>${hint('待自评 '+manual+' · 未答 '+a.filter(x=>x.result==='blank').length+' · 用时 '+clock(Math.round(m.elapsed/1000)))}${row(xn('stats','学习统计'),xn('redo','重做错题'))}</div>
- ${analysis70(a)}${a.map((x,i)=>{const q=queryQ(x.questionId);if(!q)return hint('原题已删除');return `<details class="xbox"><summary>${i+1}. ${m.points?.[i]||1}分 · ${({wrong:'答错',correct:'正确',ungraded:'待自评',blank:'未答'})[x.result]}　${Math.round(x.elapsed/1000)} 秒 ${x.flagged?' · 存疑':''}　${E(q.stem.slice(0,42))}</summary><p>${E(q.stem)}</p>${bankImages(q).map(s=>'<img class="question-image" src="'+E(s)+'">').join('')}${(q.options||[]).map(o=>'<p>'+E(o.id+' '+o.text)+'</p>').join('')}<p>作答　${E(x.answer.join('、')||(x.ink50?'手写':'未答'))}</p>${x.ink50?xn('pastInk','查看手写作答',x.id):''}<p>参考　${E(q.answer?.join('、')||'待补充')}</p>${images52(solutionPictures(q))}<p>${E(questionGuidance(q).explanation)}</p>${markBox80(x,m.points?.[i]||1)}${row(xn('correct80','校订题目',q.id),xn('know80','关联知识',q.id),xn('tutor80','AI 引导',q.id))}${x.result==='ungraded'?row(xn('right','自评正确',x.id),xn('miss','自评答错',x.id)):x.result==='wrong'?xn('causes','记录错因',x.id):''}</details>`}).join('')}`,'result')
+ const sealed=source150(id)?.roster141?frozen141(source150(id)):[];
+ panel('考试报告',summary150(id)+`<div class="xbox"><small>${E(m.title)} · ${day(m.at)} · ${m.timeout?'到时交卷':'已交卷'}</small>${reportHeader50(m)}<p>${right} / ${m.ids.length} 题正确</p>${hint('待自评 '+manual+' · 未答 '+a.filter(x=>x.result==='blank').length+' · 用时 '+clock(Math.round(m.elapsed/1000)))}${row(xn('stats','学习统计'),xn('redo','重做错题'))}</div>
+ ${analysis70(a)}${a.map((x,i)=>{const q=sealed[i]?.id===x.questionId?sealed[i]:queryQ(x.questionId);if(!q)return hint('原题已删除');return `<details class="xbox"><summary>${i+1}. ${m.points?.[i]||1}分 · ${({wrong:'答错',correct:'正确',ungraded:'待自评',blank:'未答'})[x.result]}　${Math.round(x.elapsed/1000)} 秒 ${x.flagged?' · 存疑':''}　${E(q.stem.slice(0,42))}</summary><p>${E(q.stem)}</p>${bankImages(q).map(s=>'<img class="question-image" src="'+E(s)+'">').join('')}${(q.options||[]).map(o=>'<p>'+E(o.id+' '+o.text)+'</p>').join('')}<p>作答　${E(x.answer.join('、')||(x.ink50?'手写':'未答'))}</p>${x.ink50?xn('pastInk','查看手写作答',x.id):''}<p>参考　${E(q.answer?.join('、')||'待补充')}</p>${images52(solutionPictures(q))}<p>${E(questionGuidance(q).explanation)}</p>${markBox80(x,m.points?.[i]||1)}${row(xn('correct80','校订题目',q.id),xn('know80','关联知识',q.id),xn('tutor80','AI 引导',q.id))}${x.result==='ungraded'?row(xn('right','自评正确',x.id),xn('miss','自评答错',x.id)):x.result==='wrong'?xn('causes','记录错因',x.id):''}</details>`}).join('')}`,'result')
 }
 acts.report=report;acts.right=id=>{assessAttempt(id,'correct');report(lastReport)};acts.miss=id=>{assessAttempt(id,'wrong');report(lastReport)};
 acts.redo=()=>{const list=state.attempts.filter(a=>a.roundId===lastReport&&['wrong','blank'].includes(a.result)).map(a=>queryQ(a.questionId)).filter(Boolean);list.length?drill(list):note('没有错题或未答题')};
@@ -906,6 +908,8 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@source120.js@@
 @@sprint130.js@@
 @@sync140.js@@
+@@remedy150.js@@
+@@session150.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();

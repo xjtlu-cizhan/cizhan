@@ -1,0 +1,24 @@
+import os
+page.set_default_timeout(25000)
+page.on("dialog",lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+assert src.count(anchor)==1
+src=src.replace(anchor,"window.qa={acts,propose130,reviewPool110,evidence110,weak141,seal141,send70,unseal70,receive150,packetSize150,fits150,startRun150,category150,exams150,summary150,bundle150,checksum,planView130};"+anchor)
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+def capture(label):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(400)
+  page.screenshot(path=os.environ['DESK_SHOTS']+'/'+label+'-'+sys.argv[1]+'.png')
+assert ev("""async()=>{
+ const limit=18874328;
+ for(const n of [limit-1,limit,limit+1]){
+  let result;try{result=await qa.send70('x'.repeat(n-2))}catch(e){if(n<=limit)throw e}
+  if(n<=limit&&result.packet.length!==qa.packetSize150(n))return false;
+  if(n>limit&&result)return false
+ }return true
+}""")
+print("N3 raw UTF-8 18874327 / 18874328 / 18874329 bytes pass pass refused, AES-GCM encoded lengths checked PASS")

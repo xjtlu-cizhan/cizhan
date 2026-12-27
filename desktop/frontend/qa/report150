@@ -1,0 +1,41 @@
+import os
+page.set_default_timeout(25000)
+page.on("dialog",lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+assert src.count(anchor)==1
+src=src.replace(anchor,"window.qa={acts,propose130,reviewPool110,evidence110,weak141,seal141,send70,unseal70,receive150,packetSize150,fits150,startRun150,category150,exams150,summary150,bundle150,checksum,planView130};"+anchor)
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+def capture(label):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(400)
+  page.screenshot(path=os.environ['DESK_SHOTS']+'/'+label+'-'+sys.argv[1]+'.png')
+ev("""commitStudy(d=>{
+ d.questions[5]=structuredClone(d.questions[4]);d.questions[5].id='dup';
+ d.questions[6].status='AI 草案';d.questions[7].status='待确认';
+ d.attempts=['q0','q1'].map((qid,i)=>({id:'a'+i,questionId:qid,roundId:'mock',result:'wrong',at:Date.now(),answer:['A'],scratch110:'f(x)'}));
+ d.mockReports=[{id:'mock',at:Date.now(),ids:['a0','a1'],points:[1,1],elapsed:5000,title:'微积分 · 导数测试'}]
+});qa.acts.report('mock')""")
+assert ev("['wrong','blank','ungraded','correct','wrong','correct'].map((result,i)=>qa.category150({result,earned80:i==4?1:0,flagged:i==3}))")==[0,1,2,3,4,5]
+x('inspect150');assert 'f(x)' in page.inner_text('#sx')
+x('backReport150');x('remedy150')
+assert page.locator('#picks150 article').count()==5
+x('swap150');assert page.locator('#picks150 article').count()==4
+x('draw150');capture('remedy');x('begin150')
+assert ev("JSON.parse(localStorage['desk40.run']).ids")==['q2','q3','q4','q0','q1']
+for i,answer in enumerate('BAABB'):
+ if i:click('.xanswers [data-id="'+str(i)+'"]')
+ click('[name=examChoice][value='+answer+']')
+x('submit')
+t=page.inner_text('#sx')
+assert '2/2' in t and '1/3' in t,t[:230]
+capture('report')
+x("retest150");scheduled=ev("state.questions.slice(3,5).map(q=>q.notebookReviews)")
+x("retest150");assert all(scheduled) and scheduled==ev("state.questions.slice(3,5).map(q=>q.notebookReviews)")
+x('inspect150')
+click('#sx article details summary');page.fill('#why150_1_0','符号');x('assess150')
+assert ev('state.attempts.length===7&&state.attempts.at(-4).reasons150[0]==="符号"')
+print("N1 categories, swap, AI + duplicate exclusion, 2/2 vs 1/3, idempotent retest, assessment PASS")

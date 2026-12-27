@@ -124,7 +124,8 @@ async function sheet120(doc,group,fresh=false,archive=null){
   })){pdf?.destroy();return}
  }
  const qs=frozen141(s),intro=trace141(s,qs);
- const T=trD,marks=s.marks;
+ const T=trD,marks=s.submitted?{...s.marks}:s.marks;
+ if(s.submitted)for(const {i,a} of result150(s.roundId))marks[i]=a.result;
  let busy=false,live=true,zoom=1,drag=null,pinch=null,selection=null,undo=[],page=s.page,locked=!!s.submitted;
  const opts=T(['浏览','书写','荧光笔','橡皮','框选套索','移动','定位题号'],['Browse','Pen','Highlighter','Eraser','Lasso','Move','Locate']);
  for(const [i,q] of qs.entries())if(!locked&&!s.anchors[i]&&q.origin60?.id===doc&&q.origin60.region)s.anchors[i]=[q.origin60.page,...q.origin60.region.slice(0,2)];
@@ -152,7 +153,7 @@ async function sheet120(doc,group,fresh=false,archive=null){
  }
  function answers(){
   const graded=Object.values(marks).filter(a=>a==='correct'||a==='wrong'),correct=graded.filter(a=>a==='correct').length;
-  side.innerHTML=pickD('anchor120',T('手动定位后点原卷','Pick a number then tap the page'),qs.map((q,i)=>[i,(i+1)+(s.anchors[i]?' · P'+s.anchors[i][0]:' ?')]),$('#anchor120')?.value||0)+
+  side.innerHTML=(locked?summary150(s.roundId):"")+pickD('anchor120',T('手动定位后点原卷','Pick a number then tap the page'),qs.map((q,i)=>[i,(i+1)+(s.anchors[i]?' · P'+s.anchors[i][0]:' ?')]),$('#anchor120')?.value||0)+
   (locked?titleD(correct+' / '+graded.length+' · '+T('未评或未答','Pending / blank')+' '+(qs.length-graded.length)):'')+
   row(locked?primary('again120',T('隐藏答案重练','Retry blind')):primary('submit120',T('交卷','Submit')),locked?'':xn('again120',T('用新版重新开始','Start current edition')),xn('library120',T('资料','Files')))+
   qs.map((q,i)=>boxD(row(xn('locate120','#'+(i+1)+(s.anchors[i]?' · P'+s.anchors[i][0]:' ?'),i),xn('read141',T('题面','Question'),i)),titleD(q.stem||'#'+(i+1)),hint((q.points60||1)+' pt · '+(q.options||[]).map(o=>o.id+'. '+o.text).join(' / ')),

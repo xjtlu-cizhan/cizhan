@@ -1,0 +1,47 @@
+import os
+page.set_default_timeout(25000)
+page.on("dialog",lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+assert src.count(anchor)==1
+src=src.replace(anchor,"window.qa={acts,propose130,reviewPool110,evidence110,weak141,seal141,send70,unseal70,receive150,packetSize150,fits150,startRun150,category150,exams150,summary150,bundle150,checksum,planView130};"+anchor)
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+def capture(label):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(400)
+  page.screenshot(path=os.environ['DESK_SHOTS']+'/'+label+'-'+sys.argv[1]+'.png')
+ev("""commitStudy(d=>{
+ d.settings.suite={sprint:{id:"a",name:"微积分",date:"2030-01-01",goal:85,subject:'高数',minutes:60,scope:"极限"}};
+ d.tasks=[{id:"a1",title:"微积分",lock130:true,date:today(),study100:{sprint:'a',minutes:45,steps:[]}},
+ {id:"b1",title:"线代模考",date:today(),study100:{sprint:'b',minutes:40,steps:[],phase:"mock"}}]
+})""")
+assert ev("qa.exams150()[0].id==='a'&&state.tasks.length===2")
+ev("""window.sim=(n,phase,show=false)=>{
+ const s={id:'b',subject:'线代',name:'线性代数',scope:'极限',minutes:60,date:new Date(Date.parse(today())+86400000*n).toISOString().slice(0,10)};
+ const old=[structuredClone(state.tasks[1])];old[0].study100.phase=phase;
+ if(show)return qa.planView130(s,old,true);
+ const {staged,backlog,gap,slots}=qa.propose130(s,old,true);return [staged.map(t=>t.study100.minutes),staged.map(t=>t.date===today()),gap,backlog.length,slots.map(x=>x.free)]
+}""")
+assert ev("sim(2,'mock')")==[[40],[False],0,0,[15,20]]
+assert ev("sim(2,'chapter')")==[[15,25],[True,False],0,0,[0,35]]
+assert ev("sim(1,'mock')")==[[],[],25,1,[15]]
+before=ev("JSON.stringify(state.tasks)")
+ev("sim(1,'mock',true)");assert '25 min' in page.inner_text('#sx')
+capture('budget-gap');x('exit');assert before==ev("JSON.stringify(state.tasks)")
+ev("sim(2,'mock',true);commitStudy(d=>d.tasks[1].done=true)")
+x('apply130');assert '重新预览' in page.inner_text('#sx') and ev('state.tasks[1].done')
+ev("commitStudy(d=>d.tasks[1].done=false);sim(2,'mock',true)")
+x('apply130');assert ev("state.settings.suite.exams150.length===2")
+x('status150');assert ev("state.settings.suite.sprint.status==='paused'")
+x('status150');assert ev("state.settings.suite.sprint.status==='active'")
+ev("commitStudy(d=>d.tasks[1].done=true)")
+x('undo150');assert ev("state.tasks.length===2&&state.tasks[0].lock130&&state.tasks[1].done")
+x('new150');page.fill('#xn','期末 · 英语');page.fill('#xs','极限');page.fill('#minutes100','60');page.fill('#mock130','40');x('saveSprint')
+capture('plan-preview');x('apply130');capture('exams')
+assert ev("qa.exams150().length===3")
+assert ev("qa.weak141(54)&&!qa.weak141(55)&&!qa.weak141(null)")
+assert ev("[0,1,2,3].map(n=>qa.evidence110([{result:'blank'},{result:'ungraded'},...Array(n).fill({result:'correct'})]).percent)")==[None,None,None,100]
+print('B4 15+25, move, gap, cancel, conflict, undo, pause, resume, add; B2 threshold PASS')

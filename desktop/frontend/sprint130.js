@@ -1,82 +1,203 @@
 workLinks.push(['center130','冲刺中心','Sprint'],['ai130','学习助手','AI study']);
 const sprintRowsD=s=>state.tasks.filter(t=>s?.id&&t.study100?.sprint===s.id);
-const examTopicsD=s=>tokensD(s?.scope),scopeQsD=s=>qD().filter(q=>!examTopicsD(s).length||examTopicsD(s).some(k=>[q.subject,q.chapter,...topics(q)].includes(k)));
-const pinnedD=t=>t.done||t.lock130||t.study100?.steps?.some(s=>s.done);
-function propose130(s,old,carry=false){
- const T=trD,n=daysRemaining(s.date),scope=examTopicsD(s),bank=scopeQsD(s);
- const pool=new Set(bank.map(q=>q.id)),wrong=mistakeEntries().filter(r=>pool.has(r.q.id)&&!masteredQuestion(r.q)).map(r=>r.q);
- const fixed=old.filter(pinnedD),minutes=t=>t.study100?.minutes||s.minutes;
- const slots=Array.from({length:Math.max(n,0)},(_,i)=>({date:shiftDay(today(),i),free:s.minutes}));
- let gap=0;
- for(const t of fixed){const slot=slots.find(x=>x.date===t.date);if(slot){slot.free-=minutes(t);if(slot.free<0){gap-=slot.free;slot.free=0}}}
- const staged=[],units=[];
- function make(name,time,target,phase='chapter'){
-  const row=task100(s.name+' · '+name,'',{sprint:s.id,priority:phase==='wrong'?3:2,target,phase,minutes:time,steps:[]});
-  units.push(row)
+function exams150(p=settings()){
+ return p.exams150|| (p.sprint?[{...p.sprint,id:p.sprint.id||'legacy150'}]:[])
+}
+function saveExam150(d,s){
+ const p=d.settings.suite??={};
+ p.exams150=[...exams150(p).filter(a=>a.id!==s.id),s];
+ p.sprint=s
+}
+const active150=s=>!s.status||s.status==='active';
+const examTopicsD=s=>tokensD(s?.scope),scopeQsD=s=>{
+ const keys=examTopicsD(s);
+ return qD().filter(q=>(!s.subject||q.subject===s.subject)&&(!keys.length||keys.some(k=>[q.subject,q.chapter,...topics(q)].includes(k))))
+};
+function examFor150(qs){
+ const group=qs[0]?.set52?.id;
+ const candidates=exams150().filter(s=>active150(s)&&s.paper===group&&group&&qs.every(q=>q.set52?.id===group));
+ return candidates.length===1?candidates[0].id:undefined
+}
+const pinnedD=t=>t.done||t.lock130||t.started150||state.activeSession?.taskId===t.id||t.study100?.steps?.some(s=>s.done);
+const minutes150=t=>+t.study100?.minutes||+exams150().find(x=>x.id===t.study100?.sprint)?.minutes||45;
+const occupied150=t=>t.study100&&(pinnedD(t)||!exams150().some(e=>e.id===t.study100.sprint&&!active150(e)));
+const budget150=(date,p=settings())=>p.days150?.[date]??p.minutes150??p.sprint?.minutes??45;
+function agenda150(){
+ const T=trD,s=exams150(),active=get('run'),draft=listD('sheets120').filter(x=>!x.submitted).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+ const resume=active?primary('examOpen',T('继续模考','Resume exam')+' · '+(active.i+1)):draft?primary('resume120',T('继续原卷','Resume paper')+' · P'+draft.page,draft.id):'';
+ if(!s.length)return resume;
+ const daily=state.tasks.filter(t=>occupied150(t)&&t.date===today()),used=sum80(daily.map(minutes150)),budget=budget150(today()),next=daily.find(t=>!t.done);
+ return '<div class="budget150">'+resume+xn('center130',T('今日安排 ','Today ')+used+' / '+budget+' min'+(used>budget?' ⚠ +'+(used-budget):''))+(next?xn('openLinked',next.title,next.id):'')+'</div>'
+}
+function propose130(s,old,carry=false,days=settings().days150||{},limit=12){
+ const T=trD,n=daysRemaining(s.date),bank=scopeQsD(s),scope=examTopicsD(s);
+ const pool=new Set(bank.map(q=>q.id)),wrong=mistakeEntries().filter(r=>pool.has(r.q.id)&&!masteredQuestion(r.q)).map(r=>r.q.id);
+ const fixed=old.filter(pinnedD),units=[],staged=[],backlog=[];
+ const slots=Array.from({length:Math.max(n,0)},(_,i)=>{
+  const date=shiftDay(today(),i),max=days[date]??s.minutes;
+  return {date,max,free:max,by:new Map()}
+ });
+ const byDate=new Map(slots.map(r=>[r.date,r])),taken=new Set();
+ function charge(t,slot){
+  if(!slot||taken.has(t.id))return;
+  const key=t.study100.sprint===s.id?s.name:exams150().find(x=>x.id===t.study100.sprint)?.name||t.title;
+  slot.by.set(key,(slot.by.get(key)||0)+minutes150(t));slot.free-=minutes150(t);taken.add(t.id)
  }
- if(carry)units.push(...old.filter(t=>!pinnedD(t)).map(t=>structuredClone(t)));
+ for(const t of state.tasks)if(occupied150(t)&&(t.study100.sprint!==s.id||pinnedD(t)))charge(t,byDate.get(t.date));
+ for(const t of fixed)charge(t,byDate.get(t.date));
+ let gap=sum80(slots.map(r=>Math.max(0,-r.free)));
+ function make(name,time,target,phase='chapter'){
+  units.push(task100(s.name+' · '+name,'',{sprint:s.id,priority:phase==='wrong'?3:2,target,phase,minutes:time,steps:[]}))
+ }
+ if(carry)units.push(...structuredClone([...old.filter(t=>!pinnedD(t)),...(s.backlog||[])]));
  else{
-  make(T('考前回顾 · 公式和错因','Final review'),Math.min(30,s.minutes),s.doc?['doc',s.doc]:['review',''],'final');
   make(T('完整模考','Full mock'),s.mockMinutes,s.paper?['mock',s.paper]:['build',s.scope],'mock');
-  if(wrong.length)make(T('优先错题','Priority mistakes')+' × '+wrong.length,wrong.length*4,['errors',wrong.map(q=>q.id)],'wrong');
+  if(wrong.length)make(T('优先错题','Priority mistakes'),Math.min(limit,wrong.length)*4,['errors',wrong.slice(0,limit)],'wrong');
   for(const k of scope.length?scope:set(bank.flatMap(topics)).slice(0,32)){
-   const qty=bank.filter(q=>[q.subject,q.chapter,...topics(q)].includes(k)).length,count=Math.min(12,qty);
-   make(k+' · '+count+T(' 题',' questions'),Math.max(10,count*4),count?['scope',k]:s.doc?['doc',s.doc]:['scope',k])
+   const ids=bank.filter(q=>[q.subject,q.chapter,...topics(q)].includes(k)).slice(0,limit).map(q=>q.id);
+   if(ids.length)make(k,ids.length*4,['errors',ids]);
+   else make(k,10,s.doc?['doc',s.doc]:['scope',k])
+  }
+  make(T('考前回顾 · 公式和错因','Final review'),Math.min(30,s.minutes),s.doc?['doc',s.doc]:['review',''],'final')
+ }
+ for(const t of units.sort((a,b)=>Number(b.study100.phase==='mock')-Number(a.study100.phase==='mock'))){
+  const f=t.study100,continuous=f.phase==='mock'||f.target?.[0]==='mock'||f.continuous;
+  let left=minutes150(t),part=0,items=f.target?.[0]==='errors'?f.target[1].slice(0,limit):null;
+  if(items&&items.length<f.target[1].length)left=Math.ceil(left*items.length/f.target[1].length);
+  const choices=f.phase==='final'?[...slots].reverse():slots;
+  function cut(minutes,date){
+   const item=structuredClone(t),g=item.study100;
+   if(part++)item.id=uid();
+   Object.assign(g,{sprint:s.id,minutes,over:false,origin150:f.origin150||t.id,reason150:!date?T('未排','Unscheduled'):minutes<left||part>1?T('按空档拆分','Split to fit'):date!==(t.date||today())?T('移至可用日','Moved to fit'):T('可安排','Available')});
+   if(items)g.target=['errors',items.splice(0,minutes===left?items.length:Math.floor(items.length*minutes/left))];
+   item.date=date;left-=minutes;return item
+  }
+  for(const slot of choices){
+   if(slot.free<=0||continuous&&slot.free<left)continue;
+   if(items&&items.length&&slot.free<left&&items.length*slot.free<left)continue;
+   const item=cut(Math.min(slot.free,left),slot.date);
+   staged.push(item);charge(item,slot);if(!left)break
+  }
+  if(left){
+   gap+=Math.max(0,left-Math.max(0,...slots.map(r=>r.free)));
+   backlog.push(cut(left,''))
   }
  }
- for(const t of units.sort((a,b)=>['final','mock','wrong','chapter'].indexOf(a.study100.phase)-['final','mock','wrong','chapter'].indexOf(b.study100.phase))){
-  const {phase,target}=t.study100,cost=minutes(t);
-  let candidates=phase==='final'?slots.slice(-1):phase==='mock'?slots.slice(0,-1).reverse():slots.slice(0,-1);
-  let at=candidates.find(x=>x.free>=cost)||candidates.slice().sort((a,b)=>b.free-a.free)[0];
-  if(!at){gap+=cost;t.date=today();t.study100.over=true}
-  else{t.date=at.date;t.study100.over=cost>at.free;gap+=Math.max(0,cost-at.free);at.free=Math.max(0,at.free-cost)}
-  t.study100.sprint=s.id;staged.push(t)
- }
- return {fixed,staged:staged.sort((a,b)=>a.date.localeCompare(b.date)),gap}
+ return {fixed,staged:staged.sort((a,b)=>a.date.localeCompare(b.date)),gap,backlog,slots}
 }
-function planView130(s,old,carry){
- const T=trD,{fixed,staged,gap}=propose130(s,old,carry);
+const fingerprint150=()=>JSON.stringify([today(),state.tasks,exams150(),settings().days150,state.activeSession?.taskId]);
+function planView130(s,old,carry,days={...settings().days150},limit=12){
+ const T=trD,{fixed,staged,gap,backlog,slots}=propose130(s,old,carry,days,limit),before=fingerprint150();
+ const line=t=>boxD(hint((t.date||'—')+' · '+t.study100.minutes+' min · '+t.study100.reason150),titleD(t.title));
  panel(T('重排预览','Plan preview'),titleD(T('时间缺口','Time shortfall')+' · '+gap+' min')+hint(T('保留完成、已开始或锁定任务','Completed, started or locked tasks kept')+' · '+fixed.length)+
- row(primary('apply130',T('确认安排','Apply')),xn('sprint',T('修改条件','Edit')))+
- staged.map(t=>boxD(hint(t.date+' · '+t.study100.minutes+' min'+(t.study100.over?' ⚠':'')),titleD(t.title))).join(''),'preview130');
+ row(primary('apply130',T('确认安排','Apply')),xn('change150',T('修改条件','Edit')),xn('exit',T('取消','Cancel')))+
+ gridD(fieldD('day150',T('单日覆盖','Override date'),today(),'date'),fieldD('available150',T('当日分钟','Minutes'),days[today()]??s.minutes,'number'),fieldD('cut150',T('每组题量上限','Max per group'),limit,'number'))+xn('retry150',T('更新预览','Refresh'))+
+ (backlog.length?titleD(T('未排任务','Unscheduled'))+backlog.map(line).join(''):'')+
+ slots.map(a=>hint(a.date+' · '+(a.max-a.free)+' / '+a.max+' min '+[...a.by].map(([k,m])=>k+' '+m).join(' · ')+(a.free<0?' ⚠':''))).join('')+staged.map(line).join(''),'preview130');
+ $('#day150').onchange=()=>$('#available150').value=days[valD('day150')]??s.minutes;
+ acts.change150=()=>editExam150(s);
+ acts.retry150=()=>{
+  const date=valD('day150'),m=+valD('available150'),k=+valD('cut150');
+  if(!date||![m,k].every(Number.isInteger)||m<0||m>1440||k<1||k>200)return note(T('核对日期与分钟','Invalid date or minutes'));
+  planView130(s,sprintRowsD(s),carry,{...days,[date]:m},k)
+ };
  acts.apply130=()=>{
-  const replace=new Set(old.filter(t=>!pinnedD(t)).map(t=>t.id));
-  if(storeData(d=>{d.tasks=d.tasks.filter(t=>!replace.has(t.id)||pinnedD(t));const keep=new Set(d.tasks.map(t=>t.id));d.tasks.push(...staged.filter(t=>!keep.has(t.id)));(d.settings.suite??={}).sprint=s})){render();acts.center130()}
+  if(before!==fingerprint150()){acts.center130();return note(T('计划已变化，请重新预览','Plan changed. Preview again.'))}
+  const movable=old.filter(t=>!pinnedD(t)),replace=new Set(movable.map(t=>t.id));
+  if(storeData(d=>{
+   const p=d.settings.suite??={};
+   p.undo150={id:s.id,old:movable,after:staged,backlog:s.backlog||[],days:p.days150,minutes:p.minutes150,previous:exams150(p).find(e=>e.id===s.id),selected:p.sprint};
+   d.tasks=d.tasks.filter(t=>!replace.has(t.id)||pinnedD(t));d.tasks.push(...staged);
+   p.minutes150=s.minutes;p.days150=days;
+   saveExam150(d,{...s,status:'active',backlog})
+  })){render();acts.center130()}
  }
 }
+acts.undo150=()=>{
+ const u=settings().undo150;if(!u)return;
+ const after=new Map(u.after.map(t=>[t.id,t])),touched=new Set();
+ if(storeData(d=>{
+  d.tasks=d.tasks.filter(t=>{
+   const a=after.get(t.id);if(!a)return true;
+   if(!pinnedD(t)&&JSON.stringify(t)===JSON.stringify(a))return false;
+   touched.add(a.study100.origin150||a.id);return true
+  });
+  const ids=new Set(d.tasks.map(t=>t.id));
+  d.tasks.push(...u.old.filter(t=>!ids.has(t.id)&&!touched.has(t.study100.origin150||t.id)));
+  const p=d.settings.suite;
+  if(u.previous)saveExam150(d,{...u.previous,backlog:u.backlog.filter(t=>!touched.has(t.study100.origin150||t.id))});
+  else if(!touched.size){p.exams150=exams150(p).filter(e=>e.id!==u.id);p.sprint=u.selected}
+  p.days150=u.days;p.minutes150=u.minutes;delete p.undo150
+ })){render();acts.center130()}
+};
+
 const openPlan130=acts.openLinked;
 acts.openLinked=id=>{
  const t=state.tasks.find(t=>t.id===id),[kind,v]=t?.study100?.target||[];
+ if(t?.study100?.sprint&&!pinnedD(t)&&!storeData(d=>{d.tasks.find(a=>a.id===id).started150=now()}))return;
  if(kind==='mock')return acts.timed60(v);
  if(kind==='doc')return acts.file120(v);
  if(kind==='errors')return groupD(t.title,v.map(queryQ).filter(Boolean));
- if(kind==='review')return acts.review110('2');
- if(kind==='build')return blueprint110({...sample110,scope:v});
+ if(kind==='review'){
+  const e=exams150().find(s=>s.id===t.study100.sprint);
+  if(e){
+   const ids=new Set(scopeQsD(e).map(q=>q.id)),items=reviewPool110('2').filter(x=>ids.has(x.q.id));
+   return panel(e.name,items.map(x=>questionButton(x.q)).join('')||emptyD(),'scope130')
+  }
+  return acts.review110('2')
+ }
+ if(kind==='build')return blueprint110({...sample110,scope:v,sub:exams150().find(s=>s.id===t.study100?.sprint)?.subject||''});
  return openPlan130(id)
 };
-acts.sprint=async()=>{
- sprint();
+acts.sprint=()=>editExam150(settings().sprint||{});
+acts.new150=()=>editExam150({});
+async function editExam150(item){
+ const s={date:shiftDay(today(),7),name:'',scope:'',minutes:budget150(''),...item};
+ if(item.id&&settings().minutes150)s.minutes=settings().minutes150;
+ sprint(s);
+ const remove=$('[data-x="clearSprint"]',dlg);remove.hidden=!item.id;remove.textContent=trD('归档考试','Archive');
+
  const target=$('#minutes100');if(!target)return;
- const s=settings().sprint||{},gs=groups60(),T=trD;
+ const gs=groups60(),T=trD;
+ target.dataset.exam=item.id||'';
+ target.parentElement.insertAdjacentHTML('beforebegin',pickD('subject150',T('学科','Subject'),[['',T('全部学科','All subjects')],...set(qD().map(q=>q.subject)).map(k=>[k,k])],s.subject)+hint(T('每日分钟为全部考试共享预算。练习按每题 4 分钟估算，可在预览缩减。','Daily minutes are shared. Practice estimate is 4 min per question.')));
+
  target.parentElement.insertAdjacentHTML('afterend',gridD(fieldD('goal130',T('目标得分率 %','Target %'),s.goal||'','number'),fieldD('mock130',T('模考分钟','Mock minutes'),s.mockMinutes||120,'number'),pickD('exam130',T('模考试卷','Mock paper'),[['',T('智能组卷','Build exam')],...gs.map(g=>[g.id,g.name])],s.paper),pickD('doc130',T('复习资料','Reading'),[['','—']],'')));
  const select=$('#doc130');for(const d of await catalog60())select.add(new Option(d.name,d.id,false,s.doc===d.id))
 };
 acts.saveSprint=()=>{
- const former=settings().sprint,s={id:former?.id||uid(),name:valD('xn'),scope:valD('xs'),date:valD('xd'),minutes:+valD('minutes100'),goal:+valD('goal130'),mockMinutes:+valD('mock130'),paper:valD('exam130'),doc:valD('doc130')};
+ const former=exams150().find(e=>e.id===$('#minutes100').dataset.exam),s={...former,id:former?.id||uid(),subject:valD('subject150'),name:valD('xn'),scope:valD('xs'),date:valD('xd'),minutes:+valD('minutes100'),goal:+valD('goal130'),mockMinutes:+valD('mock130'),paper:valD('exam130'),doc:valD('doc130')};
+ const subjects=set(scopeQsD(s).map(q=>q.subject).filter(Boolean));
+ if(!s.subject&&subjects.length>1&&s.scope)return note(trD('范围跨学科，请选择学科','Select a subject for this scope'));
+ if(!s.subject&&subjects.length===1)s.subject=subjects[0];
  if(!s.name||!s.date||daysRemaining(s.date)<1||daysRemaining(s.date)>730||![s.minutes,s.mockMinutes].every(v=>Number.isInteger(v)&&v>=5&&v<=1440)||s.goal<0||s.goal>100)return note(trD('请核对考试、分钟与目标','Check exam, minutes and target'));
  planView130(s,sprintRowsD(former),false)
 };
+acts.switch150=id=>{const s=exams150().find(e=>e.id===id);if(s&&storeData(d=>saveExam150(d,s))){render();acts.center130()}};
+acts.status150=status=>{
+ const s=settings().sprint;if(!s)return;
+ if(storeData(d=>saveExam150(d,{...s,status}))){render();acts.center130()}
+};
+acts.clearSprint=()=>acts.status150('archived');
 acts.center130=()=>{
- const T=trD,s=settings().sprint;
+ const T=trD,s=exams150().find(e=>e.id===settings().sprint?.id)||exams150()[0];
  if(!s)return acts.sprint();
- const rows=sprintRowsD(s),scoped=scopeQsD(s),ids=new Set(scoped.map(q=>q.id)),logs=state.attempts.filter(a=>ids.has(a.questionId)&&gradedD(a));
- const seen=new Set(logs.map(a=>a.questionId)),missed=mistakeEntries().filter(m=>ids.has(m.q.id)&&!masteredQuestion(m.q));
+ const rows=sprintRowsD(s),scoped=scopeQsD(s),ids=new Set(scoped.map(q=>q.id));
+ const reports=listD('mockReports').filter(m=>m.exam150===s.id&&!m.follow150),rounds=new Set(reports.map(m=>m.id));
+ const logs=state.attempts.filter(a=>ids.has(a.questionId)&&(rounds.has(a.roundId)||a.exam150===s.id)&&gradedD(a)&&a.errorClass150!=='word');
+ const seen=new Set(logs.map(a=>a.questionId)),missed=scoped.filter(q=>logs.filter(a=>a.questionId===q.id).at(-1)?.result==='wrong').map(q=>({q}));
+ const unassigned=listD('mockReports').filter(m=>!m.exam150&&!m.follow150);
+ acts.claim150=id=>{if(confirm(T('将这份模考归入 ','Assign this exam to ')+s.name+'?')&&storeData(d=>{const m=d.mockReports.find(m=>m.id===id);if(!m.exam150)m.exam150=s.id}))acts.center130()};
  const weak=nodesD().filter(n=>{const setN=new Set(nodeQsD(n).map(q=>q.id)),p=evidence110(logs.filter(a=>setN.has(a.questionId))).percent;return weak141(p)});
- const last=listD('mockReports').slice().reverse().find(m=>m.ids.some(i=>logs.some(a=>a.id===i))),score=last&&score50(last);
- panel(s.name,gridD(xn('sprint',T('剩余天数','Days left')+' · '+daysRemaining(s.date)),xn('sprint',T('目标','Target')+' · '+(s.goal?s.goal+'%':'—')),
+ const last=reports.sort((a,b)=>a.at-b.at).at(-1),score=last&&score50(last);
+ panel(s.name,row(...exams150().map(e=>xn('switch150',e.name+(active150(e)?'':e.status==='paused'?T(' · 暂停',' · Paused'):T(' · 归档',' · Archived')),e.id)),primary('new150',T('添加考试','Add exam')))+
+ row(active150(s)?xn('status150',T('暂停','Pause'),'paused'):xn('status150',T('恢复','Restore'),'active'),s.status!=='archived'?xn('status150',T('归档','Archive'),'archived'):'',settings().undo150?xn('undo150',T('撤销最近重排','Undo last plan')):'')+
+ hint((s.subject||s.scope||s.name)+' · '+rows.filter(t=>t.done).length+'/'+rows.length+T(' 项完成 · 未排 ',' tasks · unscheduled ')+(s.backlog?.length||0))+
+ (unassigned.length?'<details><summary>'+T('待认领模考','Unassigned exams')+' · '+unassigned.length+'</summary>'+row(...unassigned.map(m=>xn('claim150',m.title+' · '+day(m.at),m.id)))+'</details>':'')+
+ gridD(xn('sprint',T('剩余天数','Days left')+' · '+daysRemaining(s.date)),xn('sprint',T('目标','Target')+' · '+(s.goal?s.goal+'%':'—')),
  xn(last?'report':'paper',T('最近模考','Latest mock')+' · '+(score?(score.toDo?T('待评','Pending'):score.total+'/'+score.max):'—'),last?.id),
  xn('scope130',T('范围完成','Scope covered')+' · '+(scoped.length?seen.size+'/'+scoped.length:'—')),xn('miss130',T('错题','Mistakes')+' · '+missed.length),xn('weak130',T('薄弱节点','Weak topics')+' · '+weak.length))+
- row(primary('replan130',T('重排预览','Replan')),xn('sprint',T('编辑考试','Edit exam')),s.doc?xn('file120',T('资料','Materials'),s.doc):'',s.paper?xn('timed60',T('模考','Mock'),s.paper):'')+
+ row(active150(s)?primary('replan130',T('重排预览','Replan')):'',xn('sprint',T('编辑考试','Edit exam')),s.doc?xn('file120',T('资料','Materials'),s.doc):'',s.paper?xn('timed60',T('模考','Mock'),s.paper):'')+
  rows.sort((a,b)=>a.date.localeCompare(b.date)).map(t=>boxD(hint(t.date+' · '+(t.study100.minutes||s.minutes)+' min'+(t.study100.over?' ⚠':'')),titleD(t.title),row(xn('openLinked',T('学习','Start'),t.id),xn('lock130',t.lock130?T('解锁','Unlock'):T('锁定','Lock'),t.id),xn('done130',t.done?'✓':T('完成','Done'),t.id)))).join(''),'center130');
  acts.replan130=()=>planView130({...s,mockMinutes:s.mockMinutes||120},rows,true);
  acts.scope130=()=>panel(s.scope||s.name,row(...scoped.map(q=>xn('detail110',(seen.has(q.id)?'✓ ':'')+q.stem.slice(0,48),q.id)))||emptyD(),'scope130');
