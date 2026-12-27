@@ -14,6 +14,18 @@ def install():
         activity.write_text(code)
     for java in src.glob('*.java'):shutil.copyfile(java,activity.parent/java.name)
     s=manifest.read_text()
+    # WebView renders our text. AndroidX's optional downloadable emoji font
+    # keeps a provider dependency on GMS during startup. A provider restart
+    # then kills the activity on Android 14 (REASON_DEPENDENCY_DIED).
+    if 'androidx.emoji2.text.EmojiCompatInitializer' not in s:
+        s=s.replace('</application>','''<provider xmlns:tools="http://schemas.android.com/tools"
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false" tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove"/>
+        </provider>
+    </application>''')
+        manifest.write_text(s)
     if 'com.cizhan.campusdesk.StudyVoice' not in s:
         s=s.replace('<application','''<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>

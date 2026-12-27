@@ -1,0 +1,60 @@
+import os
+page.set_default_timeout(25000)
+page.on("dialog",lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+assert src.count(anchor)==1
+src=src.replace(anchor,"window.qa={acts,propose130,reviewPool110,evidence110,weak141,seal141,send70,unseal70,receive150,packetSize150,fits150,startRun150,category150,exams150,summary150,bundle150,checksum,planView130};"+anchor)
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+def capture(label):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(400)
+  page.screenshot(path=os.environ['DESK_SHOTS']+'/'+label+'-'+sys.argv[1]+'.png')
+ev("""commitStudy(d=>{d.questions.push(...d.questions.map((q,i)=>({...q,id:'r'+i})))});
+ const qs=state.questions,at=Date.now();
+ qa.startRun150({id:'timed',start:at,end:at+3600000,title:'英语阅读 · 期末模拟',ids:qs.map(q=>q.id),a:qs.map(()=>['B']),points:qs.map(()=>1),spent:qs.map(()=>1000),i:13,flags:[0]},qs)""")
+x('exit')
+ev("""commitStudy(d=>d.inkPages=[{exam:'timed',id:JSON.stringify(['r5','答题','timed']),kind:'答题',questionId:'r5',pages:[[{points:[[0,1],[1,1]]}]]}]);
+ localStorage.setItem('desk40.scratch100.'+JSON.stringify(['timed','r5']),JSON.stringify('x=1'));
+ window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+ if(cmd==='open_pair'){window.packet=args.packet;return '192.168.1.9:18500'}
+ if(cmd==='poll_pair')return {pin:'123456',ready:!!args.approve,offset:0,total:packet.length};
+ if(cmd==='stop_nearby')window.stopped=true
+ }};Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>window.pair=v}})""")
+x('connect140');x('send150');page.wait_for_selector('[data-x=pair150]');capture('send')
+x('pair150');x('copy140');x('approve140')
+info=ev("[pair,packet,JSON.parse(localStorage['desk40.run']).end]")
+x('connect140');page.wait_for_function('!!window.stopped')
+page=b.new_page(viewport={'width':390,'height':844},locale='zh-CN',timezone_id='Asia/Shanghai')
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.on("pageerror",err);page.on('dialog',lambda d:d.accept());page.set_default_timeout(30000)
+page.goto(app_url);page.wait_for_selector('.xplan');ev=page.evaluate
+ev("""([code,pack])=>{window.pair=code;window.packet=pack;window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+ if(cmd==='pair_block'){const i=args.request.offset;if(i&&!window.retry){window.retry=true;throw Error('interrupted')}return packet.length+':'+packet.slice(i,i+2048)}
+ throw Error('unsupported')
+ }}}""",info[:2])
+def receive():
+ x('connect140');page.fill('#pairD',info[0]);x('join140');page.wait_for_selector('.sx-receive150')
+receive();assert ev('window.retry&&!(state.examPapers150||[]).length')
+capture('receive');x('accept150')
+assert ev("JSON.parse(localStorage['desk40.run']).end")==info[2]
+assert ev("state.inkPages[0].exam==='timed'&&JSON.parse(localStorage['desk40.run']).i===13&&JSON.parse(localStorage['desk40.run']).a[13][0]==='B'")
+x('exit');receive();assert '已接收相同版本' in page.inner_text('#sx')
+assert ev("state.examPapers150.length===1")
+x('exit')
+ev("""window.read=async()=>{const x=await qa.unseal70(packet,pair.split('|')[2]);x.data.timer.a[1]=['A'];x.hash=await qa.checksum(JSON.stringify(x.data));return x};""")
+ev("read().then(x=>qa.receive150(x))");assert '答案差异 1' in page.inner_text('#sx')
+x('both150');assert ev('state.saved150.length===1')
+x('exit');ev('qa.acts.examOpen()');x('submit')
+assert ev("state.attempts.filter(a=>a.roundId==='timed').length===16")
+x('exit');receive()
+assert '已交卷' in page.inner_text('#sx') and not page.locator('[data-x=accept150]').count()
+assert ev("!localStorage['desk40.run']&&state.mockReports.length===1")
+assert ev("qa.unseal70(packet,'A'.repeat(22)).then(()=>false,()=>true)")
+assert ev("read().then(x=>qa.receive150({...x,hash:'bad'})).then(()=>false,()=>true)")
+x('exit');x('connect140');page.fill('#pairD',info[0].replace(info[0].split('|')[3],'1'));x('join140')
+assert '过期' in page.inner_text('#sx')
+print('N3 AES-GCM two isolated stores, revoke, interrupt, retry, Q14, deadline, ink, duplicate, conflict, old draft, bad code/hash, expiry PASS')

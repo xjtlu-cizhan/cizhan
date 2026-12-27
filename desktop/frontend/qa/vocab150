@@ -1,0 +1,35 @@
+import os
+page.set_default_timeout(25000)
+page.on("dialog",lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+assert src.count(anchor)==1
+src=src.replace(anchor,"window.qa={acts,propose130,reviewPool110,evidence110,weak141,seal141,send70,unseal70,receive150,packetSize150,fits150,startRun150,category150,exams150,summary150,bundle150,checksum,planView130};"+anchor)
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+def capture(label):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(400)
+  page.screenshot(path=os.environ['DESK_SHOTS']+'/'+label+'-'+sys.argv[1]+'.png')
+import fitz
+before=ev("JSON.stringify(state.attempts)")
+for i in range(2):
+ with fitz.open() as pdf:
+  p1=pdf.new_page();p1.insert_text((50,105),['The matrix is symmetric.','This matrix is diagonal.'][i])
+  pdf.save(str(work/f'source{i}.pdf'))
+ x('library120')
+ with page.expect_file_chooser() as f:x('import120')
+ f.value.set_files(str(work/f'source{i}.pdf'));page.wait_for_selector('#tokens60 button')
+ click('#tokens60 [data-id=matrix]');click('#collect50')
+ page.keyboard.press('Escape')
+ if not i:x('exit')
+assert ev("state.words.filter(w=>w.word==='matrix').length===1&&state.words.find(w=>w.word==='matrix').contexts120.length===2")
+x('vocab150');assert '______' in page.inner_text('#sx')
+page.fill('#guess150_0','matrix');x('check150');capture('vocabulary');click('[data-x=rate150][data-id="0:3"]')
+assert ev("!!state.words.find(w=>w.word==='matrix').memoryCard")
+assert ev("JSON.stringify(state.attempts)")==before
+x('jump120');page.wait_for_selector('#tokens60 [data-id=matrix]')
+assert 'diagonal' in page.inner_text('#tokens60')
+print('N4 two PDFs, one progress, source-specific cloze, FSRS, source return, no score changes PASS')

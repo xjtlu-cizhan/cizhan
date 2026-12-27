@@ -58,8 +58,8 @@ function todayLayout(main){
  const greeting=hour<12?t90('早上好','Good morning'):hour<18?t90('下午好','Good afternoon'):t90('晚上好','Good evening');
  const mistakes=mistakeEntries().filter(deskReviewDue).length;
  const due=words().filter(w=>Number.isFinite(wordFirstAt(w))&&!masteredWord(w)&&(w.nextReviewAt?w.nextReviewAt<=now():w.nextReview<=today())).length;
- const tasks=state.tasks.filter(t=>!t.done&&t.date<=today()).sort((a,b)=>deadline(a)-deadline(b));
- const sprint=exam&&daysRemaining(exam.date)>=0?exam:null;
+ const tasks=state.tasks.filter(t=>!t.done&&t.date<=today()&&(!t.study100||occupied150(t))).sort((a,b)=>deadline(a)-deadline(b));
+ const sprint=exam&&active150(exam)&&daysRemaining(exam.date)>=0?exam:null;
  const suggested=Math.max(0,goals[0]-v[0]-Math.max(0,due-goals[1]));
  const minute=Math.floor(focusSlices().reduce((s,r)=>s+r.ms,0)/60000);
  $('small',hero).textContent=(innerWidth<=700?today().slice(5)+'　':'')+greeting+t90('，今日进度',' · Daily goal');
@@ -78,7 +78,7 @@ function todayLayout(main){
   sprint?t90('距考试 '+daysRemaining(sprint.date)+' 天',daysRemaining(sprint.date)+' days until exam'):'',
   t90('建议再学 '+suggested+' 个新词','Try '+suggested+' new words')
  ].filter(Boolean);
- const agenda='<section class="agenda100">'+brief(tasks.length?'task50':'plan','list',t90('待办','Tasks')+' · '+tasks.length,tasks[0]?.title||t90('安排学习任务','Plan a session'),tasks[0]?.id)+
+ const agenda=agenda150()+'<section class="agenda100">'+brief(tasks.length?'task50':'plan','list',t90('待办','Tasks')+' · '+tasks.length,tasks[0]?.title||t90('安排学习任务','Plan a session'),tasks[0]?.id)+
  brief('sprint','schedule',t90('最近考试','Next exam'),sprint?sprint.name+' · '+sprint.date:t90('设置考试日期','Set a date'))+'</section>';
  const advice=get('hideAdvice')===today()?'':'<section class="advice100"><div class="section90"><strong>'+t90('今日建议','For today')+'</strong>'+xn('hideAdvice',t90('收起','Dismiss'))+'</div><p>'+E(text.join(' · '))+'</p></section>';
  const intro=get('seen100')||state.attempts.length?'':'<div class="intro100">'+xn('welcome100',t90('新手指南','Get started'))+xn('skipIntro',t90('跳过','Skip'))+'</div>';

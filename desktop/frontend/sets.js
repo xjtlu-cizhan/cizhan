@@ -107,12 +107,13 @@ acts.submit52=id=>{
  if(!confirm('提交 '+done.length+' 题？剩余 '+(rows.length-done.length)+' 题不计入记录。'))return;
  const roundId=uid(),t=now(),worked=activeWork?.stop()||[];
  if(!storeData(d=>{
-  const keys=new Set();
+  const keys=new Set(),roster141=seal141(rows.map(r=>r.q),roundId,d.media141??=[]);
+  (d.examPapers150??=[]).push({id:roundId,group150:id,roster141,at:t});
   for(const r of done){
    const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
    const a={id:uid(),scratch110:get('scratch100.'+JSON.stringify([id,q.id]),''),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
    const inkScope=paperInkScope(q,id);
-   window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;
+   window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;roster141[r.i].attempt141=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';
    keys.add(inkKey(q.id,'答题',inkScope))
   }
@@ -128,7 +129,7 @@ function results52(id,rows){
  const y=mode==='result52'?dlg.scrollTop:0;
  acts.recalc80=()=>results52(id,rows);
  const time=rows.flatMap(r=>attempts.get(r.attempt)?.studyRanges||[]).reduce((s,x)=>s+x.end-x.start,0);
- panel('题组复盘',hint('用时 '+clock(Math.round(time/1000))+' · '+'已得 '+rows.reduce((n,r)=>n+earned80(attempts.get(r.attempt),r.q.points60||1),0)+' / 全卷 '+rows.reduce((n,r)=>n+(r.q.points60||1),0)+' 分 · 待自评暂计零分')+row(xn('history60','历次成绩',id))+hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
+ panel('题组复盘',summary150(attempts.get(rows.find(r=>r.attempt)?.attempt)?.roundId)+hint('用时 '+clock(Math.round(time/1000))+' · '+'已得 '+rows.reduce((n,r)=>n+earned80(attempts.get(r.attempt),r.q.points60||1),0)+' / 全卷 '+rows.reduce((n,r)=>n+(r.q.points60||1),0)+' 分 · 待自评暂计零分')+row(xn('history60','历次成绩',id))+hint('答对 '+tally('correct')+' · 答错 '+wrong.length+' · 待自评 '+tally('ungraded')+' · 未答 '+rows.filter(r=>!r.attempt).length)+
  analysis70(rows.map(r=>attempts.get(r.attempt)||{result:'blank',questionId:r.q.id}))+
  row(primary('openSet52','再练整组',id),wrong.length?xn('retry52','只练错题'):'')+
  rows.map(({q,i,attempt})=>{

@@ -1,0 +1,176 @@
+// A result is a view over attempts, not a second set of scores.
+portableCollections.push('examPapers150');
+const signature150=q=>signature({...q,images:bankImages(q)});
+const source150=id=>listD('sheets120').find(s=>s.roundId===id&&s.archive)||listD('examPapers150').find(s=>s.id===id);
+const stateNames150=()=>trD(['错误','未答','待评','答对但存疑','部分得分','正确'],['Wrong','Blank','Pending','Unsure','Partial','Correct']);
+function category150(a){
+ if(a.result==='blank')return 1;
+ if(!gradedD(a))return 2;
+ if(a.result==='wrong')return a.earned80>0?4:0;
+ return a.flagged||uncertain80(a)?3:5
+}
+function result150(id){
+ const src=source150(id),qs=src?.roster141?frozen141(src):[],m=listD('mockReports').find(r=>r.id===id);
+ const rows=state.attempts.filter(a=>a.roundId===id),idx=new Map(rows.map(a=>[a.id,a]));
+ return (m?m.ids.map(k=>idx.get(k)):src?.roster141?src.roster141.map(q=>idx.get(q.attempt141)):rows).flatMap((a,i)=>{
+  if(!a&&src?.group150)a={questionId:qs[i].id,result:'blank',points60:qs[i].points60};
+  if(!a)return [];
+  const q=qs[i]?.id===a.questionId?qs[i]:queryQ(a.questionId);
+  const max=+(m?.points?.[i]||a.points60||1);
+  return [{a,q,i,max,got:earned80(a,max),kind:category150(a),anchor:src?.anchors?.[i]?.[0]||q?.origin60?.page}]
+ })
+}
+function summary150(id){
+ const T=trD,rows=result150(id),m=listD('mockReports').find(m=>m.id===id);
+ if(!rows.length)return '';
+ const count=k=>rows.filter(r=>r.kind===k).length,loss=new Map();
+ for(const {q,a,kind,max,got} of rows)if([0,4].includes(kind)&&q&&a.errorClass150!=='word'){
+  const name=topics(q)[0];loss.set(name,(loss.get(name)||0)+max-got)
+ }
+ const top=[...loss].sort((a,b)=>b[1]-a[1]).slice(0,3);
+ const stat=original=>{const group=rows.filter(r=>m.follow150.original.includes(r.a.questionId)===original&&gradedD(r.a));return group.filter(r=>r.a.result==='correct').length+'/'+group.length};
+ return '<section class="summary150">'+titleD(sum80(rows.map(r=>r.got))+' / '+sum80(rows.map(r=>r.max))+' · '+T('待评 ','Pending ')+count(2))+
+ (m?.follow150?hint(T('原题改对 ','Corrected ')+stat(true)+T('　换题也做对 ','　Transfer ')+stat(false))+xn('retest150',T('将未通过项加入复习','Schedule retest'),id):'')+
+ row(...stateNames150().map((name,i)=>xn('inspect150',name+' '+count(i),JSON.stringify([id,i]))))+
+ (count(2)?hint(T('先自评待评题，空白和待评未计入错误。','Grade pending items first. Blanks and pending items are separate.')):'')+
+ (top.length?row(...top.map(([topic,n])=>xn('inspect150',topic+' −'+n,JSON.stringify([id,-1,topic])))):'')+
+ row(primary('remedy150',T('生成 10 分钟补练','10 min follow-up'),id),xn('inspect150',T('逐题复盘','Review details'),JSON.stringify([id,-1])),xn('vocab150',T('本卷生词回顾','Paper vocabulary'),id))+'</section>'
+}
+acts.retest150=id=>{
+ const ids=new Set(result150(id).filter(r=>[0,1,3,4].includes(r.kind)).map(r=>r.a.questionId));
+ let added=0;
+ if(storeData(d=>{for(const q of d.questions)if(ids.has(q.id)){
+  const list=q.notebookReviews??=[];
+  if(list.some(r=>r.retest===id)||list.at(-1)?.day>=today())continue;
+  list.push({source:'retest150',retest:id,day:today(),at:now(),rating:'回测'});added++
+ }}))note(trD('新安排 ','Scheduled ')+added)
+};
+function backResult150(id){
+ const src=source150(id);
+ if(src?.group150)return results52(src.group150,frozen141(src).map((q,i)=>({i,q,attempt:q.attempt141})));
+ if(listD('mockReports').some(r=>r.id===id))return report(id);
+ return acts.resume120(src?.id)
+}
+let back150=null;
+function leaveReview150(fn){
+ const sc=$('.xbody',dlg),y=sc.scrollTop,z=dlg.scrollTop,pos=dlg.dataset.review;
+ back150=()=>{back150=null;acts.inspect150(pos);requestAnimationFrame(()=>{$('.xbody',dlg).scrollTop=y;dlg.scrollTop=z})};
+ fn()
+}
+acts.inspect150=key=>{
+ const [id,kind,topic,selected]=JSON.parse(key),T=trD,rows=result150(id),src=source150(id);
+ const filtered=rows.filter(r=>(kind<0||kind===r.kind)&&(!topic||r.q&&topics(r.q).includes(topic)));
+ panel(topic||stateNames150()[kind]||T('逐题复盘','Review'),row(xn('backReport150',T('返回报告','Return to report'),id),...stateNames150().map((v,k)=>xn('inspect150',v,JSON.stringify([id,k]))))+
+ (filtered.map(({a,q,i,anchor,max,got,kind:k})=>{
+  const parts=validParts80(a.rubric80,max)||[max];
+  return boxD(titleD('#'+(i+1)+' · '+stateNames150()[k]+' · '+got+'/'+max+(anchor?' · P'+anchor:'')),
+   tex50(q?.stem||T('原题已删除','Missing question')),hint((q?.options||[]).map(o=>o.id+' '+o.text).join(' / ')),
+   hint(T('作答 ','Answer ')+(a.answer||[]).join(' ')),hint(T('草稿 ','Scratch ')+(a.scratch110||'—')),
+   row(src?.doc?xn('viewPaper150',T('原卷与笔迹','Original & ink'),i):'',a.ink50?xn('pastInk',T('笔迹','Ink'),a.id):'',q?.origin60?xn('handout150',T('对应讲义','Handout'),i):''),
+   '<details '+(selected===i?'open':'')+'><summary>'+T('解析与评分','Solution & grading')+'</summary>'+hint((q?.answer||[]).join(' '))+tex50(q?.explanation||'')+
+   (k===1?'':parts.map((n,j)=>gridD(fieldD('points150_'+i+'_'+j,partName80(j)+' / '+n,a.marks80?.[j]??(k===5||k===3?n:parts.length===1?got:0),'number','step="0.5"'),fieldD('why150_'+i+'_'+j,T('失分原因','Reason'),a.reasons150?.[j]))).join('')+
+   pickD('class150_'+i,T('归类','Category'),[['subject',T('学科','Subject')],['word',T('词义','Vocabulary')]],a.errorClass150)+primary('assess150',T('保存自评','Save grade'),i))+'</details>')
+ }).join('')||emptyD()),'inspect150');
+ dlg.dataset.review=key;
+ const at=i=>rows.find(r=>r.i===+i);
+ acts.viewPaper150=i=>leaveReview150(()=>sheet120(src.doc,src.group,false,{...src,page:at(i).anchor||src.page,position141:+i}));
+ acts.handout150=i=>{const o=at(i).q.origin60;leaveReview150(()=>acts.jump120(o.id+':'+o.page))};
+ acts.assess150=i=>{
+  const {a,max}=at(i),parts=validParts80(a.rubric80,max)||[max];
+  const values=parts.map((_,j)=>$('#points150_'+i+'_'+j).valueAsNumber),causes=parts.map((_,j)=>valD('why150_'+i+'_'+j));
+  if(values.some((v,j)=>!Number.isFinite(v)||v<0||v>parts[j]||!Number.isInteger(v*2)))return note(T('核对分值','Check marks'));
+  const earned=sum80(values),group=valD('class150_'+i);
+  const scroll=$('.xbody',dlg).scrollTop;
+  if(storeData(d=>{
+   const x=d.attempts.find(t=>t.id===a.id);
+   if(x.assessedAt!==a.assessedAt)throw Error('Stale');
+   (x.assessmentHistory??=[]).push({result:x.result,grading:x.grading,earned80:x.earned80,at:now()});
+   Object.assign(x,{marks80:values,reasons150:causes,errorClass150:group,earned80:earned,assessedAt:now(),selfAssessed:true,result:earned===max?'correct':'wrong',grading:{method:'manual',basis:earned+'/'+max}});
+   if(group!=='word')window.levelResult50(d,x)
+  })){render();acts.inspect150(JSON.stringify([id,-1,topic,+i]));$('.xbody',dlg).scrollTop=scroll}
+ }
+};
+acts.backReport150=backResult150;
+function candidates150(id,minutes,omit,estimate){
+ const rows=result150(id),miss=rows.filter(r=>[0,1,3,4].includes(r.kind)&&r.q&&r.a.errorClass150!=='word');
+ const seen=new Set(),prior=new Set(state.attempts.map(a=>a.questionId)),used=new Set(rows.map(r=>r.a.questionId));
+ const old=new Set(rows.filter(r=>r.q).map(r=>signature150(r.q))),pool=[],costs=new Map();
+ for(const a of state.attempts)if(a.elapsed>0&&gradedD(a)){
+  if(!costs.has(a.questionId))costs.set(a.questionId,[]);costs.get(a.questionId).push(a.elapsed)
+ }
+ for(const q of qD()){
+  if(q.status!=='已确认'||omit.has(q.id))continue;
+  const same=miss.find(r=>r.q.id===q.id&&signature150(q)===signature150(r.q));
+  const source=same||miss.find(r=>r.q.subject===q.subject&&topics(q).some(k=>topics(r.q).includes(k)));
+  if(!source||!same&&(used.has(q.id)||old.has(signature150(q))))continue;
+  const times=costs.get(q.id),duration=times?Math.max(1,Math.ceil(sum80(times)/times.length/60000)):estimate;
+  pool.push({q,source,duration,sampled:!!times,rank:same?1:prior.has(q.id)?2:0})
+ }
+ let remaining=minutes;
+ const chosen=pool.sort((a,b)=>a.rank-b.rank||a.duration-b.duration).filter(({q,duration})=>{
+  const sig=signature150(q);
+  if(seen.has(sig)||seen.has(q.id)||duration>remaining)return false;
+  remaining-=duration;seen.add(sig);seen.add(q.id);return true
+ });
+ return {chosen,remaining}
+}
+acts.remedy150=id=>{
+ const T=trD,omit=new Set();
+ panel(T('考后补练','Follow-up'),gridD(fieldD('duration150',T('可用分钟','Minutes'),10,'number'),fieldD('cost150',T('无记录时每题分钟','Minutes if unknown'),2,'number'))+
+ row(xn('draw150',T('重新选题','Refresh')),xn('backReport150',T('取消','Cancel'),id))+'<div id="picks150"></div>','remedy150');
+ const draw=()=>{
+  const mins=+valD('duration150'),estimate=+valD('cost150'),el=$('#picks150');
+  if(![mins,estimate].every(v=>Number.isInteger(v)&&v>=1&&v<=360)){el.textContent=T('请输入 1–360','Enter 1–360');return}
+  const {chosen,remaining}=candidates150(id,mins,omit,estimate);
+  el.innerHTML=titleD(chosen.length+T(' 题 · 预计 ',' questions · estimate ')+(mins-remaining)+' min')+
+   (remaining?hint(T('剩余时间无合适且已确认的非重复题。待评题请先评分。','No further verified unique item fits. Grade pending items first.')):'')+
+   chosen.map(({q,rank,source,duration,sampled})=>boxD(titleD(q.stem),hint(T(['未练同考点','原题重练','同类复习'],['New transfer','Retry','Review'])[rank]+' · '+topics(q).join('/')+' · '+(source.a.reasons150||[]).join(' ')+' · '+duration+' min · '+(sampled?T('历史均值','Past mean'):T('手动估算','Estimate'))),xn('swap150',T('换题','Swap'),q.id))).join('')+
+   (chosen.length?primary('begin150',T('开始补练','Start')):'');
+  acts.begin150=()=>{
+   if(get('run'))return note(T('请先完成当前模考','Finish the active exam first'));
+   const start=now(),qs=chosen.map(x=>x.q);
+   startRun150({id:uid(),title:T('考后补练','Follow-up'),exam150:listD('mockReports').find(m=>m.id===id)?.exam150,follow150:{source:id,original:chosen.filter(r=>r.rank===1).map(r=>r.q.id)},ids:qs.map(q=>q.id),points:qs.map(q=>q.points60||1),start,end:start+mins*60000,i:0,spent:qs.map(()=>0),a:qs.map(()=>[]),flags:[]},qs)
+  }
+ };
+ $('#duration150').oninput=$('#cost150').oninput=draw;acts.draw150=()=>{omit.clear();draw()};acts.swap150=k=>{omit.add(k);draw()};draw()
+};
+function startRun150(r,qs){
+ if(!storeData(d=>{(d.examPapers150??=[]).push({id:r.id,roster141:seal141(qs,r.id,d.media141??=[]),at:r.start})}))return;
+ put('run',r);examOpen()
+}
+
+acts.vocab150=id=>{
+ const T=trD,doc=id.startsWith('doc:'),rows=doc?[]:result150(id);
+ const docs=new Set(doc?[id.slice(4)]:[source150(id)?.doc,...rows.map(x=>x.q?.origin60?.id)].filter(Boolean));
+ const entries=words().flatMap(w=>(w.contexts120||[]).filter(c=>docs.has(c.id)).map(c=>({w,c})));
+ const count=type=>rows.filter(x=>x.a.result==='wrong'&&(x.a.errorClass150||'subject')===type).length;
+ panel(T('本卷生词回顾','Paper vocabulary'),hint(set(entries.map(x=>x.w.id)).length+T(' 词 · 语境 ',' words · contexts ')+entries.length)+
+ (doc?'':row(xn('backReport150',T('返回报告','Back to report'),id),xn('inspect150',T('纠正分类','Reclassify'),JSON.stringify([id,-1])))+
+ hint(T('词义失分题 ','Vocabulary errors ')+count('word')+T(' · 学科失分题 ',' · Subject errors ')+count('subject')))+
+ (entries.map(({w,c},i)=>{
+  const masked=String(c.sentence||'').replace(/[a-zA-Z'-]+/g,x=>x.toLowerCase()===w.word.toLowerCase()?'______':x);
+  return boxD(titleD(masked),row(xn('jump120',c.name+' · P'+c.page,c.id+':'+c.page)),fieldD('guess150_'+i,T('填入单词','Missing word'),'','text','autocomplete="off" autocapitalize="off"'),
+   row(primary('check150',T('核对','Check'),i),xn('speak150',T('发音','Listen'),i)),'<div id="grade150_'+i+'"></div>')
+ }).join('')||hint(T('请在资料的本页查词中收藏单词。','Save words from the page dictionary first.'))),'vocab150');
+ const rated=new Set();
+ acts.speak150=i=>{
+  if(!window.speechSynthesis?.getVoices().some(v=>v.lang.startsWith('en')&&v.localService))return note(T('未安装离线英语语音包','No offline English voice'));
+  const a=new SpeechSynthesisUtterance(entries[i].w.word);a.voice=speechSynthesis.getVoices().find(v=>v.lang.startsWith('en')&&v.localService);speechSynthesis.speak(a)
+ };
+ acts.check150=i=>{
+  const {w}=entries[i],ok=valD('guess150_'+i).toLowerCase()===w.word.toLowerCase();
+  $('#grade150_'+i).innerHTML=titleD((ok?'✓ ':'× ')+w.word)+hint(w.preferredMeaning||w.meaning)+
+  (rated.has(w.id)?hint(T('本轮已复习','Reviewed')):row(...T(['重来','困难','良好','简单'],['Again','Hard','Good','Easy']).map((label,k)=>xn('rate150',label,i+':'+(k+1)))))
+ };
+ acts.rate150=key=>{
+  const [i,rating]=key.split(':'),{w,c}=entries[i];
+  if(rated.has(w.id))return note(T('本轮已复习','Reviewed'));
+  if(storeData(d=>{
+   const item=d.words.find(x=>x.id===w.id),at=now();
+   item.lastReviewedAt=at;scheduleMemory(item,+rating,at);
+   (item.history??=[]).push({at,rating:+rating===1?2:0,queueKind:'review',source:'context150'});
+   (item.contextReviews150??=[]).push({at,rating:+rating,id:c.id,page:c.page})
+  })){rated.add(w.id);acts.check150(i)}
+ }
+};
+learningFields.word.push('contextReviews150');
