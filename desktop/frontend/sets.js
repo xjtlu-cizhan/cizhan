@@ -73,6 +73,8 @@ function task52(q,i){
  ${q.origin60?.id?xn('origin60','原文 · 第 '+q.origin60.page+' 页',q.id):''}${inkButtons(q.id,paperInkScope(q,q.set52.id))}</article>`
 }
 acts.openSet52=id=>{
+ const exam=get('run');
+ if(exam?.set60===id)return acts.examOpen();
  const qs=members52(id);if(!qs.length)return;
  panel(qs[0].set52.name,
   '<div class="setHead52">'+hint('整组 '+qs.length+' 题 · 包含组内已掌握题目，答案自动暂存于本机。')+

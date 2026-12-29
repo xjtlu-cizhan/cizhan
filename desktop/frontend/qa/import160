@@ -18,7 +18,7 @@ tab('words');x('quick70');x('typed160')
 assert page.input_value('#target160')=='words'
 page.fill('#title160','Math test');page.fill('#text160','gradient 梯度\nintegral 积分')
 x('store160');assert ev("state.wordBooks.some(b=>b.name==='Math test'&&b.wordIds.length===2)")
-tab('home');x('library120');x('quick70');x('typed160')
+tab('home');x('library120');page.wait_for_selector('#sx.sx-library120[open]');x('quick70');x('typed160')
 assert page.input_value('#target160')=='files'
 page.fill('#text160','材料样本');x('store160')
 page.wait_for_function("state.sources120?.some(s=>s.text==='材料样本')")

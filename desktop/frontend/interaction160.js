@@ -17,9 +17,10 @@ function revealGrade160(scope,q,a){
 }
 window.practiceGrade160=revealGrade160;
 function markPeek160(el,scope,id){
- el.ontoggle=()=>{
-  if(el.open)try{put(revealKey160(scope,id),true)}catch{el.open=false;note(saveError160())}
- }
+ const record=()=>{try{put(revealKey160(scope,id),true);return true}catch{note(saveError160());return false}};
+ // Mark before a second action can submit the answer. A toggle event is queued asynchronously.
+ $('summary',el).addEventListener('click',e=>{if(!el.open&&!record())e.preventDefault()});
+ el.ontoggle=()=>{if(el.isConnected&&el.open&&!record())el.open=false}
 }
 function flush160(){
  try{
@@ -65,6 +66,8 @@ function restore160(){
 }
 function backPage160(){
  if($('dialog[open]'))return false;
+ const menu=$('.pb-page.cd-list header details[open],.nb-page.cd-list header details[open]');
+ if(menu){menu.open=false;return true}
  const opened=$('.pb-page.cd-reading details[open],.nb-page.cd-reading details[open]');
  if(opened){opened.open=false;return true}
  const back=$('[data-nb-back],[data-pb-back]');
@@ -428,7 +431,7 @@ function notes160(main,nb){
 }
 
 let recall160=null;
-const memoryFields160=['firstLearnedAt','lastReviewedAt','nextReviewAt','nextReview','memoryCard','history'];
+const memoryFields160=['firstLearnedAt','lastReviewedAt','nextReviewAt','nextReview','reviewIntervalDays','memoryCard','history'];
 acts.words160=()=>{
  const pool=bookWords().filter(w=>!masteredWord(w)&&!w.slain&&wordGloss(w));
  const due=pool.filter(w=>Number.isFinite(wordFirstAt(w))&&(w.nextReviewAt?w.nextReviewAt<=now():w.nextReview<=today()));
