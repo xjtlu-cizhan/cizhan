@@ -36,8 +36,8 @@ function paperInkScope(q,paper,kind='答题'){
 }
 const written52=(q,paper)=>hasLines(inkAnswer(q.id,paperInkScope(q,paper)));
 function answer52(box){
- const field=$('.answer70 textarea',box);
- return field?(field.value.trim()?[field.value.trim()]:[]):all('input:checked',box).map(c=>c.value)
+ const field=$('.answer70 > textarea[aria-label]',box);
+ return field?(field.value.trim()?[field.value]:[]):all('.xchoice input:checked',box).map(c=>c.value)
 }
 function progress52(){
  if(mode!=='set52')return;
@@ -102,6 +102,7 @@ acts.submit52=id=>{
  const bank=new Map(members52(id).map(q=>[q.id,q]));
  const boxes=all('[data-task52]',dlg),rows=boxes.map((box,i)=>({i,q:bank.get(box.dataset.task52),answer:answer52(box)}));
  if(rows.some(r=>!r.q||r.q.binAt||!inPaper(r.q,id)))return note('题组已变化，请重新打开。');
+ if(!flush160())return;
  const done=rows.filter(r=>r.answer.length||written52(r.q,id));
  if(!done.length)return note('请先作答，或用手写答题记录答案');
  if(!confirm('提交 '+done.length+' 题？剩余 '+(rows.length-done.length)+' 题不计入记录。'))return;
@@ -110,7 +111,7 @@ acts.submit52=id=>{
   const keys=new Set(),roster141=seal141(rows.map(r=>r.q),roundId,d.media141??=[]);
   (d.examPapers150??=[]).push({id:roundId,group150:id,roster141,at:t});
   for(const r of done){
-   const {q,answer}=r,grading=gradeFinalAnswer(q,answer);
+   const {q,answer}=r,grading=revealGrade160(id,q,answer);
    const a={id:uid(),scratch110:get('scratch100.'+JSON.stringify([id,q.id]),''),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
    const inkScope=paperInkScope(q,id);
    window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;roster141[r.i].attempt141=a.id;
@@ -119,7 +120,7 @@ acts.submit52=id=>{
   }
   d.inkPages=(d.inkPages||[]).filter(p=>!keys.has(p.id))
  }))return;
- for(const {q} of done){put(draftKey52(q.id,id),null);if(legacyScope(q,id))put('groupAnswer52.'+q.id,null);put('conf80.'+q.id,null)}
+ for(const {q} of done){put(revealKey160(id,q.id),null);put(draftKey52(q.id,id),null);if(legacyScope(q,id))put('groupAnswer52.'+q.id,null);put('conf80.'+q.id,null)}
  put('position100.'+id,null);render();results52(id,rows)
 };
 function results52(id,rows){
@@ -137,7 +138,7 @@ function results52(id,rows){
   if(!a)return '<div data-review70>'+hint('第 '+(i+1)+' 题 · 未作答')+'</div>';
   const result=({correct:'答对',wrong:'答错',ungraded:'待自评'})[a.result];
   return `<article class="xbox" data-review70><small>第 ${i+1} 题 · ${result}</small><h3>${tex50(q.stem)}</h3>${images52(bankImages(q))}
-   ${(q.options||[]).map(o=>'<p>'+E(o.id)+'　'+tex50(o.text)+'</p>').join('')}
+   ${window.compareOptions160(q,a)}
    <p>我的答案　${tex50(a.answer.join('、'))}</p>${a.ink50?xn('pastInk','查看手写答案',a.id):''}
    <p>参考答案　${tex50(q.answer?.join('、')||'未录入')}</p>${images52(solutionPictures(q))}
    <p>${tex50(questionGuidance(q).explanation)}</p>

@@ -2,11 +2,17 @@
 const ico61=(...args)=>window.deskIcon61(...args);
 const catalog61=[
  ['刷题与录入','Practice & import',[
+  ['library120','资料中心','Materials','stack','资料 文档 来源回跳 查看原文 课件'],
+  ['map110','知识地图','Topic map','target','地图'],
+  ['center130','冲刺中心','Exam sprint','clock','冲刺'],
+  ['connect140','设备互传','Transfer','stack','同步 WebDAV'],
+  ['blue110','智能组卷','Build a test','notes','模板 组卷'],
+  ['review110','更多复习','More reviews','notes','动态复习'],
   ['quick70','快捷录入','Quick add','upload','图片 拖入 粘贴 试卷'],
   ['pair80','试卷配对','Paper pairs','pdf','sjpd 双栏 解析 答案 批量 PDF 试卷导入'],
   ['inbox80','待核对','Review queue','list','dhd 纠错 存疑 草稿'],
-  ['shelf60','我的试卷','Papers','notes','管理题组 整组作答 限时考试 答案 打印'],
-  ['pdf61','导入 PDF','Add PDF','pdf','整卷 上传 文件 试题 录入 切题'],
+  ['shelf60','我的试卷','Papers','notes','管理题组 整组作答 继续本轮 核对作答 生成10分钟补练 逐题复盘 本卷生词回顾 限时考试 答案 打印'],
+  ['pdf61','导入 PDF','Add PDF','pdf','整卷 上传 文件 试题 录入 切题 智能切题 从PDF提取题目'],
   ['scan','图片切题','Scan','camera','相册 拍照 拍题 识别 裁剪 OCR'],
   ['editQ','手动录题','Type in','practice','新建 添加 录入 手工'],
   ['paper','组卷模考','Mock exam','clock','练习 随机 顺序 限时 考试 模拟'],
@@ -20,13 +26,13 @@ const catalog61=[
   ['know80','知识库','Knowledge','notes','zsk gssh 定理 反例 公式手册 笔记'],
   ['weak70','错题复习卷','Weak areas','target','错题 消灭计划 薄弱 组卷 一键'],
   ['archive70','已归档','Archive','notes','错题消灭 恢复 自动归档'],
-  ['review60','今日复习','Due today','schedule','错题复习 到期 顽固 连错'],
+  ['review60','今日复习','Due today','schedule','错题复习 到期 顽固 连错 动态复习 更多复习'],
   ['retry61','错题组卷','Retry','practice','错题本 错题重练 重做'],
   ['nbPrint50','打印错题','Print','print','排版 错题本 导出 PDF'],
   ['sprint','考前冲刺','Sprint','target','倒计时 考试 计划']
  ]],
  ['单词与阅读','Words & reading',[
-  ['read80','资料中心','Files','stack','zlzx 对照 文档 书签 笔记 课件'],
+  ['read80','双文档对照','Compare files','stack','zlzx 对照 文档 书签 笔记 课件 来源回跳 查看原文'],
   ['word80','词汇训练营','Spelling','words','chxl 词汇测试 发音 拼写 听力 派生词'],
   ['flip70','双向闪卡','Recall','stack','中英 单词自评 记得 忘记'],
   ['audio70','后台听词','Audio','sound','锁屏 听单词 连续听词'],
@@ -156,7 +162,13 @@ function pending61(){
  const r=practiceState().round;
  if(r?.ids?.length&&!r.completed&&(r.index>0||get('activeRound61')===r.id)&&r.ids.some(id=>{const q=queryQ(id);return q&&live50(q)}))return ['round61',studyText('上次的练习','Last practice'),studyText('第 '+Math.min(r.index+1,r.ids.length)+' / '+r.ids.length+' 题',Math.min(r.index+1,r.ids.length)+' / '+r.ids.length),'']
 }
-acts.round61=()=>{showIn('practice');$('[data-pb-start]')?.click()};
+window.roundActive160=id=>get('activeRound61')===id;
+acts.round61=()=>{
+ const r=resumeRound160();if(!r||r.completed)return showIn('practice');
+ if(r!==practiceState().round&&!storeData(d=>{d.practice.round=r;delete d.practice.paused160}))return;
+ if(document.body.dataset.screen==='home')origin160='home';
+ showIn('practice');openPractice()
+};
 function resumeBar61(where,info=pending61()){
  if(!info)return;
  const [action,title,detail,id]=info;

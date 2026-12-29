@@ -33,7 +33,7 @@ acts.import120=()=>chooseStudyFile('.pdf,.ppt,.pptx,.doc,.docx,.txt,.md,.jpg,.pn
 acts.library120=async()=>{
  const seq=pageSeq,docs=(await catalog60()).sort((a,b)=>b.at-a.at);if(seq!==pageSeq)return;
  const T=trD,paths=set(docs.flatMap(d=>{const names=(metaD(d.id).folder||'').split('/');return names.map((_,i)=>names.slice(0,i+1).join('/')).filter(Boolean)}));
- panel(T('资料中心','Materials'),row(primary('import120',T('＋ 导入原件','＋ Import')),xn('read80',T('双文档对照','Compare PDFs')),xn('clips50',T('笔记','Notes')),xn('cards',T('公式卡','Cards')))+
+ panel(T('资料中心','Materials'),row(primary('quick70',T('＋ 录入','＋ Add')),xn('import120',T('快速导入原件','Quick file import')),xn('read80',T('双文档对照','Compare PDFs')),xn('clips50',T('笔记','Notes')),xn('cards',T('公式卡','Cards')))+
  hint(T('PDF 可按页批注和框选。DOCX、PPTX、XLSX、文本可提取正文。图片支持 OCR。旧版 DOC、PPT 可导出原件后转 PDF。','Annotate or crop PDFs. Extract text from Office XML or images. Export legacy DOC/PPT to convert to PDF.'))+
  gridD(pickD('pathD',T('文件夹','Folder'),[['',T('全部','All')],...paths.map(k=>[k,k])],get('path120','')),fieldD('findD',T('名称 / 正文 / 批注','Name / contents / notes')))+row(xn('seek120',T('跨文档检索','Find in files')),xn('marks120',T('全部书签','Bookmarks')))+
  '<section id="filesD"></section>','library120');
@@ -101,8 +101,8 @@ acts.paper120=async id=>{
  const doc=docs.find(d=>d.id===id)||docs[0],g=gs.find(g=>g.id===id)||gs.find(g=>g.id===metaD(doc?.id).paper);
  panel(trD('原卷作答','Write on PDF'),pickD('docD','PDF',docs.map(d=>[d.id,d.name]),doc?.id)+pickD('paperD',trD('选择题库试卷','Linked question set'),gs.map(g=>[g.id,g.name]),g?.id)+
  hint(trD('先从 PDF 框选录题或导入试卷。题号位置可逐题校正。','Import a paper or crop questions first. Place markers manually as needed.'))+
- row(docs.length&&gs.length?primary('start120',trD('打开原卷','Open paper')):'',xn('library120',trD('资料中心','Library')),xn('shelf60',trD('试卷','Papers')))+titleD(trD('原卷历史','Paper history'))+row(...listD('sheets120').filter(x=>!x.submitted||x.archive||!listD('sheets120').some(y=>y.archive&&y.roundId===x.roundId)).slice().reverse().map(x=>xn('resume120',(x.title141||gs.find(g=>g.id===x.group)?.name||'PDF')+' · '+(x.submitted?'':trD('草稿 ','Draft '))+day(x.submitted||x.at)+' '+stamp(x.submitted||x.at),x.id))),'paper120');
- acts.start120=()=>sheet120(valD('docD'),valD('paperD'))
+ row(xn('import120',trD('关联 PDF','Add PDF')),docs.length&&gs.length?primary('start120',trD('打开原卷','Open paper')):'',xn('library120',trD('资料中心','Library')),xn('shelf60',trD('试卷','Papers')))+titleD(trD('原卷历史','Paper history'))+row(...listD('sheets120').filter(x=>!x.submitted||x.archive||!listD('sheets120').some(y=>y.archive&&y.roundId===x.roundId)).slice().reverse().map(x=>xn('resume120',(x.title141||gs.find(g=>g.id===x.group)?.name||'PDF')+' · '+(x.submitted?'':trD('草稿 ','Draft '))+day(x.submitted||x.at)+' '+stamp(x.submitted||x.at),x.id))),'paper120');
+ acts.start120=()=>{put('pref160.'+valD('paperD'),'pdf');return sheet120(valD('docD'),valD('paperD'))}
 };
 async function sheet120(doc,group,fresh=false,archive=null){
  const seq=pageSeq,prev=archive||(fresh?null:listD('sheets120').filter(x=>x.doc===doc&&x.group===group).sort((a,b)=>(b.updatedAt||b.at)-(a.updatedAt||a.at))[0]);

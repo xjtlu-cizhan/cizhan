@@ -19,7 +19,7 @@ assert page.locator('[data-key60] input[type=text]').first.input_value()=='C'
 page.locator('[data-key60] input[type=checkbox]').first.check()
 x('saveKeys60')
 assert ev("state.questions[1].answer[0]==='C' && state.questions[0].answer[0]==='B'")
-x('openSet52')
+x('openSet52');click('[data-x=view70][data-id="0"]')
 page.check('[name=choice52-0][value=C]')
 x('submit52');x('history60')
 assert '1 / 1 分' in page.inner_text('#sx')

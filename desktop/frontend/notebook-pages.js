@@ -22,6 +22,7 @@
  }
  const field=(name,val)=>`data-${name}="${tag(String(val))}"`;
  const button=(name,val,text)=>`<button type="button" ${field(name,val)}>${tag(text)}</button>`;
+ window.openNote160=id=>{selected=id;batch=false;render()};
  function detail(row){
    const {q,last}=row, review=lastReview(q);
    return `<section class="panel nb-page"><header>${button('nb-back','',label('‹ 返回列表','‹ Back'))}<h2>${label('错题详情','Question review')}</h2><details><summary>更多</summary>
@@ -56,14 +57,14 @@
    <label>学科 <select data-nb-sub>${options.map(v=>`<option value="${tag(v)}" ${v===sub?'selected':''}>${tag(v==='全部'?v:practiceSubjectName(v))}</option>`).join('')}</select></label>
    <nav class="nb-counts">${names.map((v,i)=>`<button data-nb-view="${v}" aria-pressed="${v===view}"><strong>${sets[i].length}</strong>${v}</button>`).join('')}</nav>
    ${batch?`<div><small>已选 ${picks.size} 题</small> ${button('nb-all','','全选当前列表')}${button('nb-group-set','','设项目')}${button('nb-print','','导出所选 PDF')}${button('nb-remove','','移出所选错题')}${button('nb-batch','','完成')}</div>`:''}
-   <div>${visible.slice(offset70,offset70+30).map(({q,last})=>`<button class="nb-row" ${field(batch?'nb-pick':'nb-open',q.id)}><span>${batch?(picks.has(q.id)?'☑ ':'☐ '):''}${tag(q.knowledge?.[0]||q.stem.slice(0,55))}</span><small>${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(ScheduleCore.day(last.at))} · ${levels[window.levelShown50(q)-1]}</small><em>${due({q,last})?'待复习':masteredQuestion(q)?'已掌握':'已安排'}</em>${q.knowledge?.length?`<small>${tag(q.stem.slice(0,75))}</small>`:''}</button>`).join('')||'<p>当前范围暂无错题。</p>'}</div>
+   <div>${visible.slice(offset70,offset70+30).map(({q,last})=>`<button class="nb-row" ${field(batch?'nb-pick':'nb-open',q.id)}><span>${batch?(picks.has(q.id)?'☑ ':'☐ '):''}${tag(q.knowledge?.[0]||(!/^(拍照题目|图片题目|[a-z0-9-]{24,})/i.test(q.stem)&&q.stem.slice(0,55))||q.subject+' · '+(q.number60?'第 '+q.number60+' 题':'图片题'))}</span><small>${tag(practiceSubjectName(canonicalSubject(q.subject)))} · ${tag(ScheduleCore.day(last.at))} · ${levels[window.levelShown50(q)-1]}</small><em>${due({q,last})?'待复习':masteredQuestion(q)?'已掌握':'已安排'}</em>${q.knowledge?.length?`<small>${tag(q.stem.slice(0,75))}</small>`:''}</button>`).join('')||'<p>当前范围暂无错题。</p>'}</div>
    ${window.pages70?.('nb',offset70,visible.length)||''}
    <footer>${studyCameraButton('mistake')}<button class="primary" data-shot="mistake">录入图片 / PDF</button></footer></section>`;
  };
  document.addEventListener('click',e=>{
    const b=e.target.closest('.nb-page button');if(!b)return;const d=b.dataset;
-   if('nbOpen'in d)selected=d.nbOpen;
-   else if('nbBack'in d)selected='';else if('nbNext'in d){const next=filteredMistakes().find(r=>r.q.id!==selected&&due(r));selected=next?.q.id||'';if(!next)toast('当前范围已复习完成')}
+   if('nbOpen'in d){window.rememberPractice160?.();selected=d.nbOpen}
+   else if('nbBack'in d){selected='';if(window.returnPractice160?.())return}else if('nbNext'in d){const next=filteredMistakes().find(r=>r.q.id!==selected&&due(r));selected=next?.q.id||'';if(!next)toast('当前范围已复习完成')}
    else if('nbPage'in d)offset70=window.pageOffset70(d.nbPage,currentRows.length)??offset70;
    else if('nbView'in d){view=d.nbView;picks.clear()}
    else if('nbClear'in d){notebookFilter.subject='全部';notebookFilter.query='';group='';view='全部';picks.clear()}
@@ -78,7 +79,7 @@
    else if('nbProject'in d){const q=state.questions.find(q=>q.id===selected),v=prompt('项目名称（留空取消归类）',q.notebookProject||'');if(v===null)return;commitStudy(s=>s.questions.find(q=>q.id===selected).notebookProject=v.trim())}
    else if('nbReflect'in d){document.querySelector('[data-nb-reflect]').dispatchEvent(new CustomEvent('notebook-reflection',{bubbles:true,detail:selected}));return}
    else if('nbAnalysis'in d){chooseStudyFile('.pdf,image/*',f=>screenshotImport('analysis',f,false,state.questions.find(q=>q.id===d.nbAnalysis)));return}
-   else if('nbRate'in d){const n=+d.nbRate;if(!window.levelDesk50(selected,n))return;
+   else if('nbRate'in d){const n=+d.nbRate;if(!window.rateNote160(selected,n))return;
      toast('已安排 '+lastReview(state.questions.find(q=>q.id===selected)).day+' 复习')}
    else return;
    render();

@@ -18,7 +18,7 @@
  };
  const originalMatch=questionMatches;
  questionMatches=(q,p)=>originalMatch(q,q.set52&&p.query&&(window.paperLinks?.(q)||[q.set52]).some(g=>g.name.toLowerCase().includes(p.query.trim().toLowerCase()))?{...p,query:''}:p);
- let separate=false, favorites=false;
+ let separate=localStorage.getItem('desk.view160')==='1', favorites=localStorage.getItem('desk.view160')==='2';
  let screen='list', feedback='', offset70=0, length70=0, filterKey='';
  const t=studyText;document.addEventListener('desk-practice-home',()=>{screen='list';feedback='';offset70=0;favorites=false;separate=false});
  document.addEventListener('desk-practice-list',()=>{screen='list';feedback=''});
@@ -50,7 +50,8 @@
      const info=totals.get(id)||{n:0,done:0};
      info.n++;if(history.has(q.id))info.done++;totals.set(id,info)
    }
-   entries.sort((a,b)=>Number(!!b.set)-Number(!!a.set));
+   const pins=new Set(window.pinned160?.()||[]);
+   entries.sort((a,b)=>Number(pins.has(b.set?.id))-Number(pins.has(a.set?.id))||Number(!!b.set)-Number(!!a.set));
    length70=entries.length;
    offset70=Math.min(offset70,30*Math.max(0,Math.ceil(length70/30)-1));
    const choices=entries.slice(offset70,offset70+30).map(({q,set,count})=>{
@@ -62,9 +63,9 @@
      return `<button class="pb-row" data-pb-id="${esc(q.id)}"><strong>${esc(q.stem.slice(0,100)||q.id)}</strong><small>${esc(practiceSubjectName(canonicalSubject(q.subject)))} · ${esc(q.type)} · ${status}</small></button>`;
    }).join('');
    return `<section class="panel pb-page" data-offset="${offset70}"><header><h2>${t('刷题','Practice')}</h2><details><summary>${t('更多','More')}</summary><button data-open-notebook>错题本</button><button data-edit-practice-subjects>编辑科目名称</button><button data-template="questions">下载题库模板</button></details></header>
-    <div class="tabs90">${[t('试卷','Papers'),t('题目','Questions'),t('收藏','Saved')].map((label,i)=>'<button data-view90="'+i+'" aria-pressed="'+(i===(favorites?2:separate?1:0))+'">'+label+'</button>').join('')}</div>
+    <div class="tabs90">${[t('我的试卷','My papers'),t('专项练习','Drills'),t('收藏','Saved')].map((label,i)=>'<button data-view90="'+i+'" aria-pressed="'+(i===(favorites?2:separate?1:0))+'">'+label+'</button>').join('')}</div>
     ${filterControls(p)}<div class="pb-tools"><span>${items.length} ${t('题','questions')}</span>
-    ${(favorites?entries.length>0:items.length||p.round?.ids.length)?`<button class="primary" data-pb-start>${p.round&&!p.round.completed?t('继续本轮','Resume'):t('开始练习','Start practice')}</button>`:''}</div>
+    ${(favorites?entries.length>0:items.length||p.round?.ids.length)?`<button class="primary" data-pb-start>${p.round&&!p.round.completed?t('继续练习','Resume'):t('开始练习','Start practice')}</button>`:''}</div>
     ${choices||(favorites?'<p>暂无匹配的收藏。可在「我的试卷」收藏整卷，或在答题时收藏单题。</p>':'<p>当前筛选下没有题目，可调整筛选或导入题库。</p>')}${window.pages70?.('pb',offset70,length70)||''}
     <footer>${studyCameraButton('question')}<button data-shot="question">导入题库</button></footer></section>`;
  }
@@ -76,10 +77,11 @@
    return `<ul class="pb-options">${options.map(o=>{
      const id=String(o.id), selected=chosen.has(id), expected=reference.has(id);
      return `<li><span data-user-text><b>${esc(id)}</b> ${esc(String(o.text??''))}</span>
-       ${expected?`<small class="pb-key">${t('参考答案','Reference answer')}</small>`:''}
+       ${expected?`<small class="pb-key">${!selected&&q.type==='多选'?t('参考答案 · 漏选','Reference · Missed'):t('参考答案','Reference answer')}</small>`:''}
        ${selected?`<small class="pb-chosen">${t('我的作答','My answer')}</small>`:''}</li>`;
    }).join('')}</ul>`;
  }
+ window.compareOptions160=(q,a)=>q?feedbackOptions(q,a):"";
  function feedbackCard(q){
    const a=latestAttempt(q.id);
    return `<article class="pb-feedback" data-question50="${esc(q.id)}"><h3>${a?.result==='correct'?t('回答正确','Correct'):a?.result==='wrong'?t('回答有误','Incorrect'):t('作答已保存，请自评','Saved · self-check')}</h3><p>${esc(q.stem)}</p>
@@ -104,19 +106,22 @@
    if(screen==='list')return listPanel();
    const r=activeRound(),q=currentQuestion(),prev=feedback&&state.questions.find(x=>x.id===feedback);
    const undo=[...(state.masteryEvents||[])].reverse().find(e=>e.roundId===r.id&&!e.undoneAt);
-   return `<section class="panel pb-page"><header><button data-pb-back>‹ ${t('题目列表','Questions')}</button><strong>${screen==='feedback'?t('核对作答','Review answer'):t('本轮练习','Practice round')}</strong><small>${Math.min(r.index+(screen==='feedback'?0:1),r.ids.length)} / ${r.ids.length}</small></header>
+   return `<section class="panel pb-page"><header><button data-pb-back>‹ ${t('题目列表','Questions')}</button><strong>${screen==='feedback'?t('核对答案','Check answers'):t('本轮练习','Practice round')}</strong><small>${Math.min(r.index+(screen==='feedback'?0:1),r.ids.length)} / ${r.ids.length}</small></header>
      ${screen==='feedback'&&prev?feedbackCard(prev):r.completed?roundCompletedHTML(r):cleanCard(q)}
      ${undo?`<button data-undo-slay="${esc(undo.id)}">撤销上次斩</button>`:''}</section>`;
  };
  document.addEventListener('click',e=>{
    const b=e.target.closest('.pb-page button');if(!b)return;
    const d=b.dataset;
-   if('pbBack'in d){if(!saveCurrentDraft())return;screen='list';feedback=''}
-   else if('view90'in d){favorites=d.view90==='2';separate=d.view90==='1';offset70=0}
+   if('pbBack'in d){
+    if(!saveCurrentDraft()){toast(t('保存失败，请重试退出','Save failed. Retry exit'));return}
+    screen='list';feedback='';if(window.returnPractice160?.())return
+   }
+   else if('view90'in d){localStorage.setItem('desk.view160',d.view90);favorites=d.view90==='2';separate=d.view90==='1';offset70=0}
    else if('pbPage'in d)offset70=window.pageOffset70(d.pbPage,length70)??offset70;
    else if('pbNext'in d){screen='question';feedback=''}
    else if('pbId'in d || 'pbStart'in d){
-      const p=practiceState();let items=practiceQueue(p);
+      window.rememberPractice160?.();const p=practiceState();let items=practiceQueue(p);
       if(favorites){const star=new Set(window.starredPapers90?.()||[]);items=items.filter(q=>q.favorite||window.paperLinks(q).some(g=>star.has(g.id)))}
       const resume=!favorites&&'pbStart'in d&&p.round?.ids.length&&!p.round.completed;
       if(!resume){

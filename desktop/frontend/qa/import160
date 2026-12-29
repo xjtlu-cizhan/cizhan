@@ -1,0 +1,45 @@
+page.set_default_timeout(22000)
+page.on('dialog',lambda d:d.accept())
+tab('practice')
+x('sample160');x('try160');x('exit')
+assert not ev("state.questions.length||state.attempts.length")
+print('R01 PASS')
+def add(k,n):
+ tab(k);x('quick70');x('editQ')
+ assert page.locator('#dest160').evaluate('e=>e.selectedIndex')==n
+ page.fill('[data-stem]','测试导入'+k)
+ ev("""()=>{let b=document.querySelector('[data-x=saveItems]');b.click();b.click()}""")
+ assert ev('state.questions.length')==n+1
+ x('added160')
+ if n:click('[data-nb-back]')
+ else:click('[data-pb-back]')
+add('practice',0);add('notes',1)
+tab('words');x('quick70');x('typed160')
+assert page.input_value('#target160')=='words'
+page.fill('#title160','Math test');page.fill('#text160','gradient 梯度\nintegral 积分')
+x('store160');assert ev("state.wordBooks.some(b=>b.name==='Math test'&&b.wordIds.length===2)")
+tab('home');x('library120');x('quick70');x('typed160')
+assert page.input_value('#target160')=='files'
+page.fill('#text160','材料样本');x('store160')
+page.wait_for_function("state.sources120?.some(s=>s.text==='材料样本')")
+x('exit')
+print('R09 PASS')
+seed()
+ev("""commitStudy(d=>{
+ let q=d.questions[0];q.type='多选';q.answer=['A','C'];q.set52={id:'a',name:'第一卷'};q.papers100=[{group:{id:'b',name:'共享卷'},order:1}];
+ d.questions[1].set52=q.set52
+});render()""")
+tab('practice');click('.setCard[data-id=a]');x('auto160')
+click('[name=choice52-0][value=A]')
+page.wait_for_timeout(600);assert page.is_visible('[data-task52=q0]')
+x('submit52')
+assert page.locator('[data-review70] .pb-options li').count()==3
+assert '漏选' in page.inner_text('[data-review70] .pb-key >> nth=1')
+x('exit');print('R05 PASS')
+click('.paper160 [data-x=manage60][data-id=a]');x('removePaper')
+assert ev("window.paperLinks(state.questions[0]).map(g=>g.id).join()==='b'")
+x('undoD');assert ev("window.paperLinks(state.questions[0]).map(g=>g.id).sort().join()==='a,b'")
+x('exit');x('guide')
+for term in ['整组作答','核对作答','智能切题','生成 10 分钟补练','逐题复盘','本卷生词回顾','动态复习','来源回跳']:
+ page.fill('#toolQuery61',term);assert page.locator('#tools61 button').count(),term
+print('R15 PASS')

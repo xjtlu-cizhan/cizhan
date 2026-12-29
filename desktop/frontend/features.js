@@ -359,7 +359,7 @@ function binRows50(){
  return list.sort((a,b)=>b.t-a.t)
 }
 function bin50(){
- const list=binRows50();panel('回收站',paperTrash()+hint('移出的错题可恢复到错题本，题库和资料删除后保留 30 天。超过期限后下次打开应用时清理。历史作答统计保留。')+(list.map(r=>{
+ const list=binRows50();panel('回收站',(undoD.length?xn('undoD','撤销移除试卷'):'')+paperTrash()+hint('移出的错题可恢复到错题本，题库和资料删除后保留 30 天。超过期限后下次打开应用时清理。历史作答统计保留。')+(list.map(r=>{
  const id=JSON.stringify([r.k,r.id]);return `<article class="xbox"><small>${({question:'题库',note:'错题本',clip:'资料'})[r.k]} · 剩余 ${Math.max(0,30-Math.floor((now()-r.t)/dayMs))} 天</small><p>${E(r.title.slice(0,110))}</p>${row(xn('recover50','恢复',id),xn('purge50','彻底移出',id))}</article>`
  }).join('')||'<div class="xbox">还没有移出的内容</div>')+row(xn('restore','从校验备份恢复'),xn('backup','下载校验备份')),'trash')
 }
