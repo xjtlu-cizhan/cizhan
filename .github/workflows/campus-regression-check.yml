@@ -1,0 +1,64 @@
+name: Campus Desk 1.6.0 interaction regression
+on:
+  push:
+    branches: [codex/campus-160-assets]
+    paths: ['.github/workflows/campus-regression-check.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 01d1b9e91e85706509d2e7eec2a902719b85af59
+          persist-credentials: false
+      - name: Set up browser tests
+        run: |
+          python -m pip install --disable-pip-version-check playwright pymupdf
+          mkdir -p desktop/dist results
+          cp campus-desk/index.html desktop/dist/
+          git rev-parse HEAD > results/version
+          google-chrome --version >> results/version
+          sha256sum campus-desk/index.html >> results/version
+      - name: Run full QA and v1.5 / v1.6 scenarios
+        run: |
+          export CHROMIUM_PATH=$(which google-chrome)
+          export DESK_URL=http://127.0.0.1:8261/
+          python -m http.server 8261 -b 127.0.0.1 -d desktop/dist > server.log 2>&1 &
+          python -u - <<'PYEOF'
+          from pathlib import Path
+          import ast,subprocess,sys,time
+          qa=Path('desktop/frontend/qa')
+          tree=ast.parse((qa/'run.py').read_text())
+          cases=list(ast.literal_eval(next(n for n in tree.body if isinstance(n,ast.For)).iter))
+          cases.extend((n,1280) for n in ['report150','plan150','session150','vocab150','size150','trust141'])
+          failures=[]
+          for name,width in cases[${{ matrix.part }}::3]:
+              start=time.time()
+              label=name+'-'+str(width)
+              with (qa/name).open('rb') as src,open('results/'+label+'.log','wb') as log:
+                  try:
+                      r=subprocess.run([sys.executable,str(qa/'test.py'),str(width)],stdin=src,stdout=log,stderr=log,timeout=180)
+                      code=r.returncode
+                  except subprocess.TimeoutExpired:
+                      code=-1
+              if code:
+                  failures.append(label)
+              msg=f"{label} {'FAIL' if code else 'PASS'} {round(time.time()-start,1)}s"
+              print(msg)
+              with open('results/summary','a') as f:print(msg,file=f)
+          if failures:sys.exit('Failed: '+', '.join(failures))
+          PYEOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-test-${{ matrix.part }}
+          path: results/
+          retention-days: 14
