@@ -1,14 +1,23 @@
 # Campus Desk v1.6.0 测试报告
 
-**验证日期** 2026-12-29 UTC　　**变更** [PR #26](https://github.com/xjtlu-cizhan/cizhan/pull/26)
+**验证日期** 2026-12-30 UTC　　**变更** [PR #26](https://github.com/xjtlu-cizhan/cizhan/pull/26)
 **范围** Android ARM64、Windows x64。独立词斩未改动。仅准备候选草稿。
 
 ## 基线和可追溯性
 
 - 正式版 v1.5.1 与 PR #25 同为 `77764f7e6d682d8787aa5ead203eb36ae5194d0e`。#23 的 `f5c409f`、#24 的 `6991875` 已包含在这一历史中。核对时默认分支 master 仍在 `bddcc77`，未发现更新的有效发布代码。
-- 以 codex/campus-151 为 PR 基线。最终提交 [01d1b9e91e85706509d2e7eec2a902719b85af59](https://github.com/xjtlu-cizhan/cizhan/commit/01d1b9e91e85706509d2e7eec2a902719b85af59)。首轮候选 a2cc14a 由 GitHub 在更新 PR 时自动取消，未用于交付。
-- [最终安装包构建](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52561602400) 与 [独立回归](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52561644038) 均固定在上述提交。操作截图来自项目构建脚本生成的页面，逐字节比对仓库入口、源码包和工程包。入口 SHA-256 为 `83c48b36ca9673ab8dd518cd7d15b99dc0a913c54581fb9bfffcb363f543e391`。
+- 以 codex/campus-151 为 PR 基线。最终提交 [1090491a98f0c7dec65153d63e6947d6eef0ebfb](https://github.com/xjtlu-cizhan/cizhan/commit/1090491a98f0c7dec65153d63e6947d6eef0ebfb)。中间构建均由上述提交的产物替代。
+- [最终安装包构建](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52659899075) 与 [独立回归](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52659932145) 均固定在上述提交。操作截图来自项目构建脚本生成的页面，逐字节比对仓库入口、源码包和工程包。入口 SHA-256 为 `1c0046adcc2f17ff11ec780fa1690885fadbbf04b35127411077e9ebbf381a46`。
 - Source.zip 为该提交全部跟踪源码，排除仓库旧 APK、旧 EXE 和示例 PDF。Project.zip 为应用工程及运行、构建脚本。两份 ZIP 的注释均含完整提交号。独立复核可在仓库根目录运行 `node desktop/scripts/copy-web.mjs`。
+
+## 操作按钮单行检查
+
+对比基线为同一 PR 上一份候选 01d1b9e。新版在中英文、常规或特大字体的 16 组屏幕配置中，累计打开 368 个页面或弹窗状态，检查 9853 次可见控件，均通过。相同控件在不同页面或配置重复计数。另在 390 和 1366 像素中文视口复核快捷入口编辑、词库、扫描、隐私、空间管理等各 24 个状态，共 843 次检查，未计入上述数字。原始记录见 Evidence.zip 的 buttons 目录。手机与桌面截图 PDF 的末尾附有按钮对照页。
+
+- 320 像素中文窗口里「编辑与排序」原先拆成三行，「核对答案」原先被裁掉。现在工具栏按整颗按钮分排，320 像素下四个答题操作分两排，390 像素中文界面下保留一排。保存提示上移。试卷管理 22 项均可见且可用。
+- 英文窄侧栏显示 Scores 和 AI help，完整名称保留在提示及无障碍标签。缩短了设置页两处折叠标题，说明文字保留在相邻段落。全局搜索检查样例匹配结果，题干和解释以单行摘要显示。
+- 检查渲染后每个可见文字节点的行数、按钮边界和内容宽度。分别校验卡片内的标题、进度和操作。过长文件名和列表摘要允许单行省略，题干、学习选项正文仍可自然换行。
+- 覆盖首页、常用工具、偏好、全局搜索、录入、计划、试卷管理、模考入口、逐题练习、更多、题库、答题、错题、单词和桌面设置等。未穷举所有题库内容、系统字体及任意用户命名的边界情况。
 
 ## 交互路径
 
@@ -20,7 +29,7 @@
 
 ## 回归结果
 
-最终提交在 GitHub Actions 的 Linux / Chrome 159.0.8154.58 上执行 66 个用例与宽度组合，66 通过、0 失败。含 60 个 qa/run.py 组合，以及 report150、plan150、session150、vocab150、size150、trust141。原始输出、提交与文件摘要见 Evidence.zip 的 ci 目录。另在 Linux / Chromium 156.0.8078.79 复核了以下场景。
+最终提交在 GitHub Actions 的 Linux / Chrome 159.0.8154.58 上执行 71 个用例与宽度组合，71 通过、0 失败。含 65 个 qa/run.py 组合，以及 report150、plan150、session150、vocab150、size150、trust141。原始输出、提交与文件摘要见 Evidence.zip 的 ci 目录。另在 Linux / Chromium 156.0.8078.79 复核了以下场景。
 
 |检查|结果和证据|
 |---|---|
@@ -39,19 +48,19 @@
 |Windows x64 安装版|NSIS 安装器文件版本 1.6.0.0。安装引导程序为 PE32，内含 x64 主程序。用项目更新公钥验证 EXE 的 Tauri Ed25519 签名及可信注释。没有 Authenticode 签名，系统可能提示未知发布者。|
 |Windows 便携版|从同一 NSIS 包提取主程序，PE 机器类型 0x8664。ZIP 解压校验通过。需 WebView2，与安装版共用用户数据目录，请勿同时运行。|
 
-APK 证书指纹为 `7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5`。Windows 主程序 SHA-256 为 `dba3f7abaf886baefd395b7cba6ffecaec49e8540d9c34f08c7e2ceb9e13da3f`。各分发文件的摘要单列在 SHA256SUMS.txt。
+APK 证书指纹为 `7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5`。Windows 主程序 SHA-256 为 `612952c0be0265bdca8488f98ae3704f6e5287671541b82a9d48310d88a5d5af`。各分发文件的摘要单列在 SHA256SUMS.txt。
 
 ## 原生安装验证
 
-**Windows**　[覆盖安装与便携验证](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52561643867) 通过。在 Windows Server 2025 x64 的独立运行器上先安装 v1.5.1，导入「线性代数 · 自测 01」四道题，再用候选 EXE 覆盖安装。进程有响应，UI Automation 在安装版与便携程序中均找到了旧卷，专注小窗检测通过。便携二进制摘要与安装后的主程序一致。截图为 1044 × 788。未使用 Windows 10 / 11 实体电脑。
+**Windows**　[覆盖安装与便携验证](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52659932319) 通过。在 Windows Server 2025 x64 的独立运行器上先安装 v1.5.1，导入「线性代数 · 自测 01」四道题，再用候选 EXE 覆盖安装。进程有响应，UI Automation 在安装版与便携程序中均找到了旧卷，专注小窗检测通过。便携二进制摘要与安装后的主程序一致。截图为 1044 × 788。未使用 Windows 10 / 11 实体电脑。
 
-**Android**　Android 14 API 34 Google APIs 模拟器，720 × 1500、密度 300、WebView 113.0.5672.136，x86_64 环境运行 ARM64 包。先装 v1.5.1，关闭 Wi-Fi 和移动数据后覆盖安装，首次安装时间不变。实际截取旧版、新版、刷题、系统返回、切回前台、强停离线重启、锁屏后唤醒画面。未在实体手机上运行，也未在模拟器上写入真实学习库。
+**Android 首次测试**　[第一次运行](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52659932209/attempts/1) 在覆盖安装后首启时回到系统桌面，导航画面断言失败。系统退出记录显示 DEPENDENCY DIED，指向 Google Play 服务的 FontsProvider。随后重开应用能正常进入刷题页。保留首次原图与退出记录，见 native/initial 和 logs/native-initial。[第二次运行](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52659932209/attempts/2) 在另一台新建模拟器上重复出现相同现象，ActivityManager 记录了系统服务先退出、随后终止依赖进程的顺序。见 native/second 和 logs/native-second。两轮均未通过首屏断言。
 
-[首轮设备测试](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52561643898) 的 UIAutomator 文本数组为空，文字断言失败。检查安装日志、前台进程与原始画面后，单独验证了底部活动页和页面内容变化。该结果不能证明读屏软件能读取各控件。截图中窄屏空库的「今日计划」标题会折行，首次引导与导入按钮间距较紧。
+**Android 对照测试**　先在全新系统启动后观察 Google Play 服务进程，等其稳定后再安装两个版本。系统日志在 02:21:14 已记录该服务进程退出，早于 02:22:03 安装旧版。服务重新启动并稳定后，沿用相同的 APK 与检查条件通过验证。这次对照支持系统服务重启导致前两次首启中断的判断，未在实体手机上复现。　Android 14 API 34 Google APIs 模拟器，720 × 1500、密度 300、WebView 113.0.5672.136，x86_64 环境运行 ARM64 包。先装 v1.5.1，关闭 Wi-Fi 和移动数据后覆盖安装，首次安装时间不变。实际截取旧版、新版、刷题、系统返回、切回前台、强停离线重启、锁屏后唤醒画面。未在实体手机上运行，也未在模拟器上写入真实学习库。
 
-[同一 APK 的设备复测](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52563684993) 通过。底部活动页由今日切到刷题，按系统返回键后回到今日，离线强停重启与唤醒画面正常。随后又强停并启动两次，进程均存活，cold2、cold3 的主要内容区与首次启动一致。两次运行的 UIAutomator 均无可供验证的文字，因此无障碍文字读取仍属未验证。原图与精简日志见 Evidence.zip 的 native 与 logs 目录。
+[Android 覆盖安装与离线启动](https://github.com/xjtlu-cizhan/cizhan/actions/runs/52661727977) 验证前台进程、离线启动、页面切换、系统返回及唤醒画面。未对 Android 读屏语义作通过判定。原生截图保留在 native/android。
 
-另在 390 宽度实际操作空库、选 B 并写入第 14 题手写轨迹。刷新后从继续卡打开，题号、选项和笔迹逐笔一致，见 logs/ink14。
+另在 390 像素视口确认空库不显示继续卡，并用测试题验证、第 14 题选择 B 并手写，刷新后从继续卡打开，题号、选项和笔迹一致。见 logs/ink14。
 
 ## 仍需实测
 
@@ -66,4 +75,4 @@ APK 证书指纹为 `7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c90
 
 ## 缩放测试说明
 
-在固定 1366 × 842 物理分辨率下模拟 1.25、1.5 设备像素比，验证首页、试卷列表、答题对话框及错题列表。两次均可点击退出，实测可视宽度与滚动宽度相等，见 logs/dpi。另一次直接在文档根节点注入 CSS zoom 的尝试导致自动化工具点击退出时报告超出视口，此方式会改变对话框坐标，不作为系统 DPI 结论。
+在固定 1366 × 842 物理分辨率下模拟 1.25、1.5 设备像素比，验证首页、试卷列表、答题对话框及错题列表。两次均可点击退出，实测可视宽度与滚动宽度相等，见 logs/dpi。早期候选在文档根节点注入 CSS zoom 的尝试导致自动化工具点击退出时报告超出视口，此方式会改变对话框坐标，不作为系统 DPI 结论。

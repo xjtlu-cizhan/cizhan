@@ -1,7 +1,7 @@
 # Campus Desk v1.6.0 交互验收
 
-2026-12-29 UTC · [PR #26](https://github.com/xjtlu-cizhan/cizhan/pull/26)
-正式版 v1.5.1 `77764f7e6d682d8787aa5ead203eb36ae5194d0e` → 候选版 `01d1b9e91e85706509d2e7eec2a902719b85af59`
+2026-12-30 UTC · [PR #26](https://github.com/xjtlu-cizhan/cizhan/pull/26)
+正式版 v1.5.1 `77764f7e6d682d8787aa5ead203eb36ae5194d0e` → 候选版 `1090491a98f0c7dec65153d63e6947d6eef0ebfb`
 
 两组操作数来自相同隔离样本的 Chromium 156 实际操作。手机视口 390 × 842，桌面视口 1366 × 842，语言为中文。点击数包含菜单与确认，从所列页面和可用数据开始。系统权限、系统选文件和内容输入不计入。原生安装覆盖与浏览器操作分开验证。文件路径相对 Evidence.zip。
 

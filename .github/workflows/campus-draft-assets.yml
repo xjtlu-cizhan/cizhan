@@ -6,6 +6,7 @@ on:
 permissions:
   contents: write
   actions: read
+  pull-requests: read
 concurrency: campus-desk-draft-502674023
 jobs:
   attach:
@@ -13,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      CANDIDATE: 01d1b9e91e85706509d2e7eec2a902719b85af59
-      BUILD: '52561602400'
+      CANDIDATE: 1090491a98f0c7dec65153d63e6947d6eef0ebfb
+      BUILD: '52659899075'
       DRAFT: '502674023'
     steps:
       - uses: actions/checkout@v4
@@ -56,36 +57,7 @@ jobs:
           test "$(ls -1 | wc -l)" -eq 13
           test "$(wc -l < SHA256SUMS.txt)" -eq 12
           sha256sum --strict -c SHA256SUMS.txt
-      - name: Upload missing files only to the reviewed draft ID
+      - name: Verify staged replacements and update only the existing draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          draft() {
-            gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT" > current.json
-            jq -e '.draft == true and .tag_name == "v1.6.0" and .target_commitish == env.CANDIDATE' current.json >/dev/null
-          }
-          for file in out/*; do
-            draft
-            name=$(basename "$file")
-            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
-            if jq -e --arg n "$name" '.assets[]|select(.name==$n)' current.json > existing.json; then
-              jq -e --arg d "$digest" '.digest==$d and .state=="uploaded"' existing.json
-              continue
-            fi
-            case "$name" in
-              *.pdf) type=application/pdf ;;
-              *.md) type=text/markdown ;;
-              *.json) type=application/json ;;
-              *.txt) type=text/plain ;;
-              *.zip) type=application/zip ;;
-              *.apk) type=application/vnd.android.package-archive ;;
-              *) type=application/octet-stream ;;
-            esac
-            curl --fail-with-body -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: $type" \
-              --data-binary "@$file" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT/assets?name=$name" > uploaded.json
-            jq -e --arg d "$digest" '.digest==$d and .state=="uploaded"' uploaded.json
-            echo "Verified $name"
-          done
-          draft
-          jq -e '(.assets|length)==13' current.json
+        run: python -u release-materials/replace.py
