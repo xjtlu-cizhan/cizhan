@@ -45,8 +45,9 @@
   const names=()=>({home:tr('今日','Today'),practice:tr('刷题','Practice'),words:tr('单词','Words'),notes:tr('错题','Mistakes'),plan:tr('学习计划','Planner'),stats:tr('学习统计','Statistics'),data:tr('数据管理','Data'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('我的','Me'),bell:tr('提醒中心','Reminders')});
   let selectedPage='home';
   function navBtn(k) {
+    const caption=({scores:tr('考试成绩','Scores'),ai:tr('AI 助手','AI help')})[k]||names()[k];
     const active=selectedPage===k||(k==='more'&&!core.includes(selectedPage));
-    return `<button aria-label="${names()[k]}" title="${names()[k]}" class="cd-tab cd-${k}" data-desk="${k}" ${active?'aria-current="page"':''}>${icon(({plan:"list",stats:"chart"})[k]||k)}<span>${names()[k]}</span></button>`;
+    return `<button aria-label="${names()[k]}" title="${names()[k]}" class="cd-tab cd-${k}" data-desk="${k}" ${active?'aria-current="page"':''}>${icon(({plan:"list",stats:"chart"})[k]||k)}<span>${caption}</span></button>`;
   }
   function moreMenu(){
     const dlg=document.createElement('dialog');

@@ -1,9 +1,9 @@
 # A toolbar can wrap, but a command label must stay intact.
 # Measure each rendered text node separately so a card can have a title and statistics.
 width=int(sys.argv[1])
-if width in (320,1366):
+if width in (320,800,1366):
  click('#workbenchLanguage')
-if width<=360 or width==768:
+if width<=360 or width in (768,800):
  x('prefs');page.select_option('[data-style=size]','特大');x('savePrefs')
 def inspect(view):
  page.wait_for_timeout(100)
