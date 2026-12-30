@@ -150,50 +150,17 @@ acts.detail110=id=>{
  acts.transfer110=()=>{returnD=id;groupD(topics(q).join(' / '),related.slice(0,15))};
  acts.date110=()=>{const date=valD('due110'),diff=valD('dif110');if(storeData(d=>{const a=d.questions.find(o=>o.id===id);a.diff50=diff;if(date&&date!==next)(a.notebookReviews??=[]).push({day:date,at:now(),source:'manual',rating:'手动改期'})})){render();acts.detail110(id)}}
 };
-const nodesD=()=>listD('nodes110'), nodeQsD=node=>qD().filter(q=>node.questions?.includes(q.id)||topics(q).includes(node.name)||q.chapter===node.name);
-function cycleD(nodes){
- const byId=new Map(nodes.map(n=>[n.id,n])),stack=new Set(),done=new Set();
- function visit(id){
-  if(stack.has(id))return true;if(done.has(id)||!byId.has(id))return false;
-  stack.add(id);const n=byId.get(id);
-  if([n.parent,...n.prereq].some(visit))return true;
-  stack.delete(id);done.add(id);return false
- }
- return nodes.some(n=>visit(n.id))
+// Older maps match the topic/chapter name. Generated branches may scope matches
+// to a subject or chapter. Explicit links are always kept separately.
+const nodesD=()=>listD('nodes110');
+function matchesTopic170(node,q){
+ if(node.questions?.includes(q.id))return true;
+ if(node.subject170&&node.subject170!==q.subject)return false;
+ if(node.chapter170&&node.chapter170!==q.chapter)return false;
+ const key=node.match170??node.name;
+ return node.kind170==='subject'?q.subject===key:node.kind170==='chapter'?q.chapter===key:topics(q).includes(key)||q.chapter===key||(!node.kind170&&(q.subject===key||q.originalSubject===key))
 }
-acts.map110=()=>{
- const nodes=nodesD(),lookup=id=>nodes.find(n=>n.id===id)?.name||'—';
- const renderNode=(n,depth)=>{
-  const ids=new Set(nodeQsD(n).map(q=>q.id));
-  return '<div style="padding-inline-start:'+Math.min(depth,4)*12+'px">'+boxD(hint(n.prereq.map(lookup).concat(n.name).join(' → ')),metricD(state.attempts.filter(a=>ids.has(a.questionId))),row(primary('node110',n.name,n.id),xn('edit110',trD('编辑','Edit'),n.id)))+'</div>'+nodes.filter(k=>k.parent===n.id).map(k=>renderNode(k,depth+1)).join('')
- };
- panel(trD('知识地图','Knowledge map'),row(primary('edit110',trD('＋ 新建节点','＋ Topic')),xn('from110',trD('从题库整理','From bank')),acts.ai130?xn('ai130','AI','map'):'')+
- (nodes.length?nodes.filter(n=>!nodes.some(k=>k.id===n.parent)).map(n=>renderNode(n,0)).join(''):hint(trD('为章节添加节点，可分别设置上级章节和前置知识。','Add topics, then set chapter parents and prerequisites.'))),'map110')
-};
-acts.from110=()=>{const keys=set(qD().flatMap(topics)).filter(name=>!nodesD().some(n=>n.name===name));if(keys.length&&confirm(keys.join(' · '))&&storeData(d=>{(d.nodes110??=[]).push(...keys.map(name=>({id:uid(),name,prereq:[],questions:[],updatedAt:now()})))}))acts.map110()};
-acts.edit110=id=>{
- const n=nodesD().find(x=>x.id===id)||{id:uid(),prereq:[],questions:[]},other=nodesD().filter(x=>x.id!==n.id);
- panel(trD('章节与关联','Chapter & links'),fieldD('nodeName',trD('知识点','Topic'),n.name)+pickD('parentD',trD('上级章节','Parent chapter'),[['','—'],...other.map(o=>[o.id,o.name])],n.parent)+
- titleD(trD('前置节点','Prerequisites'))+other.map((o,i)=>checkD('pre'+i,o.name,n.prereq.includes(o.id))).join('')+
- areaD('formulaD',trD('公式','Formulas'),n.formula)+areaD('noteD',trD('笔记','Notes'),n.note)+
- areaD('idsD',trD('手动关联题号 ID · 同名考点自动关联','Question IDs · matching topics linked automatically'),n.questions.join(', '))+
- fieldD('nodeFind',trD('搜索原题','Find a question'))+'<div id="nodePicks"></div>'+row(primary('saveNode',trD('保存','Save')),xn('map110',trD('返回','Back'))),'nodeForm');
- $('#nodeFind').oninput=()=>$('#nodePicks').innerHTML=row(...qD().filter(q=>q.stem.includes(valD('nodeFind'))).slice(0,8).map(q=>xn('pickNodeQ',q.stem.slice(0,33),q.id)));
- acts.pickNodeQ=k=>$('#idsD').value=set([...tokensD(valD('idsD')),k]).join(', ');
- acts.saveNode=()=>{
-  const item={...n,name:valD('nodeName'),parent:valD('parentD'),formula:valD('formulaD'),note:valD('noteD'),prereq:other.filter((o,i)=>$('#pre'+i).checked).map(o=>o.id),questions:tokensD(valD('idsD'))};
-  if(!item.name||other.some(o=>o.name===item.name)||item.questions.some(k=>!queryQ(k)))return note(trD('核对名称与题号','Check name and question IDs'));
-  if(cycleD([...other,item]))return note(trD('检测到循环关系','Circular dependency'));
-  if(useD('nodes110',item))acts.map110()
- }
-};
-acts.node110=id=>{
- const node=nodesD().find(n=>n.id===id),qs=nodeQsD(node),ids=new Set(qs.map(q=>q.id)),rows=state.attempts.filter(a=>ids.has(a.questionId)).sort((a,b)=>a.at-b.at),wrong=new Set(rows.filter(a=>a.result==='wrong').map(a=>a.questionId));
- panel(node.name,metricD(rows)+tex50(node.formula)+hint(node.note)+row(xn('map110',trD('地图','Map')),xn('edit110',trD('编辑','Edit'),id),qs.length?primary('trainNode',trD('训练','Practice')):'')+
- titleD(trD('关联题目 · ⚑ 错题','Questions · ⚑ mistakes'))+row(...qs.map(q=>xn('detail110',(wrong.has(q.id)?'⚑ ':'')+q.stem.slice(0,50),q.id)))+
- titleD(trD('掌握轨迹','Evidence history'))+rows.slice(-12).reverse().map((a,i)=>boxD(hint(day(a.at)+' · '+a.result),metricD(rows.slice(0,rows.length-i)))).join(''),'node110');
- acts.trainNode=()=>groupD(node.name,qs)
-};
+const nodeQsD=node=>qD().filter(q=>matchesTopic170(node,q));
 acts.lex110=()=>{
  panel(trD('词汇精练','Vocabulary'),fieldD('lexFind',trD('查找词条','Search words'))+'<div id="lexRows"></div>','lex110');
  const draw=()=>$('#lexRows').innerHTML=row(...words().filter(w=>wordKey(w).includes(valD('lexFind').toLowerCase())).slice(0,35).map(w=>xn('depth110',w.word,wordKey(w))));

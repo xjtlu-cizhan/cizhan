@@ -14,7 +14,7 @@ x('exit')
 for n in [180,181]:
  ev("""n=>{commitStudy(d=>d.attempts=[0,2,4].map(i=>({id:'t'+i,questionId:'q'+i,at:Date.now(),result:'correct',elapsed:n*1000})));render()}""",n)
  x('map110')
- if n==180:x('from110')
+ if n==180:click('.km-tools [data-km=bank]');click('.km-sheet [data-km=apply]')
  assert '100%' in page.inner_text('#sx')
  x('exit')
 print('B2 & B3 PASS')

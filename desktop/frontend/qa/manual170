@@ -1,0 +1,33 @@
+from pathlib import Path
+import os,re
+frontend=Path('desktop/frontend')
+book=(frontend/'handbook.md').read_text()
+catalog=re.findall(r"\['[A-Za-z0-9]+','([^']+)'",(frontend/'usability.js').read_text().split('const entries61')[0])
+missing=[name for name in catalog if name not in book]
+assert len(catalog)>=63 and not missing,missing
+page.set_default_timeout(15000)
+width=int(sys.argv[1])
+def snap(name):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(280);page.screenshot(path=os.environ['DESK_SHOTS']+'/'+name+str(width)+'.png')
+x('guide');page.fill('#toolQuery61','手册');x('manual170')
+assert page.locator('#guideSelect option').count()==14
+assert '第一次使用' in page.inner_text('.guideRead')
+if width<=720:page.select_option('#guideSelect','1')
+else:click('.guideNav [data-chapter="1"]')
+snap('manual')
+assert '跟做一遍' in page.inner_text('.guideRead')
+click('.guidePager [data-chapter="2"]')
+assert '改变结构' in page.inner_text('.guideRead')
+page.fill('#guideFind','口令')
+assert '资料迁移' in page.inner_text('.guideRead')
+page.fill('#guideFind','1234xyz')
+assert '未找到' in page.inner_text('.guideRead')
+page.fill('#guideFind','前置')
+assert ev("""[...document.querySelectorAll('#sx,.guideBody,.guideRead,.guideNav,[data-chapter]')].every(e=>!e.clientWidth||e.scrollWidth<=e.clientWidth+2)""")
+with page.expect_download() as d:click('#guideSave')
+assert d.value.path().read_text()==Path('desktop/frontend/handbook.md').read_text()
+page.fill('#guideFind','知识地图');x('map110')
+click('[data-km=help]');click('[data-km=manual]');page.wait_for_selector('.guideRead')
+x('exit')
+print('ALL 14 CHAPTERS, SEARCH, QUICK LINKS, DOWNLOAD, HELP PASS')

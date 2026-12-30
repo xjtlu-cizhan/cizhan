@@ -932,6 +932,8 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@remedy150.js@@
 @@session150.js@@
 @@interaction160.js@@
+@@map170.js@@
+@@manual170.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();

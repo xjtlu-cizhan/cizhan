@@ -69,7 +69,7 @@ function mapRows60(){
 }
 acts.map60=()=>{
  const rows=mapRows60(),diff=difficulty50();
- panel('知识点地图',hint('按已判作答正确率排序。没有标签时根据题干关键词归类。前后对比以最近 7 天和此前 7 天计算。')+
+ panel('专项训练 · 考点趋势',row(primary('map110',studyText('打开知识地图','Mind map')))+hint('按已判作答正确率排序。没有标签时根据题干关键词归类。前后对比以最近 7 天和此前 7 天计算。')+
  '<div class="xgrid"><select id="diff60" aria-label="难度">'+options(['全部难度','基础','中等','较难','未评'])+'</select><input type="search" id="findTopic60" placeholder="输入学科或考点"></div><div id="skills60"></div>','map60');
  const draw=()=>{
   const d=$('#diff60'),needle=$('#findTopic60').value.trim().toLowerCase(),start=shiftDay(today(),-6),prior=shiftDay(today(),-13);

@@ -1,0 +1,33 @@
+from pathlib import Path
+import os
+page.set_default_timeout(17000)
+seed()
+ev("""commitStudy(d=>{
+ d.questions.forEach((q,i)=>{q.subject=i>=4?'线代':'高等数学';q.chapter='模块一';q.knowledge=['基本概念']});
+ d.nodes110=[{id:'old',name:'旧节点',note:'原始笔记',questions:['q7'],prereq:[]}];
+});render()""")
+x('map110')
+def command(s):click('[data-km='+s+']:visible')
+command('bank');command('apply')
+assert ev('state.nodes110.length')==7
+assert ev('state.nodes110[0].note==="原始笔记"')
+command('bank');assert not page.is_visible('.km-sheet')
+click('[data-km=view][data-key=list]')
+assert page.locator('.km-node').filter(has_text='基本概念').count()==2
+assert all('4 题' in t for t in page.locator('.km-node').filter(has_text='基本概念').all_inner_texts())
+assert '1 题' in page.locator('.km-node').filter(has_text='旧节点').inner_text()
+page.select_option('#kmFilter','wrong')
+assert page.locator('.km-item:not(.dim)').count()==3
+command('clear')
+command('menu');command('import')
+page.fill('#kmText','{"format":"campusdesk.map.1","nodes":[{"id":"r","name":"环","parent":"r","prereq":[],"questions":[]}]}')
+command('apply');assert '循环' in page.inner_text('#sx .xalert')
+page.fill('#kmText','- <svg onload=alert(1)>\n  - 子节点')
+command('apply');command('apply')
+assert page.locator('.km-node svg[onload]').count()==0 and '<svg onload' in page.inner_text('.km-outline')
+command('undo')
+command('menu');command('trend')
+page.wait_for_selector('#skills60')
+x('map110');page.wait_for_selector('.km-outline')
+command('menu');command('ai');page.wait_for_selector('#aiKind');assert page.input_value('#aiKind')=='map'
+print('LEGACY STORAGE, SCOPED MATCHES, FILTERS, CYCLE, ESCAPING, STATS AND AI LINKS PASS')

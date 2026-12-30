@@ -3,7 +3,7 @@ const ico61=(...args)=>window.deskIcon61(...args);
 const catalog61=[
  ['刷题与录入','Practice & import',[
   ['library120','资料中心','Materials','stack','资料 文档 来源回跳 查看原文 课件'],
-  ['map110','知识地图','Topic map','target','地图'],
+  ['map110','知识地图','Mind map','target','地图 思维导图 脑图 大纲 mind map 知识点 前置知识'],
   ['center130','冲刺中心','Exam sprint','clock','冲刺'],
   ['connect140','设备互传','Transfer','stack','同步 WebDAV'],
   ['blue110','智能组卷','Build a test','notes','模板 组卷'],
@@ -65,6 +65,7 @@ const catalog61=[
   ['prefs','目标与主题','Preferences','settings','设置 外观 字号 深色模式 首页 颜色'],
   ['move80','资料迁移','Move data','data','zlqy 完整备份 批注 草稿'],
   ['limits80','AI 用量','AI usage','ai','ai 调用上限 费用'],
+  ['manual170','使用说明书','User guide','guide','手册 使用帮助 教程 功能索引 快捷键 manual help'],
   ['whats80','新版指南','New features','guide','版本说明 教程'],
   ['space60','空间与备份','Storage','data','清理 空间 备份 重复'],
   ['restore','恢复备份','Restore','undo','导入校验备份 0.4 合并'],

@@ -1,0 +1,81 @@
+import json,xml.etree.ElementTree as ET
+page.set_default_timeout(20000)
+page.on('dialog',lambda d:d.accept())
+small=int(sys.argv[1])<=760
+def cmd(key):click('[data-km="'+key+'"]:visible')
+def view(key):click('[data-km=view][data-key='+key+']')
+def select(name):page.get_by_text(name,exact=True).and_(page.locator('.km-node strong')).first.click()
+def controls():
+ assert ev("""()=>['.km-tools','.km-controls','.km-info','.xtop','.km-menu','.km-sheet'].every(s=>{
+ const el=document.querySelector('#sx '+s);if(!el||!el.offsetWidth)return true;
+ const r=el.getBoundingClientRect();return r.x>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+2
+ })""")
+ assert not ev("""[...document.querySelectorAll('#sx .km-btn')].filter(b=>b.clientWidth&&(b.scrollWidth>b.clientWidth+2||getComputedStyle(b).whiteSpace!=='nowrap')).map(b=>b.title)""")
+seed()
+x('guide');page.fill('#toolQuery61','思维导图');x('map110')
+assert page.is_visible('.km-welcome')
+cmd('templates');click('[data-km=template][data-key="0"]')
+assert not ev('state.nodes110?.length')
+cmd('apply');controls()
+assert ev('state.nodes110.length')==13
+assert ev("document.querySelector('.km-stage').offsetHeight>300")
+cmd('undo');assert page.is_visible('.km-welcome')
+cmd('bank');cmd('apply')
+assert ev('state.nodes110.length')==3
+cmd('bank');assert not page.is_visible('.km-sheet')
+assert page.locator('.km-item').count()==3
+view('tree');cmd('allFold');assert page.locator('.km-item').count()==1
+cmd('allFold');view('list');select('导数')
+cmd('edit');page.fill('#noteD','求变化率');page.fill('#formulaD','$2x$')
+page.fill('#nodeFind','x = 1');click('#nodePicks button')
+cmd('apply')
+assert ev('state.nodes110.find(n=>n.name==="导数").questions[0]')=='q0'
+cmd('link');select('极限')
+assert ev('state.nodes110.find(n=>n.name==="导数").prereq.length')==1
+select('极限');cmd('link');select('导数')
+assert '循环' in page.inner_text('#sx .xalert')
+view('map');page.fill('#kmQuery','变化率')
+assert page.locator('.km-item.selected strong').inner_text()=='导数'
+cmd('clear')
+if small:cmd('expand')
+cmd('focus');assert page.locator('.km-item').count()==1
+cmd('unfocus');cmd('plus');cmd('minus');cmd('fit')
+assert page.locator('[marker-end]').count()==1
+if not small:
+ a=page.locator('.km-node').filter(has_text='导数').first
+ b1=page.locator('.km-node').filter(has_text='极限').first
+ a.drag_to(b1);page.wait_for_timeout(360)
+ assert ev('state.nodes110.find(n=>n.name==="导数").parent===state.nodes110.find(n=>n.name==="极限").id')
+ cmd('undo');cmd('redo');cmd('undo')
+ a.click();page.keyboard.press('Tab');page.fill('#nodeName','新叶');page.keyboard.press('Enter')
+ assert ev('state.nodes110.length')==4
+ page.keyboard.press('Control+z');assert ev('state.nodes110.length')==3
+print('MAP VIEWS, BANK, EDIT, PREREQUISITES, SEARCH, HISTORY PASS')
+def save(k):
+ cmd('menu');controls()
+ with page.expect_download() as d:cmd(k)
+ path=work/d.value.suggested_filename;d.value.save_as(path);return path
+f=save('json')
+data=json.loads(f.read_text())
+assert len(data['nodes'])==3 and '求变化率' in f.read_text() and '代入导数' not in f.read_text()
+assert save('outline').read_text().count('- ')==3
+assert ET.parse(save('svg')).getroot().tag.endswith('svg')
+assert save('png').read_bytes().startswith(b'\x89PNG')
+cmd('menu');cmd('import');page.fill('#kmText','- 一级\n    - 三级');cmd('apply')
+assert page.is_visible('#kmText') and ev('state.nodes110.length')==3
+page.set_input_files('#kmFile',str(f));cmd('apply');page.wait_for_selector('.km-preview')
+cmd('apply')
+assert ev('new Set(state.nodes110.map(n=>n.id)).size')==6
+assert ev('state.nodes110.slice(-3).find(n=>n.name==="导数").prereq[0]===state.nodes110.slice(-3).find(n=>n.name==="极限").id')
+cmd('undo')
+cmd('menu');cmd('import');page.fill('#kmText','- 文学\n  - 诗歌');cmd('apply');cmd('apply')
+if small:cmd('expand')
+cmd('delete');page.check('#kmSub');cmd('apply')
+assert ev('[state.nodes110.length,state.questions.length,state.attempts.length]')==[3,8,1]
+cmd('undo');assert ev('state.nodes110.length')==5
+cmd('redo');view('list');select('导数')
+x('exit');page.wait_for_function('!deskDB.pending');page.reload();page.wait_for_selector('.xplan');x('map110')
+assert page.is_visible('.km-outline') and page.locator('.km-item.selected strong').inner_text()=='导数'
+cmd('train')
+assert ev('practiceState().round.ids.length')==5
+print('MAP 4 EXPORTS, VALIDATION, JSON ROUNDTRIP, DELETE, PERSISTENCE, PRACTICE PASS')

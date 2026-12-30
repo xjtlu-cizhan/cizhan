@@ -1,0 +1,33 @@
+# Exercise the new controls on both sides of the phone breakpoint. Off-stage
+# topic buttons intentionally move out of view when a user pans the graph.
+page.set_default_timeout(18000)
+def measure(tag):
+ page.wait_for_timeout(190)
+ issues=ev("""()=>{
+ const issues=[];
+ for(let el of document.querySelectorAll('#sx,.km-tools,.km-history,.km-views,.km-actions,.km-menu,.km-controls,.km-sheet,.km-info,.xtop,.km-btn:not(.km-fold)')){
+  if(!el.offsetWidth)continue;
+  let r=el.getBoundingClientRect();
+  if(el.scrollWidth>el.clientWidth+2||r.x< -1||r.right>innerWidth+1||
+    (el.matches('button')&&getComputedStyle(el).whiteSpace!=='nowrap'))
+   issues.push([el.className||el.tagName,el.scrollWidth-el.clientWidth,Math.round(r.right-innerWidth),el.innerText.slice(0,22)])
+ }
+ return issues
+}""")
+ assert not issues,(tag,issues)
+ assert ev("document.querySelector('.km-view').offsetHeight>250")
+def cmd(s):click('[data-km='+s+']:visible')
+for lang in ['cn','en']:
+ if lang=='en':
+  click('#workbenchLanguage')
+  page.emulate_media(color_scheme='dark')
+ x('map110')
+ if lang=='cn':
+  cmd('templates');cmd('template');cmd('apply')
+ for width in [320,360,390,768,800,1024,1366]:
+  page.set_viewport_size(dict(width=width,height=842))
+  measure(lang+str(width))
+  if width in [320,390,768]:
+   cmd('menu');measure('menu '+lang+str(width));cmd('dismiss')
+ print(lang,'7 widths PASS')
+ x('exit')

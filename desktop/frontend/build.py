@@ -34,13 +34,15 @@ def resource(name):
 def embed(match):
     return base64.b64encode(resource(match.group(1))).decode('ascii')
 html=re.sub(r'@@offline:([a-z-]+)@@',embed,html)
-for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css','near70.js','flow70.js','study70.js','capture70.js','flow70.css','intake80.js','practice80.js','learning80.js','desk80.js','vault80.js','desk80.css','studio90.js','campus.js','study-tools.js','organizer.js','safety101.js','depth110.js','history141.js','source120.js','sprint130.js','sync140.js','dav140.js','remedy150.js','session150.js','interaction160.js'):
+for n in ('suite.js','suite.css','notebook-pages.js','practice-pages.js','desk-ui.js','desk-ui.css','style.css','storage.js','features.js','sets.js','papers.js','library60.js','trainer.js','insights.js','v60.css','usability.js','usability.css','near70.js','flow70.js','study70.js','capture70.js','flow70.css','intake80.js','practice80.js','learning80.js','desk80.js','vault80.js','desk80.css','studio90.js','campus.js','study-tools.js','organizer.js','safety101.js','depth110.js','history141.js','source120.js','sprint130.js','sync140.js','dav140.js','remedy150.js','session150.js','interaction160.js','map170.js','manual170.js'):
  key='@@'+n+'@@'
  assert html.count(key)==1,n
  html=html.replace(key,read(n))
+guide=read('handbook.md')
+html=html.replace("'@@handbook170@@'",json.dumps(guide,ensure_ascii=False).replace('<',r'\u003c'))
 html=html.replace('@@qr140@@',read('vendor/qrcode.js')+'\n'+read('vendor/jsQR.js'))
 html=html.replace('@@appVersion@@',json.loads(read('../package.json'))['version'])
-html=html.replace('</head>','<style>'+read('studio90.css')+read('campus.css')+read('sync140.css')+read('sprint130.css')+read('source120.css')+read('depth110.css')+read('interaction160.css')+'</style></head>',1)
+html=html.replace('</head>','<style>'+read('studio90.css')+read('campus.css')+read('sync140.css')+read('sprint130.css')+read('source120.css')+read('depth110.css')+read('interaction160.css')+read('map170.css')+'</style></head>',1)
 # Reuse the word dictionary and bilingual examples already distributed with 词斩.
 origin=read('../../index.html')
 def dataset(key):

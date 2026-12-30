@@ -42,6 +42,7 @@ function flush160(){
 }
 let returnSet160=null,remedyFrom160='',restoreY160=null,origin160='',autoUndo160=null;
 function exit160(){
+ if(mode==='map110'&&acts.mapBack170?.())return;
  const open=$('details.more160[open],details.cards160[open]',dlg);
  if(open){open.open=false;return}
  if(back150)return back150();
