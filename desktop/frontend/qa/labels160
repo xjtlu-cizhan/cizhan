@@ -24,7 +24,7 @@ def inspect(view):
     const lines=[...r.getClientRects()].filter(a=>a.height&&a.width>0.4);
     if(new Set(lines.map(a=>Math.round(a.top))).size>1)issues.push(['wrap',node.data]);
     // Variable-length titles and excerpts can use ellipses. Commands may not.
-    if(node.parentElement.matches('.pb-row>strong,.nb-row>strong,.pb-row:not(.setCard)>small,.resume160 strong'))continue;
+    if(node.parentElement.matches('.pb-row>strong,.nb-row>strong,.pb-row:not(.setCard)>small,.resume160 strong,.fresult>strong,.fresult>span'))continue;
     if(lines.some(a=>a.left<box.left-2||a.right>box.right+2))issues.push(['clip',node.data]);
    }
   }
@@ -43,6 +43,10 @@ ev("""commitStudy(d=>{
  d.questionDrafts={calc13:{id:'calc13',answer:['C'],text:''}}
 });render()""")
 inspect('home')
+x('find50');inspect('search')
+assert page.locator('#sx .fresult').count()
+assert ev("[...document.querySelectorAll('#sx .fresult')].every(e=>e.title&&e.scrollWidth<=e.clientWidth+1)")
+x('exit')
 x('guide');inspect('tools');x('exit')
 x('prefs');inspect('prefs');x('exit')
 x('quick70');inspect('add');x('exit')

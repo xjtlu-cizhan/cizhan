@@ -163,9 +163,13 @@ body.desk36 #content .hero90 .xrow button.primary{background:var(--main)!importa
 body.desk36 #content .paper160 .setCard :is(strong,small),
 body.desk36 #content .resume160 :is(strong,small),
 body.desk36 #content .cd-list :is(.nb-row,.pb-row)>:is(strong,span,small),
-body.desk36 #content .agenda100 button span b{
+body.desk36 #sx .fresult>:is(strong,span),
+body.desk36 #sx .line80>span>:is(strong,small),
+body.desk36 #content .agenda100 .launch70>span>strong{
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 }
+body.desk36 #sx .line80>span,
+body.desk36 #content .agenda100 .launch70>span,
 body.desk36 #content .resume160>span{grid-template-columns:minmax(0,1fr);min-width:0}
 body.desk36 #content .resume160>b{flex-shrink:0}
 body.desk36 #content .paper160 .setCard :is(strong,small){width:100%}

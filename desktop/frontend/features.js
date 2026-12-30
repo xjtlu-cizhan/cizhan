@@ -437,7 +437,7 @@ function search50(){
 
  const draw=()=>{const val=norm($('#find50').value),list=entries.filter(x=>(filter!=='全部'||val||x.kind!=='功能')&&(filter==='全部'||filter==='收藏'&&saved.has(x.id)||filter==='最近'&&recent.includes(x.id)||filter===x.kind||filter==='题目'&&x.kind==='错题')&&x.query.includes(val));
  if(filter==='最近')list.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id));
- $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
+ $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" title="${E(v.title+' · '+v.extra)}" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
  if($('#findMore'))$('#findMore').onclick=()=>{cap+=40;draw()}
  };
  all('[data-filter]',dlg).forEach(b=>b.onclick=()=>{filter=b.dataset.filter;all('[data-filter]',dlg).forEach(a=>a.classList.toggle('fsel',a===b));cap=30;draw()});
