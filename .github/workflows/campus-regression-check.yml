@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 01d1b9e91e85706509d2e7eec2a902719b85af59
+          ref: 81202d7f73b7a7b48efa9b02f1a3cc9e5414285a
           persist-credentials: false
       - name: Set up browser tests
         run: |

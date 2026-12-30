@@ -51,8 +51,8 @@ jobs:
             df -h /
           }
           trap check_logs EXIT
-          run=52561602400
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 01d1b9e91e85706509d2e7eec2a902719b85af59
+          run=52658390474
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha | grep -x 81202d7f73b7a7b48efa9b02f1a3cc9e5414285a
           for attempt in {1..60}; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > builds.json
             if jq -e '.artifacts[]|select(.name=="campus-desk-android")' builds.json > app.json; then break; fi
