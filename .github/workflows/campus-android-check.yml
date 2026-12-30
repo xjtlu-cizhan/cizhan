@@ -93,6 +93,23 @@ jobs:
           adb shell wm dismiss-keyguard
           sleep 12
           adb shell settings put system screen_off_timeout 600000
+          # The Google APIs image can restart its font provider after first boot.
+          # Observe it before installing either version. Do not retry or relax any app checks.
+          last=''
+          stable=0
+          for tick in {1..36}; do
+            provider=$(run_adb shell pidof com.google.android.gms.persistent | tr -d '\r' || true)
+            echo "Font provider check $tick pid=$provider"
+            if [ -n "$provider" ] && [ "$provider" = "$last" ]; then
+              stable=$((stable+1))
+            else
+              stable=0
+            fi
+            last=$provider
+            if [ "$tick" -ge 16 ] && [ "$stable" -ge 5 ]; then break; fi
+            sleep 5
+          done
+          grep -E 'Process com.google.android.gms.persistent .*has died' device.log || true
           app=com.cizhan.campusdesk
           if [[ "${{ matrix.api }}" != "35" ]]; then
             run_adb install -r old.apk
