@@ -3,7 +3,7 @@
 width=int(sys.argv[1])
 if width in (320,1366):
  click('#workbenchLanguage')
-if width<=360:
+if width<=360 or width==768:
  x('prefs');page.select_option('[data-style=size]','特大');x('savePrefs')
 def inspect(view):
  page.wait_for_timeout(100)

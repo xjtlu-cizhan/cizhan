@@ -3633,9 +3633,9 @@ render = function () {
     const uncertain = state.words.filter(word => masteredWord(word) && word.masterySource !== 'manual'
         && !word.masteryHistory?.some(item => item.mastered && item.source !== 'auto'));
     const section = document.createElement('section'); section.className = 'panel';
-    section.innerHTML = `<h2>归档与历史核对</h2><p>之后手动完成事项会保留原通知和附件24小时，取消完成则撤销计划；已实际清理后不能自动恢复材料。历史已完成事项不自动安排清理，旧备份仍可能保留旧副本。</p>
-        <details><summary>历史已完成、尚有原始内容：${historic.length} 项（未清理）</summary>${historic.map(task => `<p>${esc(task.title)} · ${esc(task.completedAt || '旧记录无完成时间')} <button data-clean-old-task="${esc(task.id)}">确认清理本项原通知和附件</button></p>`).join('')}</details>
-        <details><summary>掌握来源需核对：${uncertain.length} 词（保持原选择）</summary>${uncertain.map(word => `<p>${esc(word.word)} <button data-master-word="${esc(word.id)}">取消掌握，加入复习</button></p>`).join('')}</details>
+    section.innerHTML = `<h2>归档与历史核对</h2><p>之后手动完成事项会保留原通知和附件24小时，取消完成则撤销计划；已实际清理后不能自动恢复材料。历史已完成事项不自动安排清理，旧备份仍可能保留旧副本。核对单词前会保留原有掌握状态。</p>
+        <details><summary>已完成未清理（${historic.length} 项）</summary>${historic.map(task => `<p>${esc(task.title)} · ${esc(task.completedAt || '旧记录无完成时间')} <button data-clean-old-task="${esc(task.id)}">清理原通知和附件</button></p>`).join('')}</details>
+        <details><summary>待核对掌握来源（${uncertain.length} 词）</summary>${uncertain.map(word => `<p>${esc(word.word)} <button data-master-word="${esc(word.id)}">取消掌握，加入复习</button></p>`).join('')}</details>
         <h3>学习概况与纠正</h3><p>由实际记录生成；当前 ChatGPT 未连接本地 Obsidian。讲解本题只发送该科目相关记录及用户纠正，不发送其他科目、健康或事务。</p>
         <textarea id="learningCorrection" placeholder="补充课程进度、常用方法，或纠正概况">${esc(state.learningProfile?.correction || '')}</textarea>
         <button id="saveLearningCorrection">保存纠正</button><button id="exportLearningEvidence">导出学习概况与证据</button>`;
