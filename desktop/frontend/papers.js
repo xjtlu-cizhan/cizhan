@@ -48,7 +48,7 @@ acts.shelf60=()=>{
    const {g,qs,h}=c,done=qs.length-missing(c),draft=progress61(qs);
    return `<article class="xbox"><small>${E([c.sub,c.folder,g.chapter].filter(Boolean).join(' / '))}</small><div class="tools70"><h3>${E(g.name)}</h3>${setFlags70(g.id)}</div>
    <small>${paperStat80(qs,h)}</small><progress max="${qs.length}" value="${done}"></progress><p>已练 ${done}/${qs.length}　${draft?'草稿已答 '+draft+' 题':'最近 · '+score60(h[0])}</p>
-   ${row(draft?primary('continue61','继续答题',g.id):primary('openSet52','整组作答',g.id),xn('manage60','管理',g.id),xn('history60','成绩 · '+h.length,g.id))}</article>`
+   ${row(draft?primary('continue61','继续练习',g.id):primary('openSet52','开始练习',g.id),xn('manage60','管理',g.id),xn('history60','成绩 · '+h.length,g.id))}</article>`
   }).join('')||hint('没有匹配的试卷。可以导入示例卷，或在刷题列表选择「合并题目」。')
  };
  for(const el of all('input,select',dlg))el.oninput=draw;
@@ -58,18 +58,18 @@ acts.manage60=id=>{
  const qs=members52(id),g=qs[0]?.set52;if(!g)return note('试卷已移除');
  const draft=progress61(qs);
  panel(g.name,hint('共 '+qs.length+' 题 · '+qs.reduce((n,q)=>n+(q.points60||1),0)+' 分'+(draft?' · 草稿已答 '+draft+' 题':''))+
- row(draft?primary('continue61','继续答题',id):primary('openSet52','整组作答',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id))+
- hint('整组作答只计已答题。限时考试会把未答题计为零分。')+
- '<h3>整理试卷</h3>'+row(xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
+ row(draft?primary('continue61','继续练习',id):primary('openSet52','开始练习',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id))+
+ hint('日常练习只计已答题。限时考试会把未答题计为零分。')+
+ row(setFlags70(id),xn('rename52','重命名',id))+'<h3>整理试卷</h3>'+row(xn('combine','合并试卷'),xn('split52','解散题组',id),xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
  '<h3>成绩与复盘</h3>'+row(xn('paper120',trD('原卷作答','PDF exam'),id),xn('history60','历次成绩',id),xn('compare80','两次对比',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
  '<h3>导出与分享</h3>'+row(xn('print60','打印与答案册',id),xn('share60','导出题组',id),xn('near70','局域网传送',id))+
- '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('split52','解散题组',id,'fremove'),xn('removePaper','删除试卷',id,'fremove'))+xn('shelf60','‹ 我的试卷'),'manage60')
+ '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('removePaper','移除试卷（保留原题）',id,'fremove'),xn('manage51','管理或删除原题'))+xn('shelf60','‹ 我的试卷'),'manage60')
 };
 acts.print60=id=>{const qs=members52(id);print50(qs,qs[0].set52.name,qs.map(q=>q.points60||1))};
 acts.timed60=id=>{
  if(get('run'))return acts.examOpen();
  sheet=members52(id);weights50=sheet.map(q=>q.points60||1);sectionNames=[];spec={type:'限时考试',sub:'全部'};
- panel('限时考试','<label>名称<input id="fname" value="'+E(sheet[0].set52.name)+'"></label><label>考试分钟<input id="xlimit" type="number" min="1" max="360" value="'+(sheet[0].set52.mins110||60)+'"></label>'+hint('暂离后继续计时，未答题计零分。')+primary('startMock','开始考试'),'timed60')
+ panel('限时考试','<label>名称<input id="fname" value="'+E(sheet[0].set52.name)+'"></label><label>考试分钟<input id="xlimit" type="number" min="1" max="360" value="'+(sheet[0].set52.mins110||60)+'"></label>'+hint('暂离后继续计时，未答题计零分。')+primary('startMock',trD('确认并开始计时','Confirm & start timer')),'timed60')
 };
 acts.memorize60=id=>panel('背题模式',hint('先自己作答，再展开答案。此模式不记录成绩。')+members52(id).map((q,i)=>'<article class="xbox"><h3>'+(i+1)+' · '+tex50(q.stem)+'</h3>'+images52(bankImages(q))+(q.options||[]).map(o=>'<p>'+E(o.id)+' '+tex50(o.text)+'</p>').join('')+'<details><summary>揭晓答案与解析</summary>'+tex50(q.answer?.join('、')||'未录入')+'<p>'+tex50(questionGuidance(q).explanation)+'</p>'+images52(solutionPictures(q))+'</details></article>').join('')+xn('manage60','返回管理',id));
 acts.history60=id=>{

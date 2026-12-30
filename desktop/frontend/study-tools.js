@@ -95,7 +95,7 @@ function answerTools(box,q,scope){
  const scratch='scratch100.'+JSON.stringify([scope,q.id]);
  const details=document.createElement('details');details.className='scratch100';
  details.innerHTML='<summary>文字草稿</summary><textarea aria-label="文字草稿" maxlength="12000">'+E(get(scratch,''))+'</textarea>';
- $('textarea',details).oninput=e=>{e.stopPropagation();put(scratch,e.target.value)};
+ $('textarea',details).oninput=e=>{e.stopPropagation();try{put(scratch,e.target.value)}catch{note(saveError160())}};
  box.append(details);if(mode!=='exam')details.insertAdjacentHTML('beforebegin',xn('detail110',t90('关联与复盘','Related & compare'),q.id))
  details.insertAdjacentHTML('afterend',xn('toggleSaved',q.favorite?'取消收藏':'收藏本题',q.id))
 }

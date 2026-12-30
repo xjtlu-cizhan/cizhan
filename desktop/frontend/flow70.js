@@ -8,17 +8,7 @@ function recent70(type,id){
 function quickButton70(action,icon,title,subtitle,id=''){
  return '<button class="launch70" data-x="'+action+'" data-id="'+E(id)+'">'+ico61(icon,21)+'<span><strong>'+E(title)+'</strong><small>'+E(subtitle)+'</small></span>'+ico61('right',16)+'</button>'
 }
-acts.quick70=()=>{
- panel('快捷录入','<div class="choices70">'+
- quickButton70('pair80','stack','试卷与答案配对','多份 PDF、双栏切题、按题号匹配解析')+
- quickButton70('pdf61','pdf','导入试卷','PDF 自动切题或按题号提取')+
- (canTakeStudyPhoto()?quickButton70('camera70','camera','拍照录入','用后置相机拍题'):'')+
- quickButton70('photos70','upload','导入图片','相册、截图或扫描件，可多选')+
- quickButton70('editQ','practice','手动录题','单题或多题一起保存')+
- quickButton70('materials','words','课件与文字','提取要点、拆题或加入词本')+
- quickButton70('near70','stack','局域网互传','与另一台设备分享试卷或词本')+
- '</div>'+hint($('.nb-page')?'从错题本录入时，默认勾选「同时加入错题本」。':canTakeStudyPhoto()?'拍照或选图后，先核对切题范围再保存。':'电脑支持拖入 PDF 或图片，也可以直接粘贴截图。'),'add70')
-};
+acts.quick70=add160;
 acts.camera70=()=>{scan();pick(true)};
 acts.photos70=()=>{scan();pick(false)};
 function recentBar70(){
@@ -102,6 +92,10 @@ function listTouch70(list,notes){
  list.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>9)clearTimeout(timer)});
  list.addEventListener('pointercancel',cancel);
  list.addEventListener('pointerup',e=>{
+  if(start&&notes&&Math.abs(e.clientY-start[1])<38&&Math.abs(e.clientX-start[0])>60){
+   const id=start[2].dataset.nbOpen;suppress=true;cancel();
+   $('[data-nb-batch]',list)?.click();all('[data-nb-pick]').find(b=>b.dataset.nbPick===id)?.click()
+  }
   if(start&&!notes&&e.pointerType!=='mouse'&&Math.abs(e.clientY-start[1])<42){
    const distance=e.clientX-start[0];
    if(Math.abs(distance)>44){

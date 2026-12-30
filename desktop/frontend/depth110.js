@@ -10,7 +10,7 @@ const trD=t90,fieldD=(id,label,value='',type='text',attr='')=>'<label>'+E(label)
  qD=()=>state.questions.filter(q=>live50(q)&&!q.referenceOnly),
  questionButton=q=>xn('detail110',(q.stem||q.type).slice(0,65),q.id),
  emptyD=()=>hint(trD('暂无记录','No records yet')),
- workLinks=[['blue110','智能组卷','Build an exam'],['review110','动态复习','Review'],['map110','知识地图','Topic map'],['lex110','词汇精练','Vocabulary']];
+ workLinks=[['blue110','智能组卷','Build an exam'],['review110','更多复习','More reviews'],['map110','知识地图','Topic map'],['lex110','词汇精练','Vocabulary']];
 portableCollections.push('plans110','nodes110');
 learningFields.word.push('depth110');learningFields.question.push('diff50','chapter','origin60','variant110');
 const sample110={name:'',sub:'',scope:'',n:22,mins:120,total:100,ratio:'30/50/20',include:true,recent:0,parts:[['选择',18,4],['解答',4,7]]};
@@ -263,7 +263,7 @@ acts.openSet52=id=>{
  tabD('openSet52',id,members52(id)[0].set52.name);
  $('.modes70',dlg).insertAdjacentHTML('beforeend','<input id="splitD" type="range" aria-label="Split" min="25" max="72" value="'+get('splitD',52)+'">'+(returnD?xn('returnD',trD('返回原题','Return')):''));
  const update=()=>{const v=+valD('splitD');dlg.style.setProperty('--splitD',v+'%');put('splitD',v)};
- $('#splitD').oninput=update;update()
+ $('#splitD').oninput=update;update();set160(id)
 };
 acts.returnD=()=>{const id=returnD;returnD=null;acts.detail110(id)};
 let undoD=[];

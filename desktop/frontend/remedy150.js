@@ -27,14 +27,17 @@ function summary150(id){
  for(const {q,a,kind,max,got} of rows)if([0,4].includes(kind)&&q&&a.errorClass150!=='word'){
   const name=topics(q)[0];loss.set(name,(loss.get(name)||0)+max-got)
  }
+ const plan=candidates150(id,10,new Set(),2);
  const top=[...loss].sort((a,b)=>b[1]-a[1]).slice(0,3);
  const stat=original=>{const group=rows.filter(r=>m.follow150.original.includes(r.a.questionId)===original&&gradedD(r.a));return group.filter(r=>r.a.result==='correct').length+'/'+group.length};
  return '<section class="summary150">'+titleD(sum80(rows.map(r=>r.got))+' / '+sum80(rows.map(r=>r.max))+' · '+T('待评 ','Pending ')+count(2))+
  (m?.follow150?hint(T('原题改对 ','Corrected ')+stat(true)+T('　换题也做对 ','　Transfer ')+stat(false))+xn('retest150',T('将未通过项加入复习','Schedule retest'),id):'')+
+ (count(2)?primary('inspect150',T('去自评','Self-check'),JSON.stringify([id,2])):'')+
+ (plan.chosen.length?hint(T('推荐 ','Recommended ')+plan.chosen.length+T(' 题 · 约 ',' items · about ')+(10-plan.remaining)+' min'):hint(T('暂无可补练的已确认题目，可查看原题或先完成自评。','No eligible confirmed questions. Review or grade pending items.')))+
  row(...stateNames150().map((name,i)=>xn('inspect150',name+' '+count(i),JSON.stringify([id,i]))))+
  (count(2)?hint(T('先自评待评题，空白和待评未计入错误。','Grade pending items first. Blanks and pending items are separate.')):'')+
  (top.length?row(...top.map(([topic,n])=>xn('inspect150',topic+' −'+n,JSON.stringify([id,-1,topic])))):'')+
- row(primary('remedy150',T('生成 10 分钟补练','10 min follow-up'),id),xn('inspect150',T('逐题复盘','Review details'),JSON.stringify([id,-1])),xn('vocab150',T('本卷生词回顾','Paper vocabulary'),id))+'</section>'
+ row(plan.chosen.length?(count(2)?xn:primary)('remedy150',T('再练 10 分钟','Practise 10 min'),id):xn('remedy150',T('调整补练时间','Change duration'),id),xn('inspect150',T('逐题查看','Review items'),JSON.stringify([id,-1])),xn('vocab150',T('复习生词','Review vocabulary'),id))+'</section>'
 }
 acts.retest150=id=>{
  const ids=new Set(result150(id).filter(r=>[0,1,3,4].includes(r.kind)).map(r=>r.a.questionId));
@@ -60,11 +63,11 @@ function leaveReview150(fn){
 acts.inspect150=key=>{
  const [id,kind,topic,selected]=JSON.parse(key),T=trD,rows=result150(id),src=source150(id);
  const filtered=rows.filter(r=>(kind<0||kind===r.kind)&&(!topic||r.q&&topics(r.q).includes(topic)));
- panel(topic||stateNames150()[kind]||T('逐题复盘','Review'),row(xn('backReport150',T('返回报告','Return to report'),id),...stateNames150().map((v,k)=>xn('inspect150',v,JSON.stringify([id,k]))))+
+ panel(topic||stateNames150()[kind]||T('逐题查看','Review items'),row(xn('backReport150',T('返回报告','Return to report'),id),...stateNames150().map((v,k)=>xn('inspect150',v,JSON.stringify([id,k]))))+
  (filtered.map(({a,q,i,anchor,max,got,kind:k})=>{
   const parts=validParts80(a.rubric80,max)||[max];
   return boxD(titleD('#'+(i+1)+' · '+stateNames150()[k]+' · '+got+'/'+max+(anchor?' · P'+anchor:'')),
-   tex50(q?.stem||T('原题已删除','Missing question')),hint((q?.options||[]).map(o=>o.id+' '+o.text).join(' / ')),
+   tex50(q?.stem||T('原题已删除','Missing question')),window.compareOptions160?.(q,a)||'',
    hint(T('作答 ','Answer ')+(a.answer||[]).join(' ')),hint(T('草稿 ','Scratch ')+(a.scratch110||'—')),
    row(src?.doc?xn('viewPaper150',T('原卷与笔迹','Original & ink'),i):'',a.ink50?xn('pastInk',T('笔迹','Ink'),a.id):'',q?.origin60?xn('handout150',T('对应讲义','Handout'),i):''),
    '<details '+(selected===i?'open':'')+'><summary>'+T('解析与评分','Solution & grading')+'</summary>'+hint((q?.answer||[]).join(' '))+tex50(q?.explanation||'')+
@@ -115,8 +118,8 @@ function candidates150(id,minutes,omit,estimate){
  return {chosen,remaining}
 }
 acts.remedy150=id=>{
- const T=trD,omit=new Set();
- panel(T('考后补练','Follow-up'),gridD(fieldD('duration150',T('可用分钟','Minutes'),10,'number'),fieldD('cost150',T('无记录时每题分钟','Minutes if unknown'),2,'number'))+
+ const T=trD,omit=new Set();remedyFrom160=id;
+ panel(T('考后补练','Follow-up'),gridD(fieldD('duration150',T('可用分钟','Minutes'),10,'number'))+ '<details><summary>'+T('高级设置','Advanced')+'</summary>'+fieldD('cost150',T('默认每题用时（分钟）','Default minutes per item'),2,'number')+'</details>'+
  row(xn('draw150',T('重新选题','Refresh')),xn('backReport150',T('取消','Cancel'),id))+'<div id="picks150"></div>','remedy150');
  const draw=()=>{
   const mins=+valD('duration150'),estimate=+valD('cost150'),el=$('#picks150');
@@ -144,7 +147,7 @@ acts.vocab150=id=>{
  const docs=new Set(doc?[id.slice(4)]:[source150(id)?.doc,...rows.map(x=>x.q?.origin60?.id)].filter(Boolean));
  const entries=words().flatMap(w=>(w.contexts120||[]).filter(c=>docs.has(c.id)).map(c=>({w,c})));
  const count=type=>rows.filter(x=>x.a.result==='wrong'&&(x.a.errorClass150||'subject')===type).length;
- panel(T('本卷生词回顾','Paper vocabulary'),hint(set(entries.map(x=>x.w.id)).length+T(' 词 · 语境 ',' words · contexts ')+entries.length)+
+ panel(T('复习生词','Review vocabulary'),hint(set(entries.map(x=>x.w.id)).length+T(' 词 · 语境 ',' words · contexts ')+entries.length)+
  (doc?'':row(xn('backReport150',T('返回报告','Back to report'),id),xn('inspect150',T('纠正分类','Reclassify'),JSON.stringify([id,-1])))+
  hint(T('词义失分题 ','Vocabulary errors ')+count('word')+T(' · 学科失分题 ',' · Subject errors ')+count('subject')))+
  (entries.map(({w,c},i)=>{

@@ -107,7 +107,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyS'){
    const action=$('#sx[open] :is([data-x=saveItems],[data-x=savePlan],[data-x=savePrefs],[data-x=saveWord],[data-x=saveCause],[data-x=arrSave60])');
    if(action){e.preventDefault();action.click()}
-   else if(mode==='exam'||mode==='set52'){e.preventDefault();if(run)checkpoint();note('作答已自动保存')}
+   else if(mode==='exam'||mode==='set52'){e.preventDefault();if(flush160())note('作答已自动保存')}
    else if(!editing&&!$('dialog[open]')){e.preventDefault();if(saveCurrentDraft())toast('已保存')}
   }
   if(!editing&&!$('dialog[open]')&&e.code==='KeyN'){e.preventDefault();acts.quick70()}
@@ -132,11 +132,9 @@ if(window.__CAMPUS_DESK_MOBILE__){
  window.addEventListener('popstate',()=>{
   const top=all('dialog[open]').at(-1);
   if(top){
-   if(top===dlg)leave();
+   if(top===dlg)acts.exit();
    else if(top.dispatchEvent(new Event('cancel',{cancelable:true})))top.close()
-  }else if($('.nb-page.cd-reading'))$('[data-nb-back]')?.click();
-  else if($('.pb-page.cd-reading'))$('[data-pb-back]')?.click();
-  else if(needed())showIn('home');
+  }else if(!backPage160()&&needed())showIn('home');
   if(needed()&&!history.state?.desk)remember()
  })
 }

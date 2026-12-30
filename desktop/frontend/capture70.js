@@ -88,7 +88,7 @@ function dispatchFile70(files){
 window.addEventListener('paste',e=>{
  if(e.defaultPrevented||e.target.closest?.('input,textarea,[contenteditable]'))return;
  const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
- if(files.length){e.preventDefault();e.stopImmediatePropagation();dispatchFile70(files)}
+ if(files.length){e.preventDefault();e.stopImmediatePropagation();if(mode==='add70'&&['words','files'].includes(dest160))confirm160(files[0]);else dispatchFile70(files)}
 },true);
 window.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 window.addEventListener('drop',e=>{

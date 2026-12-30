@@ -1,0 +1,71 @@
+page.set_default_timeout(7500)
+page.on('dialog',lambda d:d.accept())
+ev("""commitStudy(d=>{
+ d.questions=Array.from({length:18},(_,i)=>({id:'calc'+i,type:'单选',subject:'高数',knowledge:['导数'],stem:'函数 f(x) = x² 在 x = '+(i+1)+' 处的导数是多少？',status:'已确认',answer:['B'],options:[{id:'A',text:'0'},{id:'B',text:String((i+1)*2)},{id:'C',text:String((i+1)*3)},{id:'D',text:'不存在'}],explanation:'由 f′(x) = 2x，代入 x = '+(i+1)+' 即可求得。',set52:{id:i<15?'math':'week',name:i<15?'微积分 · 期末模拟卷（一）.pdf':'课堂自测 · 第三周.pdf',index:i+1}}))
+ d.attempts=[{id:'wrong',questionId:'calc0',result:'wrong',answer:['A'],at:Date.now()-86400000}];
+ d.practice={...practiceState(),round:{id:'r1',ids:d.questions.slice(0,15).map(q=>q.id),index:13,startedAt:Date.now()-90000}};
+ d.questionDrafts={calc13:{id:'calc13',answer:['C'],text:''}}
+});render()""")
+def dump():
+ page.wait_for_timeout(180)
+ print(ev(r"""[...(document.querySelector('dialog[open]')||document.querySelector('#content')).querySelectorAll('button,summary,input,select')].filter(b=>b.getClientRects().length).slice(0,50).map(b=>(b.innerText||b.placeholder||b.value||'').slice(0,15).replace(/\n/g,'')+'|'+(b.dataset.x||b.outerHTML.split('>')[0].split('data-')[1]||b.id||'').slice(0,25)).join(' ')"""),flush=True)
+page.set_default_timeout(18000)
+def check(k):print('PASS',k,flush=True)
+tab('practice')
+click('[data-x=manage60][data-id=math]')
+assert page.locator('[data-task52]').count()==0
+x('exit')
+page.fill('#practiceSearch','期末')
+page.wait_for_timeout(850)
+assert page.locator('.setCard').count()==1
+click('.setCard');click('#jump52-13')
+click('[name=choice52-13][value=B]')
+click('[data-task52]:visible .solution160 summary')
+click('[data-task52]:visible [data-x=handout160]')
+page.wait_for_selector('#filesD')
+page.keyboard.press('Escape')
+page.wait_for_selector('[data-task52=calc13]:visible')
+assert page.is_checked('[name=choice52-13][value=B]')
+x('exit');assert page.input_value('#practiceSearch')=='期末'
+check('R11')
+page.fill('#practiceSearch','');page.wait_for_timeout(900)
+click('.setCard[data-id=week]');assert page.locator('[name=choice52-0]:checked').count()==0
+x('auto160');click('[name=choice52-0][value=C]')
+page.wait_for_selector('[data-task52=calc16]:visible')
+x('undoAuto160');assert page.is_checked('[name=choice52-0][value=C]')
+x('auto160');x('exit')
+check('R04 auto')
+click('.setCard[data-id=math]');assert page.is_checked('[name=choice52-13][value=B]')
+ev("""window.origSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.includes('paperAnswer100'))throw Error('No space');origSet.call(this,k,v)};true""")
+x('exit');assert page.is_checked('[name=choice52-13][value=B]') and page.is_visible('#sx .xalert')
+ev('Storage.prototype.setItem=window.origSet;true')
+x('submit52');assert ev("state.attempts.at(-1).result==='ungraded'")
+x('remedy150');page.keyboard.press('Escape');page.wait_for_selector('.summary150')
+x('exit');check('R12 R18 peek')
+tab('notes')
+click('[data-nb-open=calc0]')
+saved=ev("JSON.stringify(state.questions[0],(k,v)=>['updatedAt','contentUpdatedAt'].includes(k)?undefined:v)")
+click('[data-nb-rate="3"]');assert ev('!!state.questions[0].notebookReviews.length')
+x('undoNote160');assert ev("JSON.stringify(state.questions[0],(k,v)=>['updatedAt','contentUpdatedAt'].includes(k)?undefined:v)")==saved
+click('[data-nb-rate="5"]');assert ev('state.questions[0].mastered')
+x('undoNote160');click('[data-nb-back]');check('R13')
+tab('home');x('words160')
+prev=ev('state.wordPracticeEvents?.length||0')
+intervals=ev('state.words.map(w=>w.reviewIntervalDays)')
+ev("Object.defineProperty(window,'speechSynthesis',{value:undefined,configurable:true})")
+x('say');assert page.is_visible('[data-x=showWord160]')
+page.keyboard.press('Space')
+x('grade160');assert ev("state.wordPracticeEvents.length")==prev+1
+x('undoWord160');assert ev("state.wordPracticeEvents.length")==prev
+assert ev('state.words.map(w=>w.reviewIntervalDays)')==intervals
+x('exit');check('R14')
+tab('practice');click('[data-x=modes160][data-id=math]');x('timed60')
+assert not ev("localStorage['desk40.run']")
+x('startMock');click('input[name=examChoice][value=B]')
+assert not page.locator('#sx .solution160,#sx [data-x=detail110],#sx [data-x=handout160]').count()
+deadline=ev("JSON.parse(localStorage['desk40.run']).end")
+x('exit');click('.setCard[data-id=math]')
+assert ev("JSON.parse(localStorage['desk40.run']).end")==deadline and page.is_checked('input[name=examChoice][value=B]')
+x('submit');page.wait_for_selector('.summary150')
+x('remedy150');x('backReport150');assert page.is_visible('.summary150')
+x('exit');check('R06')

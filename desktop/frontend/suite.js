@@ -20,7 +20,7 @@ function finish(){if(onClose){const fn=onClose;onClose=null;fn()}mode='';pageSeq
 function close(){if(dlg.open)dlg.close();finish()}
 dlg.addEventListener('close',()=>{if(!dlg.open){finish();dlg.replaceChildren()}});
 function panel(title,html,kind='',exit='关闭'){
- if(mode!==kind)finish();
+ if(mode!==kind){if(mode==='set52'&&kind!=='result52'&&!flush160())throw Error(saveError160());finish()}
  mode=kind;pageSeq++;dlg.className='sx sx-'+kind;
  dlg.innerHTML=`<div class="xtop"><h2>${E(title)}</h2>${xn('exit',exit)}</div><section class="xbody">${html}</section>`;
  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;if(['exam','result','items'].includes(kind))typeset50($('.xbody',dlg));
@@ -29,13 +29,20 @@ function note(msg){if(!dlg.open)return toast(msg);$('.xalert',dlg)?.remove();con
 function storeData(fn){if(!commitStudy(fn)){note('未能保存，请检查存储空间后重试');return false}return true}
 const settings=()=>state.settings.suite||{}, savePrefs=p=>storeData(d=>{d.settings.suite={...d.settings.suite,...p}});
 const leave=()=>{close();render()};
-acts.exit=()=>back150?back150():leave();
-dlg.addEventListener('cancel',e=>{if(back150){e.preventDefault();back150()}});
+acts.exit=()=>exit160();
+dlg.addEventListener('cancel',e=>{e.preventDefault();acts.exit()});
 window.addEventListener('click',async e=>{
  const b=e.target.closest?.('[data-x]');if(!b)return;
  e.preventDefault();e.stopImmediatePropagation();
  if(b.disabled)return;
- try{await acts[b.dataset.x]?.(b.dataset.id,b)}catch(err){note(err.message||String(err));console.warn(err)}
+ try{
+  if(b.closest('details.more160')&&['auto160','slide160','view70'].includes(b.dataset.x))b.closest('details').open=false;
+  if(['jump52','blank52','jump'].includes(b.dataset.x)&&b.closest('.cards160'))b.closest('.cards160').open=false;
+  if(b.dataset.x==='openSet52')put('pref160.'+b.dataset.id,'daily');
+  if(['openSet52','round61','continue61'].includes(b.dataset.x))restoreY160=scrollY;
+  if(b.dataset.x==='exit'&&mode==='set52')returnSet160=null;
+  await acts[b.dataset.x]?.(b.dataset.id,b)
+ }catch(err){note(err.message||String(err));console.warn(err)}
 },true);
 function showIn(k){close();clickDesk(k);window.scrollTo(0,0)}
 acts.go=showIn;
@@ -189,6 +196,7 @@ acts.startMock=()=>{
  if(get('run'))return note('请先继续或放弃未完成的模考。');
  if(!sheet.length||!saveCurrentDraft())return;
  const min=Number($('#xlimit').value);if(!Number.isInteger(min)||min<1||min>360)return note('请设置 1 至 360 分钟');
+ if(mode==='timed60')put('pref160.'+sheet[0].set52.id,'timed');
  const start=now();startRun150({id:uid(),exam150:examFor150(sheet),set60:mode==='timed60'?sheet[0]?.set52?.id:null,ids:sheet.map(q=>q.id),points:weights50,sections:sectionNames,title:$('#fname').value.trim()||(spec.sub==='全部'?'综合':spec.sub)+' · '+spec.type,start,end:start+min*60000,i:0,spent:sheet.map(()=>0),a:sheet.map(()=>[]),flags:[]},sheet)
 };
 let run,started,examTimer,submitting=false;
@@ -227,7 +235,7 @@ function examQuestion(){
  ${choice?opts.map(o=>`<label class="xchoice"><input name="examChoice" type="${q.type==='多选'?'checkbox':'radio'}" value="${E(o.id)}" ${a[i].includes(String(o.id))?'checked':''}>${E(o.id)}　${E(o.text)}</label>`).join(''):`<textarea id="examText" rows="6" placeholder="输入你的答案">${E(a[i][0])}</textarea>`}
  ${inkButtons(q.id,run.id)}${row(i?xn('jump','上一题',i-1):'',xn('jumpCard','答题卡'),i<ids.length-1?primary('jump','下一题',i+1):'',xn('submit','交卷'))}</div>
  <div class="xbox"><h3>答题卡 · 剩余 ${run.ids.length-nFilled(run)} 题</h3><div class="xanswers">${ids.map((id,j)=>xn('jump',(j+1)+(flags.includes(j)?' ?':''),j,(flags.includes(j)?'marked70 ':'')+(isFilled(run,j)?'done ':'')+(j===i?'current':''))).join('')}</div>${hint('绿色已答 · 橙色存疑 · 白色未答。暂离后继续计时，到时自动交卷。')}</div></div>`,'exam','暂离');
- maskImages70($('.xexam',dlg),q);wireAnswer80($('.xexam>div',dlg),q,run.i,true);answerTools($('.xexam>div',dlg),q,run.id)
+ maskImages70($('.xexam',dlg),q);wireAnswer80($('.xexam>div',dlg),q,run.i,true);answerTools($('.xexam>div',dlg),q,run.id);exam160(q)
 }
 dlg.addEventListener('input',e=>{
  if(mode!=='exam'||!run||submitting)return;
@@ -237,7 +245,7 @@ dlg.addEventListener('input',e=>{
  else if(e.target.id==='examText')a[i]=e.target.value.trim()?[e.target.value]:[];else return;
  try{checkpoint()}catch{note('自动保存失败，请先释放本机存储空间')}
  $('progress',dlg).value=nFilled(run);
- all('.xanswers button',dlg)[i].classList.toggle('done',isFilled(run,i));$('.xexam .xbox h3').textContent='答题卡 · 剩余 '+(run.ids.length-nFilled(run))+' 题'
+ all('.xanswers button',dlg)[i].classList.toggle('done',isFilled(run,i));$('.cards160 .xbox h3').textContent='答题卡 · 剩余 '+(run.ids.length-nFilled(run))+' 题'
 });
 acts.flag=()=>{const i=run.i;run.flags=run.flags.includes(i)?run.flags.filter(n=>n!==i):run.flags.concat(i);checkpoint();examQuestion()};
 acts.jump=i=>{if(!run||+i<0||+i>=run.ids.length)return;checkpoint();run.i=+i;checkpoint();examQuestion()};
@@ -269,7 +277,7 @@ function report(id){
  const right=a.filter(x=>x.result==='correct').length,manual=a.filter(x=>x.result==='ungraded').length;
  const sealed=source150(id)?.roster141?frozen141(source150(id)):[];
  panel('考试报告',summary150(id)+`<div class="xbox"><small>${E(m.title)} · ${day(m.at)} · ${m.timeout?'到时交卷':'已交卷'}</small>${reportHeader50(m)}<p>${right} / ${m.ids.length} 题正确</p>${hint('待自评 '+manual+' · 未答 '+a.filter(x=>x.result==='blank').length+' · 用时 '+clock(Math.round(m.elapsed/1000)))}${row(xn('stats','学习统计'),xn('redo','重做错题'))}</div>
- ${analysis70(a)}${a.map((x,i)=>{const q=sealed[i]?.id===x.questionId?sealed[i]:queryQ(x.questionId);if(!q)return hint('原题已删除');return `<details class="xbox"><summary>${i+1}. ${m.points?.[i]||1}分 · ${({wrong:'答错',correct:'正确',ungraded:'待自评',blank:'未答'})[x.result]}　${Math.round(x.elapsed/1000)} 秒 ${x.flagged?' · 存疑':''}　${E(q.stem.slice(0,42))}</summary><p>${E(q.stem)}</p>${bankImages(q).map(s=>'<img class="question-image" src="'+E(s)+'">').join('')}${(q.options||[]).map(o=>'<p>'+E(o.id+' '+o.text)+'</p>').join('')}<p>作答　${E(x.answer.join('、')||(x.ink50?'手写':'未答'))}</p>${x.ink50?xn('pastInk','查看手写作答',x.id):''}<p>参考　${E(q.answer?.join('、')||'待补充')}</p>${images52(solutionPictures(q))}<p>${E(questionGuidance(q).explanation)}</p>${markBox80(x,m.points?.[i]||1)}${row(xn('correct80','校订题目',q.id),xn('know80','关联知识',q.id),xn('tutor80','AI 引导',q.id))}${x.result==='ungraded'?row(xn('right','自评正确',x.id),xn('miss','自评答错',x.id)):x.result==='wrong'?xn('causes','记录错因',x.id):''}</details>`}).join('')}`,'result')
+ ${analysis70(a)}${a.map((x,i)=>{const q=sealed[i]?.id===x.questionId?sealed[i]:queryQ(x.questionId);if(!q)return hint('原题已删除');return `<details class="xbox"><summary>${i+1}. ${m.points?.[i]||1}分 · ${({wrong:'答错',correct:'正确',ungraded:'待自评',blank:'未答'})[x.result]}　${Math.round(x.elapsed/1000)} 秒 ${x.flagged?' · 存疑':''}　${E(q.stem.slice(0,42))}</summary><p>${E(q.stem)}</p>${bankImages(q).map(s=>'<img class="question-image" src="'+E(s)+'">').join('')}${window.compareOptions160(q,x)}<p>作答　${E(x.answer.join('、')||(x.ink50?'手写':'未答'))}</p>${x.ink50?xn('pastInk','查看手写作答',x.id):''}<p>参考　${E(q.answer?.join('、')||'待补充')}</p>${images52(solutionPictures(q))}<p>${E(questionGuidance(q).explanation)}</p>${markBox80(x,m.points?.[i]||1)}${row(xn('correct80','校订题目',q.id),xn('know80','关联知识',q.id),xn('tutor80','AI 引导',q.id))}${x.result==='ungraded'?row(xn('right','自评正确',x.id),xn('miss','自评答错',x.id)):x.result==='wrong'?xn('causes','记录错因',x.id):''}</details>`}).join('')}`,'result')
 }
 acts.report=report;acts.right=id=>{assessAttempt(id,'correct');report(lastReport)};acts.miss=id=>{assessAttempt(id,'wrong');report(lastReport)};
 acts.redo=()=>{const list=state.attempts.filter(a=>a.roundId===lastReport&&['wrong','blank'].includes(a.result)).map(a=>queryQ(a.questionId)).filter(Boolean);list.length?drill(list):note('没有错题或未答题')};
@@ -538,6 +546,10 @@ function editor(title='确认录入'){
  ${drafts.length>1?'<details><summary>批量匹配答案</summary><textarea id="keys50" placeholder="例　1.A  2.B  3.AC　或每行一题，写题号和答案"></textarea>'+row(xn("match50","按序号填入空白答案"))+hint("按此页编号匹配，核对选项和答案后再启用自动判分。")+'</details>':''}
  <div id="batch">${drafts.map((q,i)=>`${item52(q,i)}`).join('')}</div>
  <div class="xsticky">${row(xn('append52','＋ 再加一题'),primary('saveItems','保存入库'))}</div>`,'items');
+ const dest=document.createElement('label');dest.innerHTML=L160('保存到','Destination')+'<select id="dest160"><option>'+L160('题库','Question bank')+'</option><option>'+L160('错题本','Mistakes')+'</option></select>';
+ const checkbox=$('#toNotes');checkbox.closest('label').hidden=true;$('.xbody',dlg).prepend(dest);
+ $('#dest160').selectedIndex=Number(checkbox.checked);$('#dest160').onchange=e=>{checkbox.checked=e.target.selectedIndex===1};
+ checkbox.addEventListener('change',()=>$('#dest160').selectedIndex=Number(checkbox.checked));
  if(drafts.length>1&&(title.includes('图片')&&scanFile52||title.startsWith('拆分结果'))) $('[data-set-mode]',dlg).value='+';
  const refresh=()=>{
   const n=all('#batch [data-use]:checked',dlg).length;
@@ -566,12 +578,18 @@ acts.saveItems=()=>{
   const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
  }
  if(!rows.length)return note(skipped?'题目已存在，未重复添加。可检查回收站或合并已有题目。':'至少选择一道题');
+ if(mode!=='items')return;
  if(storeData(d=>{
    for(const q of rows)infer60(q);d.questions.push(...rows);if(wrong)for(const q of rows)d.attempts.push({id:uid(),questionId:q.id,answer:[],result:'wrong',manual:true,at:now()})
  })){
   const pending=$('#batch').dataset.pending;clearTimeout(timer80);work80('draft',null).catch(()=>{});
   drafts=[];document.dispatchEvent(new Event(wrong?'desk-notebook-home':'desk-practice-home'));
-  showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题');if(pending)advance80(pending)
+  showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题');if(pending)advance80(pending);
+  else {
+   const view=action160('added160',L160('查看新增','View added')+' · '+rows.length);
+   $('#content').prepend(view);
+   acts.added160=()=>{if(wrong)window.openNote160(rows[0].id);else if(rows[0].set52)acts.openSet52(rows[0].set52.id);else run60(rows)}
+  }
  }
 };
 function ensureText(){if(!docText.trim()){note('请先导入课件或填写文字');return false}return true}
@@ -694,7 +712,7 @@ function scan(){
 acts.scan=scan;
 function pick(cam){
  const el=document.createElement('input');el.type='file';el.accept='image/*';if(cam)el.setAttribute('capture','environment');else el.multiple=true;
- el.onchange=async()=>{try{if(mode!=='scan')return;const old=photoQueue.length;photoQueue.push(...el.files);if(photoQueue.length>old&&!src)await loadPhoto();else updateScan()}catch(e){note(e.message)}};el.click()
+ el.oncancel=()=>note(L160('未拍摄或未选择图片，可重新选择。','No picture. Choose another image.'));el.onchange=async()=>{try{if(mode!=='scan')return;const old=photoQueue.length;photoQueue.push(...el.files);if(photoQueue.length>old&&!src)await loadPhoto();else updateScan()}catch(e){note(e.message)}};el.click()
 }
 acts.capture=()=>pick(true);acts.pickPhotos=()=>pick(false);
 async function loadPhoto(){
@@ -720,7 +738,7 @@ function updateScan(){
  (drafts.length?'<div class="xsticky">'+row(xn('undoScan','撤销上次切题'),primary('reviewScan','核对并保存 · '+drafts.length+' 题'))+'</div>':'')+
  drafts.map((q,i)=>'<img class="xthumb" alt="第 '+(i+1)+' 题" src="'+q.image+'">').join('')
 }
-acts.addPhoto=async()=>{if(!src)return;const c=cleanPage50(),original100=await originalPhoto();if(mode!=='scan')return;bound.push([drafts.length,atPhoto]);drafts.push(...segments(c,$('#doSplit').checked).map(img=>({original100,image:img.toDataURL('image/jpeg',.85),stem:'',origin60:photoQueue[atPhoto]?.origin60})));await acts.skipPhoto()};
+acts.addPhoto=async(_,b)=>{if(!src||b?.disabled)return;if(b)b.disabled=true;try{const c=cleanPage50(),original100=await originalPhoto();if(mode!=='scan')return;bound.push([drafts.length,atPhoto]);drafts.push(...segments(c,$('#doSplit').checked).map(img=>({original100,image:img.toDataURL('image/jpeg',.85),stem:'',origin60:photoQueue[atPhoto]?.origin60})));await acts.skipPhoto()}finally{if(b)b.disabled=false}};
 acts.skipPhoto=async()=>{atPhoto++;await loadPhoto()};
 acts.undoScan=async()=>{const x=bound.pop();if(x){drafts.length=x[0];atPhoto=x[1];await loadPhoto()}};
 acts.reviewScan=()=>{if(src&&!confirm('还有尚未切题的照片，先录入已切好的部分？'))return;editor('核对图片与题干')};
@@ -817,10 +835,12 @@ window.addEventListener('touchend',e=>{
  if(!touch)return;
  const [x,y,t]=touch;touch=null;const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
  if(e.target.matches?.('.question-image')&&Math.abs(dx)<10){if(now()-prevTap<300){e.preventDefault();zoom(e.target)}prevTap=now();return}
- if(ui().swipe===false||Math.abs(dx)<78||Math.abs(dy)>55||now()-t>710)return;
+ if(window.getSelection()?.toString()||e.target.closest('canvas,math,.fmath,.viewport60,.scratch100,.question-image,.xanswers,.xzoom,[contenteditable]')||ui().swipe===false||Math.abs(dx)<78||Math.abs(dy)>55||now()-t>710)return;
  const delta=dx<0?1:-1;
  if($('dialog.desk50[open]'))return;
  if(mode==='exam'&&run)return acts.jump(run.i+delta);
+ if(mode==='set52'&&dlg.classList.contains('single70'))return acts.move70(delta);
+ if(mode==='recall160')return swipeWord160(delta);
  if(dlg.open)return;
  if($('#activeQuestion'))$('[data-round-move="'+delta+'"]')?.click();
  else if(delta===1&&$('.word-feedback'))$('[data-word-next]')?.click()
@@ -829,11 +849,12 @@ window.addEventListener('keydown',e=>{
  if($('dialog.desk50[open]'))return;
  if(e.target.closest('textarea,select,input:not([type=radio],[type=checkbox]),[contenteditable]'))return;
  if(dlg.open){
+  if(mode==='recall160'&&$('.recall160',dlg)&&!e.repeat&&!e.ctrlKey&&!e.metaKey){if(e.code==='Space'){e.preventDefault();acts.showWord160()}else if(/^[1-4]$/.test(e.key))acts.grade160(e.key);return}
   if(mode==='exam'&&run&&e.key.startsWith('Arrow')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();acts.jump(run.i+(e.key==='ArrowLeft'?-1:1));return} 
   if(mode==='exam'&&/^[a-d1-4]$/i.test(e.key)&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const k=e.key.toLowerCase();all('[name=examChoice]',dlg)[+k?k-1:'abcd'.indexOf(k)]?.click()}
   return
  }
- if(e.key==='Escape')document.body.classList.remove('ximmersive');
+ if(e.key==='Escape'){if(backPage160())e.preventDefault();document.body.classList.remove('ximmersive')}
  if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='f'&&$('.xfocus'))acts.focus()
 },true);
 function tools(where,buttons,cls=''){
@@ -877,7 +898,7 @@ function enhance(){
  if(!$('.xfocus'))document.body.classList.remove('ximmersive');
  if(screen==='settings')tools($('.cd-settings-search'),xn('prefs','外观与目标')+xn('privacy','数据与隐私')+xn('updates','检查更新'));
  if(screen==='chart')tools($('.cd-studynav'),primary('stats','学习统计')+xn('scores','成绩与排名')+xn('sprint','考前冲刺'));
- featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);enhance70(pb,nb,word);enhance80(pb,nb,word,screen);studio90(main,pb,nb,word,screen);campusLayout(main,pb,nb,word,screen);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
+ featureEnhance(main);enhance60(pb,nb,word,screen);refine61(pb,nb,word);enhance70(pb,nb,word);enhance80(pb,nb,word,screen);studio90(main,pb,nb,word,screen);campusLayout(main,pb,nb,word,screen);experience160(main,pb,nb,word,screen);const active=get('run');if(active&&active.start<=(state.learningResetAt||0)){put('run',null);return}if(active&&!run&&active.end<=now()&&!dlg.open&&!$('dialog[open]')&&!state.mockReports?.some(m=>m.id===active.id))setTimeout(()=>{if(!run&&!dlg.open&&get('run')?.end<=now())examOpen()},0)
 }
 const prevSubmit=submitPractice;submitPractice=function(...p){const ok=prevSubmit(...p);if(ok){const a=state.attempts.at(-1);if(['correct','wrong'].includes(a.result))feedback(a.result==='correct')}return ok};
 const prevAnswer=answerWordChoice;answerWordChoice=function(...p){const v=prevAnswer(...p);if(v)feedback(state.wordPracticeEvents.at(-1)?.outcome==='correct');return v};
@@ -910,6 +931,7 @@ render=function(...a){const r=renderBase.apply(this,a);enhance();return r};
 @@sync140.js@@
 @@remedy150.js@@
 @@session150.js@@
+@@interaction160.js@@
 setInterval(()=>{if(!run&&!$('dialog[open]')&&get('run')?.end<=now())examOpen()},2000);
 render();
 })();

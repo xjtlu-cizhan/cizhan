@@ -42,11 +42,12 @@
   const modules={practice:'题库',words:'英语',notes:'错题本',clock:'计时',chart:'学习档案',scores:'成绩'};
   const core=['home','practice','words','notes'];
   const extraLinks=()=>['clock','schedule','plan','scores','stats','ai','health','data','settings'];
-  const names=()=>({home:tr('今日','Today'),practice:tr('刷题','Practice'),words:tr('背单词','Words'),notes:tr('错题本','Mistakes'),plan:tr('学习计划','Planner'),stats:tr('学习统计','Statistics'),data:tr('数据管理','Data'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('我的','Me'),bell:tr('提醒中心','Reminders')});
+  const names=()=>({home:tr('今日','Today'),practice:tr('刷题','Practice'),words:tr('单词','Words'),notes:tr('错题','Mistakes'),plan:tr('学习计划','Planner'),stats:tr('学习统计','Statistics'),data:tr('数据管理','Data'),clock:tr('专注计时','Focus'),schedule:tr('课程表','Timetable'),weekly:tr('学习周报','Weekly report'),chart:tr('学习档案','Records'),scores:tr('考试成绩','Exam scores'),health:tr('健康记录','Health'),ai:tr('AI 助手','AI assistant'),settings:tr('设置','Settings'),more:tr('我的','Me'),bell:tr('提醒中心','Reminders')});
   let selectedPage='home';
   function navBtn(k) {
+    const caption=({scores:tr('考试成绩','Scores'),ai:tr('AI 助手','AI help')})[k]||names()[k];
     const active=selectedPage===k||(k==='more'&&!core.includes(selectedPage));
-    return `<button aria-label="${names()[k]}" title="${names()[k]}" class="cd-tab cd-${k}" data-desk="${k}" ${active?'aria-current="page"':''}>${icon(({plan:"list",stats:"chart"})[k]||k)}<span>${names()[k]}</span></button>`;
+    return `<button aria-label="${names()[k]}" title="${names()[k]}" class="cd-tab cd-${k}" data-desk="${k}" ${active?'aria-current="page"':''}>${icon(({plan:"list",stats:"chart"})[k]||k)}<span>${caption}</span></button>`;
   }
   function moreMenu(){
     const dlg=document.createElement('dialog');
@@ -246,8 +247,7 @@
       panel.classList.add('cd-reading');
       if(nb){
         panel.querySelectorAll('[data-nb-rate]').forEach(b=>{
-          const d=[1,3,7,10,15][+b.dataset.nbRate-1];
-          b.insertAdjacentHTML('beforeend',`<small>${tr(d===1?'明天复习':d+' 天后复习',d===1?'Tomorrow':'In '+d+' days')}</small>`)
+          b.textContent=tr({1:'不会',2:'模糊',3:'掌握',5:'熟练掌握'}[b.dataset.nbRate],{1:'Again',2:'Unsure',3:'Good',5:'Mastered'}[b.dataset.nbRate])
         });
         const retry=one('[data-review-mistake]',panel);
         if(retry)one('article',panel)?.append(retry);
@@ -266,7 +266,7 @@
         const q=one('#activeQuestion',panel);
         if(q){
           const pics=one('.answer-images',q);
-          if(pics)fold(pics,tr('添加作答过程或原题图片','Add your work or question images'));
+          if(pics)fold(pics,tr('添加作答过程或原题图片','Add work or images'));
           const ai=one('.ai-assist',q);
           if(ai)fold(ai,tr('AI 讲解与提示','AI explanations & hints'));
           q.querySelectorAll('details > summary').forEach(s=>{if(!s.children.length)s.textContent=s.textContent.replace('（默认隐藏）','')});

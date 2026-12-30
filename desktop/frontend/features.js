@@ -359,7 +359,7 @@ function binRows50(){
  return list.sort((a,b)=>b.t-a.t)
 }
 function bin50(){
- const list=binRows50();panel('回收站',paperTrash()+hint('移出的错题可恢复到错题本，题库和资料删除后保留 30 天。超过期限后下次打开应用时清理。历史作答统计保留。')+(list.map(r=>{
+ const list=binRows50();panel('回收站',(undoD.length?xn('undoD','撤销移除试卷'):'')+paperTrash()+hint('移出的错题可恢复到错题本，题库和资料删除后保留 30 天。超过期限后下次打开应用时清理。历史作答统计保留。')+(list.map(r=>{
  const id=JSON.stringify([r.k,r.id]);return `<article class="xbox"><small>${({question:'题库',note:'错题本',clip:'资料'})[r.k]} · 剩余 ${Math.max(0,30-Math.floor((now()-r.t)/dayMs))} 天</small><p>${E(r.title.slice(0,110))}</p>${row(xn('recover50','恢复',id),xn('purge50','彻底移出',id))}</article>`
  }).join('')||'<div class="xbox">还没有移出的内容</div>')+row(xn('restore','从校验备份恢复'),xn('backup','下载校验备份')),'trash')
 }
@@ -437,7 +437,7 @@ function search50(){
 
  const draw=()=>{const val=norm($('#find50').value),list=entries.filter(x=>(filter!=='全部'||val||x.kind!=='功能')&&(filter==='全部'||filter==='收藏'&&saved.has(x.id)||filter==='最近'&&recent.includes(x.id)||filter===x.kind||filter==='题目'&&x.kind==='错题')&&x.query.includes(val));
  if(filter==='最近')list.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id));
- $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
+ $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" title="${E(v.title+' · '+v.extra)}" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
  if($('#findMore'))$('#findMore').onclick=()=>{cap+=40;draw()}
  };
  all('[data-filter]',dlg).forEach(b=>b.onclick=()=>{filter=b.dataset.filter;all('[data-filter]',dlg).forEach(a=>a.classList.toggle('fsel',a===b));cap=30;draw()});

@@ -41,13 +41,13 @@ function workMode70(id){
    const last=ranges.at(-1);
    if(last&&last.end===since)last.end=t;else ranges.push({start:since,end:t})
   }
-  since=t;put(key,{qid:cards[pos].dataset.task52,ranges});if(get('lastSet61')!==id)put('lastSet61',id);
+  since=t;try{put(key,{qid:cards[pos].dataset.task52,ranges});if(get('lastSet61')!==id)put('lastSet61',id)}catch{note(saveError160());return false}return true;
  };
  const tick=()=>{
   const ms=ranges.reduce((s,r)=>s+r.end-r.start,0)+now()-since;
-  timer.textContent=(pos+1)+'/'+cards.length+' · '+clock(Math.floor(ms/1000))
+  timer.textContent=(pos+1)+' / '+cards.length
  };
- activeWork={stop(){record();stopped=true;return ranges}};
+ activeWork={record,stop(){record();stopped=true;return ranges}};
  const interval=setInterval(()=>{if(!document.hidden){if(now()-since>=4000)record();tick()}},1000);
  window.addEventListener('pagehide',record);
  const visibility=()=>{if(document.hidden)record();else since=now()};
@@ -62,13 +62,13 @@ function workMode70(id){
    $('#jump52-'+i,dlg).classList.toggle('current',layout!==0&&i===pos)
   }
   $('b',turn).textContent=(pos+1)+' / '+cards.length;
-  $('button',turn).disabled=pos===0;$('button:last-child',turn).disabled=pos===cards.length-1
+  $('button',turn).disabled=pos===0;turn160(cards,pos,turn,id,layout)
  };
  acts.view70=n=>{layout=+n;put('layout70',layout);draw()};
  acts.jump52=n=>{if(!cards[+n])return;pos=+n;draw();record();tick();cards[pos].scrollIntoView({block:'start'})};
  acts.move70=n=>acts.jump52(pos+Number(n));
- dlg.querySelector('.xbody').addEventListener('focusin',e=>{const c=e.target.closest('[data-task52]');if(c){pos=+c.dataset.index;record();tick()}});
- layout=Number(get('layout70',0));draw();tick();
+ dlg.querySelector('.xbody').addEventListener('focusin',e=>{const c=e.target.closest('[data-task52]');if(c){pos=+c.dataset.index;turn160(cards,pos,turn,id,layout);record();tick()}});
+ layout=Number(get('layout70',1));draw();tick();
  if(prev.qid)cards[pos].scrollIntoView({block:'start'});
  onClose=()=>{activeWork?.stop();activeWork=null;clearInterval(interval);window.removeEventListener('pagehide',record);document.removeEventListener('visibilitychange',visibility);delete acts.move70;delete acts.view70;delete acts.jump52}
 }
