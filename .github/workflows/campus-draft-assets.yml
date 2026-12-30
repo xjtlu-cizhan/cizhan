@@ -54,7 +54,7 @@ jobs:
           apk=out/CampusDesk-1.7.0-android-arm64.apk
           "$sdk/apksigner" verify --print-certs "$apk" > signer.txt
           cat signer.txt
-          grep -Fqx 'Signer #1 certificate SHA-256 digest: 7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5' signer.txt
+          grep -Eq '^(Signer #1|V3[.]0 Signer):? certificate SHA-256 digest: 7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5$' signer.txt
           "$sdk/aapt2" dump badging "$apk" > badging.txt
           sed -n "/^package:/p; /^native-code:/p" badging.txt
           grep -E "^package: name='com.cizhan.campusdesk' versionCode='1007000' versionName='1[.]7[.]0'" badging.txt
