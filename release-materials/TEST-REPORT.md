@@ -71,7 +71,7 @@ APK 证书指纹为 `7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c90
 
 ## 发布状态
 
-仅向 [GitHub 草稿](https://github.com/xjtlu-cizhan/cizhan/releases/tag/untagged-54209474ee9f12ce7048) 添加附件。未合并 PR、未创建公开标签、未更改正式推送通道。草稿内的更新清单指向待发布版本，确认前不要用该清单启用更新。
+仅向 [GitHub 草稿](https://github.com/xjtlu-cizhan/cizhan/releases/tag/untagged-2c1d660fb24136e6347a) 添加附件。未合并 PR、未创建公开标签、未更改正式推送通道。草稿内的更新清单指向待发布版本，确认前不要用该清单启用更新。
 
 ## 缩放测试说明
 

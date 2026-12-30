@@ -7,6 +7,7 @@ repo='xjtlu-cizhan/cizhan'
 api=f'repos/{repo}/releases'
 target=os.environ['CANDIDATE']
 base='01d1b9e91e85706509d2e7eec2a902719b85af59'
+revised=json.loads(Path('release-materials/revised.json').read_text())
 expected=json.loads(Path('release-materials/previous.json').read_text())
 files={p.name:p for p in Path('out').iterdir()}
 hashes={name:'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest() for name,p in files.items()}
@@ -17,7 +18,8 @@ def call(path,*args):
 def current():
     data=call(f'{api}/{draft_id}')
     assert data['draft'] and data['published_at'] is None and data['tag_name']=='v1.6.0'
-    assert data['target_commitish'] in [target,base]
+    assert data['target_commitish']==target
+    assert data['html_url'].endswith('/untagged-2c1d660fb24136e6347a')
     assert call('repos/'+repo+'/pulls/26')['head']['sha']==target
     return {x['name']:x for x in data['assets']}
 def check(x,h,old_id=None):
@@ -27,11 +29,11 @@ def rename(x,name):
     check(res,x['digest'],x['id'])
     assert res['name']==name
 def staged(name):return 'candidate-'+target[:7]+'-'+name
-def saved(name):return 'prior-'+base[:7]+'-'+name
+def saved(name):return ('archived-link-' if name in revised else 'prior-'+base[:7]+'-')+name
 assets=current()
 for n,p in files.items():
     digest=hashes[n]
-    old_id,old_hash=expected[n]
+    old_id,old_hash=revised.get(n,expected[n])
     if n in assets and assets[n]['digest']==digest:
         check(assets[n],digest)
         continue
@@ -49,18 +51,22 @@ assets=current()
 for n,digest in hashes.items():
     if n in assets and assets[n]['digest']==digest:continue
     check(assets[staged(n)],digest)
-    old_id,old_hash=expected[n]
+    old_id,old_hash=revised.get(n,expected[n])
     if n in assets:
         check(assets[n],old_hash,old_id)
         rename(assets[n],saved(n))
     rename(assets[staged(n)],n)
 assets=current()
 for n,h in hashes.items():check(assets[n],h)
-response=call(f'{api}/{draft_id}','-X','PATCH','-F','draft=true','-f','target_commitish='+target,'-F','body=@release-materials/draft.md')
-assert response['draft'] and response['target_commitish']==target
-# Only archived superseded files with matching original IDs, checksums and confirmed replacements.
-assets=current()
+# The existing tag, commit, body and draft status are already correct.
 for n,(oid,h) in expected.items():
+    original='prior-'+base[:7]+'-'+n
+    if original not in assets:continue
+    check(assets[original],h,oid)
+    check(assets[n],hashes[n])
+    assert oid!=assets[n]['id']
+    call(api+'/assets/'+str(oid),'-X','DELETE')
+for n,(oid,h) in revised.items():
     if saved(n) not in assets:continue
     check(assets[saved(n)],h,oid)
     check(assets[n],hashes[n])
