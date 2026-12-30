@@ -1776,8 +1776,8 @@ body.desk36 #content .hero90 button{margin:0;position:static;padding:8px 13px;bo
 body.desk36 #content button.plus160{display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:13px;font-size:23px;line-height:1;background:var(--main)!important;color:white!important;width:44px;min-width:44px;height:44px;padding:0}
 .desk36 #content .resume160{width:100%;background:#076b5b!important;color:white!important;display:flex;align-items:center;gap:16px;border:0;border-radius:18px;padding:24px;margin:14px 0;text-align:left;min-width:0;flex-wrap:wrap}
 .desk36 #content .resume160>span{display:grid;gap:6px;flex:1;min-width:120px}
-.desk36 #content .resume160 strong{font-size:19px;color:white!important;white-space:normal;overflow-wrap:anywhere}
-.desk36 #content .resume160 small{font-size:14px;color:#dcfff4!important;white-space:normal}
+.desk36 #content .resume160 strong{font-size:19px;color:white!important;white-space:nowrap}
+.desk36 #content .resume160 small{font-size:14px;color:#dcfff4!important;white-space:nowrap}
 .desk36 #content .resume160 b{border-radius:10px;padding:12px;background:white;color:#075b4c;font-size:15px}
 .desk36 #content .resume160[hidden]{display:none!important}
 .desk36 #content .due100{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -1796,7 +1796,7 @@ body.desk36 #content button.plus160{display:inline-flex;align-items:center;justi
 .desk36 .pb-page .paper160{display:grid;grid-template-columns:minmax(0,1fr) auto 48px;align-items:center;border:1px solid var(--edge);background:var(--paper);border-radius:16px;padding:6px;gap:4px;margin:10px 0}
 .desk36 #content .paper160 button{min-height:44px;border:0;margin:0}
 .desk36 #content .paper160 .setCard{background:none;padding:13px;min-width:0}
-.desk36 #content .paper160 .setCard strong{white-space:normal;overflow-wrap:anywhere}
+.desk36 #content .paper160 .setCard strong{white-space:nowrap}
 .desk36 .paper160 [data-x=modes160]{background:var(--mint);color:var(--pine);padding:10px 14px}
 .desk36 .paper160 [data-x=manage60]{font-size:24px;background:transparent;padding:2px}
 .desk36 .paper160:hover{border-color:var(--pine)}
@@ -1840,7 +1840,7 @@ body.desk36 #content button.plus160{display:inline-flex;align-items:center;justi
  .desk36 .nb-page .nb-rates button{min-width:65px}
  .desk36 #sx.sx-add70{padding-bottom:env(safe-area-inset-bottom)}
 }
-body.desk36 #content .hero90 .section90{display:flex!important;flex-wrap:nowrap!important;align-items:center;width:100%;grid-column:1/-1}
+body.desk36 #content .hero90 .section90{display:flex!important;flex-wrap:wrap;align-items:center;width:100%;grid-column:1/-1}
 body.desk36 #content .hero90 button{width:auto!important;flex:none!important;line-height:1.3}
 body.desk36 #content .hero90 button::after{content:none}
 body.desk36 #content .hero90 button.plus160{width:44px!important}
@@ -1861,8 +1861,8 @@ body.desk36 #content .pb-page.cd-list .study-search-form{max-width:100%}
 body.desk36 #content .cd-list header details[open]{width:100%;max-width:100%;flex:1 1 100%;overflow-wrap:anywhere}
 body.desk36 #content .cd-list header .dock61{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr));gap:6px}
 body.desk36 #content .cd-list header .dock61:empty{display:none}
-body.desk36 #content .cd-list header details[open] button{white-space:normal;max-width:100%}
-body.desk36 #content .cd-list .paper160 button{overflow-wrap:anywhere}
+body.desk36 #content .cd-list header details[open] button{white-space:nowrap;max-width:100%}
+body.desk36 #content .cd-list .paper160 button{overflow-wrap:normal}
 @media(max-width:740px){
  body.desk36 #content .pb-page.cd-list>header{gap:7px}
  body.desk36 #content .pb-page.cd-list>header details summary{font-size:13px;padding:4px}
@@ -1873,6 +1873,69 @@ body.desk36 #content .cd-list .paper160 button{overflow-wrap:anywhere}
 }
 body.desk36 #content .cd-list header details:not([open])>:not(summary){display:none!important}
 body.desk36 #content .cd-list header details[open] .dock61{min-width:0;width:100%}
+
+/* A command is a single unit. Wrap the toolbar, never part of its label.
+   Learning material inside a clickable answer or a question is still prose. */
+body.desk36 :is(button,summary,[role=button],input:is([type=button],[type=submit])):not(.word-options button,.option,.xchoice,.lookup70){
+ white-space:nowrap!important;overflow-wrap:normal;word-break:normal;max-inline-size:100%;
+}
+body.desk36 :is(.xrow,.xline,.ftool,.button-row,.toolbar,.word-actions,.actions61,.xtools,.intro100,.tabs90,.cd-reading>header,.section90,.cats61,.bar160){flex-wrap:wrap}
+body.desk36 :is(.xrow,.ftool,.button-row,.toolbar,.xline,.word-actions,.section90,.intro100) > button{flex-shrink:0}
+body.desk36 #sx.sx-manage60 .xrow>button{flex:1 0 auto}
+body.desk36 #sx .cats61 button{flex:1 0 auto;padding-inline:5px}
+body.desk36 #content .agenda100 .section90{grid-column:1/-1;justify-content:space-between;flex-wrap:wrap;gap:6px}
+body.desk36 #content .agenda100 .section90 strong{white-space:nowrap}
+body.desk36 #content .agenda100 .section90 button{width:auto!important;min-height:44px;padding:6px 9px}
+body.desk36 #content .hero90 .xrow{margin:10px 0;gap:8px}
+body.desk36 #content .hero90 .xrow button,body.desk36 #content .hero90 .intro100 button{flex:1 0 auto!important;padding-inline:10px}
+body.desk36 #content .hero90 .intro100{gap:8px}
+body.desk36 #content .hero90 .xrow button.primary{background:var(--main)!important;color:white!important}
+body.desk36 #content .paper160 .setCard :is(strong,small),
+body.desk36 #content .resume160 :is(strong,small),
+body.desk36 #content .cd-list :is(.nb-row,.pb-row)>:is(strong,span,small),
+body.desk36 #content .agenda100 button span b{
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+body.desk36 #content .resume160>span{grid-template-columns:minmax(0,1fr);min-width:0}
+body.desk36 #content .resume160>b{flex-shrink:0}
+body.desk36 #content .paper160 .setCard :is(strong,small){width:100%}
+body.desk36 #content .noteStart160 .review90{flex:1 0 max-content}
+body.desk36 #content .noteStart160>button:last-child{flex:1 0 auto}
+body.desk36 #content .noteStart160{flex-wrap:wrap}
+body.desk36 #content .pb-page .tabs90 button{min-width:max-content;padding-inline:8px}
+body.desk36 #content #activeQuestion .bar160,body.desk36 #sx .bar160{flex-wrap:wrap!important;gap:6px}
+body.desk36 #content #activeQuestion .bar160 button,body.desk36 #sx .bar160>button{flex:1 0 auto!important;width:auto;min-width:44px}
+@media(max-width:740px){
+ body.desk36.reading160 #toast{bottom:calc(126px + env(safe-area-inset-bottom))!important}
+ body.desk36 #content .hero90 .section90 h2{font-size:17px}
+ body.desk36 #content #activeQuestion .bar160{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 10px max(8px,env(safe-area-inset-bottom))}
+ body.desk36 #content #activeQuestion .bar160 button{padding:6px 4px;width:100%}
+ body.desk36.reading160 main{padding-bottom:140px!important}
+ body.desk36 #content .paper160 .setCard{gap:4px 6px}
+ body.desk36 #content .noteStart160 button{padding:9px}
+}
+
+body.desk36 #content .agenda100>[data-x=plan]{grid-column:1/-1;justify-content:center;background:var(--mint);border-radius:10px;border:0}
+body.desk36 #homeTaskRegion .datebar .tabs button{flex:1 0 auto}
+body.desk36 #homeTaskRegion .datebar .tabs{flex-wrap:wrap;gap:3px}
+@media(max-width:380px){
+ body.desk36 #content .paper160 .setCard .cd-num{display:none}
+ body.desk36 #content .paper160 .setCard :is(strong,small,progress){grid-column:1/3}
+ body.desk36 #content .due100 button{gap:4px;padding-inline:5px}
+ body.desk36 #content .hero90 .section90{gap:5px}
+ body.desk36 #content .hero90 .section90 button:not(.plus160){padding-inline:8px}
+ body.desk36 #content .hero90 .section90 h2{font-size:16px}
+ body.desk36 #sx .grid61 .tile61{padding-inline:5px}
+}
+@media(min-width:360px) and (max-width:740px){
+ body.desk36:lang(zh) #content #activeQuestion .bar160{grid-template-columns:repeat(4,minmax(0,1fr))}
+ body.desk36.reading160:lang(zh) main{padding-bottom:84px!important}
+ body.desk36.reading160:lang(zh) #toast{bottom:calc(74px + env(safe-area-inset-bottom))!important}
+}
+@media(max-width:360px){
+ body.desk36 #content .cd-reading>header{gap:4px}
+ body.desk36 #content .cd-reading>header :is([data-favorite-practice],.more160>summary){padding-inline:5px}
+}
 </style></head><body><aside><a class="brand" href="#">工作台<span> CAMPUS DESK</span></a><div class="identity">努力学习！</div><nav><button data-page="home">◈　工作台概览</button><button data-page="schedule">▦　日程与任务</button><button data-page="study">◉　学习与复习</button><button data-page="settings">⚙　设置与数据</button></nav><div class="sidebottom"><b>慢慢来，也在向前。</b><p>每一次专注，都算数。</p><span>● 数据已在本机保存</span></div></aside><main><header><div><span id="breadcrumb">工作台 / 总览</span><h1 id="heading">今天，也要有条不紊。</h1><p id="subtitle"></p></div><button class="primary" id="add">＋ 新建任务</button></header><div id="content"></div><footer>工作台 · 为大学生活留一份从容 <span>本地优先</span></footer></main><dialog id="modal"><form id="taskForm"><div class="modalhead"><h2>安排一件事</h2><button type="button" onclick="modal.close()">✕</button></div><input name="id" type="hidden"><label>任务名称<input name="title" required maxlength="150" placeholder="接下来要完成什么？"></label><div class="formgrid"><label>分类<select name="category"><option>班级事务</option><option>课程</option><option>个人待办</option><option>考试安排</option><option>学习计划</option></select></label><label>日期<input name="date" type="date" required></label><label>时间类型<select name="kind"><option value="timed">精确到分钟</option><option value="all">全天</option><option value="none">无具体时间</option></select></label><label>开始时间<input name="time" type="time" value="09:00"></label><label>结束时间<input name="endTime" type="time"></label><label>截止日期<input name="dueDate" type="date"></label><label>截止时间<input name="dueTime" type="time"></label><label>优先级<select name="priority"><option>普通</option><option>重要</option></select></label><label>提醒<select name="reminder"><option value="both">提前1天和6小时</option><option value="day">提前1天</option><option value="six">提前6小时</option><option value="off">不提醒</option></select></label></div><label>备注<textarea name="notes" rows="3" placeholder="地点、提交要求、需要准备的材料……"></textarea></label><p class="muted">全天与无具体时间任务不虚构时刻。截止时间留空时，以截止日期当天结束计算。</p><button class="primary" type="submit">保存任务</button></form></dialog><dialog id="recordModal"><form id="recordForm"><div class="modalhead"><h2>记录一次学习</h2><button type="button" onclick="recordModal.close()">✕</button></div><label>方向<select name="subject"><option>C 语言</option><option>线性代数</option><option>MM32 项目</option></select></label><label>练习主题<input name="title" required placeholder="例如：数组删除与边界处理"></label><div class="formgrid"><label>练习日期<input name="date" type="date" required></label><label>时长（分钟）<input name="minutes" type="number" min="1" max="1440" value="50" required></label><label>掌握情况<select name="mastery"><option>需要巩固</option><option>基本掌握</option><option>熟练掌握</option></select></label><label>下次复习<input name="review" type="date"></label></div><label>练习与思路<textarea name="notes" rows="2"></textarea></label><label>错题 / 卡点<textarea name="mistake" rows="2"></textarea></label><label>知识点<input name="knowledge" placeholder="用逗号分隔，例如：数组、循环边界"></label><button class="primary">保存学习记录</button></form></dialog><div id="toast" role="status"></div><input id="importFile" type="file" accept="application/json,.json" hidden><script type="text/desk">
 /* Explicit civil dates and display zone; never change stored epoch timestamps. */
 const WorkbenchTime = {
@@ -6634,7 +6697,7 @@ css.textContent = `.redo-banner{display:flex;gap:16px;align-items:center;justify
 document.head.append(css);
 
 if (typeof workbenchLocale === 'object') Object.assign(workbenchLocale.words, {
-    '导入课程日历': 'Import course calendar', '方式一：选择 .ics 文件': 'Option 1: choose an .ics file',
+    '导入课程日历': 'Import calendar', '方式一：选择 .ics 文件': 'Option 1: choose an .ics file',
     '方式二：日历订阅链接': 'Option 2: calendar subscription link', '用链接导入': 'Import from link', '刷新订阅': 'Refresh subscription',
     '正在读取日历…': 'Reading calendar…', '开始今日重做': "Start today's redo", '按题目': 'By question', '按考点': 'By topic',
     '重练此考点': 'Practice this topic', '未标考点': 'Untagged', '今天该重做': 'Due today'
@@ -13310,7 +13373,7 @@ try { render(); } catch {}
         const q=one('#activeQuestion',panel);
         if(q){
           const pics=one('.answer-images',q);
-          if(pics)fold(pics,tr('添加作答过程或原题图片','Add your work or question images'));
+          if(pics)fold(pics,tr('添加作答过程或原题图片','Add work or images'));
           const ai=one('.ai-assist',q);
           if(ai)fold(ai,tr('AI 讲解与提示','AI explanations & hints'));
           q.querySelectorAll('details > summary').forEach(s=>{if(!s.children.length)s.textContent=s.textContent.replace('（默认隐藏）','')});
@@ -17862,7 +17925,7 @@ const catalog61=[
   ['train60','语境训练','In context','target','单词 阅读 短文 例句'],
   ['saved','收藏单词','Saved','notes','收藏夹'],
   ['mix','易混词','Similar','list','单词 对比'],
-  ['docs60','PDF 阅读','PDF reader','pdf','书架 课本 原件 高亮 批注 笔记 文件'],
+  ['docs60','PDF 阅读','Read PDF','pdf','书架 课本 原件 高亮 批注 笔记 文件'],
   ['materials','课件学习','Materials','words','PPT 文字 课件导入 复制 粘贴 拆题 提取 摘词'],
   ['clips50','学习资料','Resources','stack','素材 收集 课件']
  ]],
@@ -17883,7 +17946,7 @@ const catalog61=[
  ['设置与数据','Settings & data',[
   ['near70','局域网互传','Transfer','upload','分享 接收 传文件 wifi 试卷 词本'],
   ['prefs','目标与主题','Preferences','settings','设置 外观 字号 深色模式 首页 颜色'],
-  ['move80','资料迁移','Transfer archive','data','zlqy 完整备份 批注 草稿'],
+  ['move80','资料迁移','Move data','data','zlqy 完整备份 批注 草稿'],
   ['limits80','AI 用量','AI usage','ai','ai 调用上限 费用'],
   ['whats80','新版指南','New features','guide','版本说明 教程'],
   ['space60','空间与备份','Storage','data','清理 空间 备份 重复'],
@@ -21783,19 +21846,19 @@ function pending160(){
  const count=qs.length?progress61(qs):0;
  if(qs.length&&(pos||count)&&!(q&&!r.completed&&get('recent160')==='round')){
   const i=Math.max(0,qs.findIndex(x=>x.id===pos?.qid));
-  return ['continue61',short160(qs[0].set52.name),L160('继续练习','Resume'),L160('第 '+(i+1)+' 题　已答 ','Question '+(i+1)+' · Answered ')+count+' / '+qs.length,id]
+  return ['continue61',short160(qs[0].set52.name),L160('继续练习','Resume'),L160('第 '+(i+1)+' 题　已答 ','Q'+(i+1)+' · Done ')+count+' / '+qs.length,id]
  }
  if(r&&!r.completed&&q&&live50(q)&&(r.index>0||get('activeRound61')===r.id)){
   const answered=new Set(state.attempts.filter(a=>a.roundId===r.id).map(a=>a.questionId));
   for(const k of r.ids){const d=state.questionDrafts?.[k];if(d?.answer?.length||d?.text)answered.add(k)}
-  return ['round61',short160(q.set52?.name)||q.subject,L160('继续练习','Resume'),L160('第 '+(r.index+1)+' 题　已答 ','Question '+(r.index+1)+' · Answered ')+answered.size+' / '+r.ids.length,'']
+  return ['round61',short160(q.set52?.name)||q.subject,L160('继续练习','Resume'),L160('第 '+(r.index+1)+' 题　已答 ','Q'+(r.index+1)+' · Done ')+answered.size+' / '+r.ids.length,'']
  }
 }
 function resume160(where,main){
  const prev=$('.resume61',main);if(prev)prev.remove();
  const p=pending160();if(!p)return;
  const [a,name,title,sub,id]=p;
- where.insertAdjacentHTML('afterend','<button class="resume61 resume160" data-x="'+a+'" data-id="'+E(id)+'">'+ico61(a==='examOpen'?'clock':'practice',25)+'<span><strong>'+E(name)+'</strong><small>'+E(sub)+'</small></span><b>'+E(title)+' ›</b></button>')
+ where.insertAdjacentHTML('afterend','<button class="resume61 resume160" title="'+E(name+' · '+sub)+'" data-x="'+a+'" data-id="'+E(id)+'">'+ico61(a==='examOpen'?'clock':'practice',25)+'<span><strong>'+E(name)+'</strong><small>'+E(sub)+'</small></span><b>'+E(title)+' ›</b></button>')
 }
 function plus160(target){
  const b=action160('quick70','＋','','plus160');b.title=L160('录入','Add');b.setAttribute('aria-label',b.title);
@@ -21881,8 +21944,17 @@ function papers160(main,pb){
   $('strong',b).textContent=(pin.includes(id)?t('置顶 · ','Pinned · '):'')+short160(name);
   b.title=name;
   const small=$('small',b);
-  if(done||prefs){small.textContent=t('继续练习　已答 ','Resume · Answered ')+done+' / '+g.length;$('progress',b).value=done}
-  else small.textContent=small.textContent.replace('题组 · ','');
+  if(done||prefs){small.textContent=t('继续练习　已答 ','Resume · Done ')+done+' / '+g.length;$('progress',b).value=done}
+  else {
+   // Keep the full history available while giving the title and progress a line each.
+   small.title=small.textContent;
+   const meter=$('progress',b),hits=small.title.match(/筛选命中 (\d+) 题/);
+   const accuracy=small.title.match(/(?:正确率|Accuracy) ([^ ]+)/);
+   const count=meter.value+'/'+meter.max;
+   const status=hits?t('筛选命中 '+hits[1]+' 题',hits[1]+' matches'):
+    accuracy?t('正确率 ','Accuracy ')+accuracy[1]:t('未练习','New');
+   small.textContent=t('已练 ','Done ')+count+' · '+status;
+  }
   wrap.append(b,action160('modes160',t('练习方式','Mode'),id));
   const more=action160('manage60','⋯',id);more.setAttribute('aria-label',t('管理试卷 ','Manage ')+name);wrap.append(more);
   wrap.oncontextmenu=e=>{e.preventDefault();more.click()}

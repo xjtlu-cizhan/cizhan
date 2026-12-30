@@ -42,7 +42,7 @@ const catalog61=[
   ['train60','语境训练','In context','target','单词 阅读 短文 例句'],
   ['saved','收藏单词','Saved','notes','收藏夹'],
   ['mix','易混词','Similar','list','单词 对比'],
-  ['docs60','PDF 阅读','PDF reader','pdf','书架 课本 原件 高亮 批注 笔记 文件'],
+  ['docs60','PDF 阅读','Read PDF','pdf','书架 课本 原件 高亮 批注 笔记 文件'],
   ['materials','课件学习','Materials','words','PPT 文字 课件导入 复制 粘贴 拆题 提取 摘词'],
   ['clips50','学习资料','Resources','stack','素材 收集 课件']
  ]],
@@ -63,7 +63,7 @@ const catalog61=[
  ['设置与数据','Settings & data',[
   ['near70','局域网互传','Transfer','upload','分享 接收 传文件 wifi 试卷 词本'],
   ['prefs','目标与主题','Preferences','settings','设置 外观 字号 深色模式 首页 颜色'],
-  ['move80','资料迁移','Transfer archive','data','zlqy 完整备份 批注 草稿'],
+  ['move80','资料迁移','Move data','data','zlqy 完整备份 批注 草稿'],
   ['limits80','AI 用量','AI usage','ai','ai 调用上限 费用'],
   ['whats80','新版指南','New features','guide','版本说明 教程'],
   ['space60','空间与备份','Storage','data','清理 空间 备份 重复'],

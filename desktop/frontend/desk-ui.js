@@ -265,7 +265,7 @@
         const q=one('#activeQuestion',panel);
         if(q){
           const pics=one('.answer-images',q);
-          if(pics)fold(pics,tr('添加作答过程或原题图片','Add your work or question images'));
+          if(pics)fold(pics,tr('添加作答过程或原题图片','Add work or images'));
           const ai=one('.ai-assist',q);
           if(ai)fold(ai,tr('AI 讲解与提示','AI explanations & hints'));
           q.querySelectorAll('details > summary').forEach(s=>{if(!s.children.length)s.textContent=s.textContent.replace('（默认隐藏）','')});

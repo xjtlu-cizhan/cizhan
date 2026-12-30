@@ -238,19 +238,19 @@ function pending160(){
  const count=qs.length?progress61(qs):0;
  if(qs.length&&(pos||count)&&!(q&&!r.completed&&get('recent160')==='round')){
   const i=Math.max(0,qs.findIndex(x=>x.id===pos?.qid));
-  return ['continue61',short160(qs[0].set52.name),L160('继续练习','Resume'),L160('第 '+(i+1)+' 题　已答 ','Question '+(i+1)+' · Answered ')+count+' / '+qs.length,id]
+  return ['continue61',short160(qs[0].set52.name),L160('继续练习','Resume'),L160('第 '+(i+1)+' 题　已答 ','Q'+(i+1)+' · Done ')+count+' / '+qs.length,id]
  }
  if(r&&!r.completed&&q&&live50(q)&&(r.index>0||get('activeRound61')===r.id)){
   const answered=new Set(state.attempts.filter(a=>a.roundId===r.id).map(a=>a.questionId));
   for(const k of r.ids){const d=state.questionDrafts?.[k];if(d?.answer?.length||d?.text)answered.add(k)}
-  return ['round61',short160(q.set52?.name)||q.subject,L160('继续练习','Resume'),L160('第 '+(r.index+1)+' 题　已答 ','Question '+(r.index+1)+' · Answered ')+answered.size+' / '+r.ids.length,'']
+  return ['round61',short160(q.set52?.name)||q.subject,L160('继续练习','Resume'),L160('第 '+(r.index+1)+' 题　已答 ','Q'+(r.index+1)+' · Done ')+answered.size+' / '+r.ids.length,'']
  }
 }
 function resume160(where,main){
  const prev=$('.resume61',main);if(prev)prev.remove();
  const p=pending160();if(!p)return;
  const [a,name,title,sub,id]=p;
- where.insertAdjacentHTML('afterend','<button class="resume61 resume160" data-x="'+a+'" data-id="'+E(id)+'">'+ico61(a==='examOpen'?'clock':'practice',25)+'<span><strong>'+E(name)+'</strong><small>'+E(sub)+'</small></span><b>'+E(title)+' ›</b></button>')
+ where.insertAdjacentHTML('afterend','<button class="resume61 resume160" title="'+E(name+' · '+sub)+'" data-x="'+a+'" data-id="'+E(id)+'">'+ico61(a==='examOpen'?'clock':'practice',25)+'<span><strong>'+E(name)+'</strong><small>'+E(sub)+'</small></span><b>'+E(title)+' ›</b></button>')
 }
 function plus160(target){
  const b=action160('quick70','＋','','plus160');b.title=L160('录入','Add');b.setAttribute('aria-label',b.title);
@@ -336,8 +336,17 @@ function papers160(main,pb){
   $('strong',b).textContent=(pin.includes(id)?t('置顶 · ','Pinned · '):'')+short160(name);
   b.title=name;
   const small=$('small',b);
-  if(done||prefs){small.textContent=t('继续练习　已答 ','Resume · Answered ')+done+' / '+g.length;$('progress',b).value=done}
-  else small.textContent=small.textContent.replace('题组 · ','');
+  if(done||prefs){small.textContent=t('继续练习　已答 ','Resume · Done ')+done+' / '+g.length;$('progress',b).value=done}
+  else {
+   // Keep the full history available while giving the title and progress a line each.
+   small.title=small.textContent;
+   const meter=$('progress',b),hits=small.title.match(/筛选命中 (\d+) 题/);
+   const accuracy=small.title.match(/(?:正确率|Accuracy) ([^ ]+)/);
+   const count=meter.value+'/'+meter.max;
+   const status=hits?t('筛选命中 '+hits[1]+' 题',hits[1]+' matches'):
+    accuracy?t('正确率 ','Accuracy ')+accuracy[1]:t('未练习','New');
+   small.textContent=t('已练 ','Done ')+count+' · '+status;
+  }
   wrap.append(b,action160('modes160',t('练习方式','Mode'),id));
   const more=action160('manage60','⋯',id);more.setAttribute('aria-label',t('管理试卷 ','Manage ')+name);wrap.append(more);
   wrap.oncontextmenu=e=>{e.preventDefault();more.click()}

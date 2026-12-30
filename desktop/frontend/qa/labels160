@@ -1,0 +1,66 @@
+# A toolbar can wrap, but a command label must stay intact.
+# Measure each rendered text node separately so a card can have a title and statistics.
+width=int(sys.argv[1])
+if width in (320,1366):
+ click('#workbenchLanguage')
+if width<=360:
+ x('prefs');page.select_option('[data-style=size]','特大');x('savePrefs')
+def inspect(view):
+ page.wait_for_timeout(100)
+ count,issues=ev("""()=>{
+  const root=document.querySelector('dialog[open]')||document.documentElement;
+  const issues=[];
+  let count=0;
+  for(const el of root.querySelectorAll('button,summary,[role=button],input[type=submit],input[type=button]')){
+   if(!el.offsetWidth||!el.offsetHeight||getComputedStyle(el).visibility==='hidden')continue;
+   if(el.tagName!=='SUMMARY'&&el.closest('details:not([open])'))continue;
+   if(el.matches('.word-options button,.option,.xchoice,.lookup70'))continue;
+   count++;
+   const box=el.getBoundingClientRect(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+   if(el.scrollWidth>el.clientWidth+2)issues.push(['overflow',el.innerText.slice(0,60)]);
+   for(let node;node=walker.nextNode();){
+    if(!node.data.trim()||node.parentElement.closest('svg,style,.sr-only'))continue;
+    const r=new Range();r.selectNodeContents(node);
+    const lines=[...r.getClientRects()].filter(a=>a.height&&a.width>0.4);
+    if(new Set(lines.map(a=>Math.round(a.top))).size>1)issues.push(['wrap',node.data]);
+    // Variable-length titles and excerpts can use ellipses. Commands may not.
+    if(node.parentElement.matches('.pb-row>strong,.nb-row>strong,.pb-row:not(.setCard)>small,.resume160 strong'))continue;
+    if(lines.some(a=>a.left<box.left-2||a.right>box.right+2))issues.push(['clip',node.data]);
+   }
+  }
+  if(root.scrollWidth>root.clientWidth+1)issues.push(['viewport',root.scrollWidth]);
+  return [count,issues]
+ }""")
+ assert count and not issues,(view,count,issues)
+ print(view,count)
+inspect('intro')
+page.set_default_timeout(16000)
+page.on('dialog',lambda d:d.accept())
+ev("""commitStudy(d=>{
+ d.questions=Array.from({length:18},(_,i)=>({id:'calc'+i,type:'单选',subject:'高数',knowledge:['导数'],stem:'函数 f(x) = x² 在 x = '+(i+1)+' 处的导数是多少？',status:'已确认',answer:['B'],options:[{id:'A',text:'0'},{id:'B',text:String((i+1)*2)},{id:'C',text:String((i+1)*3)},{id:'D',text:'不存在'}],explanation:'由 f′(x) = 2x，代入 x = '+(i+1)+' 即可求得。',set52:{id:i<15?'math':'week',name:i<15?'微积分 · 期末模拟卷（一）.pdf':'课堂自测 · 第三周.pdf',index:i+1}}))
+ d.attempts=[{id:'wrong',questionId:'calc0',result:'wrong',answer:['A'],at:Date.now()-86400000}];
+ d.practice={...practiceState(),round:{id:'r1',ids:d.questions.slice(0,15).map(q=>q.id),index:13,startedAt:Date.now()-90000}};
+ d.questionDrafts={calc13:{id:'calc13',answer:['C'],text:''}}
+});render()""")
+inspect('home')
+x('guide');inspect('tools');x('exit')
+x('prefs');inspect('prefs');x('exit')
+x('quick70');inspect('add');x('exit')
+x('plan');inspect('plan');x('exit')
+x('words160');x('showWord160');inspect('recall');x('exit')
+tab('practice');inspect('practice')
+click('.paper160 [data-x=manage60][data-id=math]');inspect('menu');x('exit')
+click('[data-x=modes160][data-id=math]');inspect('modes');x('timed60');inspect('mock');x('exit')
+click('.setCard[data-id=math]');inspect('single')
+click('.more160>summary');inspect('more');click('.more160>summary');x('exit')
+click('[data-view90="1"]');inspect('drills')
+click('[data-pb-id=calc0]');inspect('reading')
+tab('notes');inspect('notes')
+click('[data-nb-open=calc0]');inspect('review')
+click('[data-nb-back]');tab('words');inspect('word')
+if width<=700: tab('more');inspect('extra')
+else:
+ for k in ['clock','schedule','plan','scores','stats','ai','health','data','settings']:
+  tab(k);inspect(k)
+  if page.is_visible('#sx'):x('exit')
+  if page.is_visible('dialog[open]'):page.keyboard.press('Escape')
