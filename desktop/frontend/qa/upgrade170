@@ -1,0 +1,34 @@
+# DESK_BASE must point to a built Campus Desk v1.6.0 page. Keep a single origin across reloads.
+url=page.url
+page.set_default_timeout(45000)
+page.route(url,lambda r:r.fulfill(path=Path(os.environ['DESK_BASE']),content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+x('map110')
+for i,title in enumerate(['导数','微积分']):
+ x('edit110');page.fill('#nodeName',title)
+ if i:page.check('#pre0')
+ page.fill('#noteD','微分法则'+str(i));page.fill('#formulaD','$x^2$\n$y=x$')
+ x('saveNode');page.wait_for_selector('.sx-map110')
+x('exit')
+page.wait_for_function('!deskDB.pending')
+stored='[state.nodes110,state.attempts,state.questions]'
+before=ev(stored)
+assert len(before[0])==2 and before[0][1]['prereq']==[before[0][0]['id']]
+page.unroute(url)
+page.reload()
+page.wait_for_selector('.xplan')
+assert before==ev(stored)
+x('map110')
+assert page.locator('.km-node').filter(has_text='导数').count()==1
+assert page.locator('.km-lines [marker-end]').count()==1
+click('[data-km=view][data-key=list]')
+page.locator('.km-node').filter(has_text='微积分').first.click()
+click('[data-km=edit]:visible')
+assert page.input_value('#formulaD')=='$x^2$\n$y=x$' and page.input_value('#noteD')=='微分法则1'
+page.fill('#noteD','修改后');click('[data-km=apply]')
+assert ev('state.nodes110[1].note')=='修改后'
+click('[data-km=undo]')
+assert before[1:]==ev(stored)[1:] and ev('state.nodes110[1].note')=='微分法则1'
+print('1.6.0 TO 1.7.0 IN-PLACE, LINKS, FORMULA, NOTES, EDIT AND UNDO PASS')

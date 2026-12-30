@@ -1,0 +1,62 @@
+# Drive Chromium's touch input on the actual canvas. Use a fresh page for each run.
+import time
+page.set_default_timeout(65000)
+def cmd(k):click('[data-km="'+k+'"]:visible')
+x('map110');cmd('templates');cmd('template');cmd('apply')
+driver=page.context.new_cdp_session(page)
+driver.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':2})
+def touches(kind,coords):
+ driver.send('Input.dispatchTouchEvent',{'type':'touch'+kind,'touchPoints':[{'id':i+1,'x':x1,'y':y1} for i,(x1,y1) in enumerate(coords)]})
+def transform():return ev("document.querySelector('.km-world').style.transform")
+def percent():return int(page.inner_text('.km-zoom').strip('%'))
+before=transform()
+touches('Start',[(85,242)])
+touches('Move',[(102,258)])
+touches('Move',[(120,260)])
+touches('End',[])
+assert before!=transform()
+z=percent()
+touches('Start',[(125,335),(255,335)])
+for n in [10,20,30,40]:
+ touches('Move',[(125-n,335),(255+n,335)])
+touches('End',[])
+assert percent()>z and ev('state.nodes110.length===13')
+page.wait_for_timeout(450)
+cmd('fit')
+assert percent()<z
+print('PAN, PINCH, FIT PASS',flush=True)
+cmd('undo')
+cmd('import')
+sample='\n'.join('- Topic '+str(i) for i in range(3000))
+def attach(text):page.set_input_files('#kmFile',dict(name='test.md',mimeType='text/markdown',buffer=text.encode()))
+attach(sample+'\n- Excess')
+cmd('apply')
+assert page.is_visible('#kmText') and '3000' in page.inner_text('#sx .xalert')
+print('LIMIT PASS',flush=True)
+attach(sample);cmd('apply');page.wait_for_selector('.km-preview')
+assert page.locator('.km-preview li').count()==50
+started=time.monotonic();cmd('apply')
+page.wait_for_function('state.nodes110?.length===3000')
+assert page.locator('.km-item').count()==3001
+print('3000 TOPICS IMPORTED in',round(time.monotonic()-started,2),'SEC',flush=True)
+page.fill('#kmQuery','Topic 2999')
+assert page.locator('.selected .km-node strong').inner_text()=='Topic 2999'
+cmd('undo');assert page.is_visible('.km-welcome')
+print('OVER LIMIT REJECTED, SEARCH LAST TOPIC AND UNDO PASS')
+
+cmd('import')
+# A paste event is different from Playwright's insertText path for a textarea.
+assert ev('''text=>{
+ const transfer=new DataTransfer();transfer.setData('text/plain',text);
+ const area=document.querySelector('#kmText');
+ const event=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer});
+ area.dispatchEvent(event);
+ return event.defaultPrevented&&area.value===text
+}''',sample)
+cmd('apply');page.wait_for_selector('.km-preview')
+assert '3000' in page.inner_text('.km-sheet')
+cmd('apply');page.wait_for_function('state.nodes110?.length===3000')
+page.fill('#kmQuery','Topic 2999')
+assert page.locator('.selected .km-node strong').inner_text()=='Topic 2999'
+cmd('undo');assert page.is_visible('.km-welcome')
+print('3000-LINE PASTE, PREVIEW, IMPORT, SEARCH AND UNDO PASS')
