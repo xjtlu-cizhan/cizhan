@@ -79,7 +79,7 @@ function model(data){
   const ev=evidence110(rows),{n:total,percent:p,scored}=ev;
   const status=!total?0:p==null?1:weak141(p)?2:p<80||new Set(scored.filter(a=>a.result==='correct').map(a=>a.questionId)).size<2?3:4;
   const wrong=new Set(ev.wrong.map(a=>a.questionId));
-  info.set(n.id,{ids,rows,wrong,status,percent:p,caption:names()[status]+(p==null?'':' '+p+'%')})
+  info.set(n.id,{ids,rows,wrong,status,percent:p,caption:(n.kind170==='chapter'?T('章节 · ','Chapter · '):'')+names()[status]+(p==null?'':' '+p+'%')})
  }
  const path=id=>{const a=[];while(by.has(id)){a.push(id);id=by.get(id).parent}return a.reverse()};
  const sub=id=>{const a=[id];for(let i=0;i<a.length;i++)a.push(...(children.get(a[i])||[]));return a};
@@ -138,19 +138,20 @@ function lines(m,g,relations){
  connectors(m,g,relations).map(w=>'<path fill="none" stroke="'+w.color+'" stroke-width="'+(w.rel?1.8:2.4)+'" opacity=".74" '+(w.rel?'stroke-dasharray="5 5" marker-end="url(#kmTip)"':'')+' d="'+w.d+'"/>').join('')
 }
 function topic(name,parent='',extra={}){return {id:uid(),name,parent,prereq:[],questions:[],updatedAt:now(),...extra}}
+const origin171=n=>JSON.stringify([n.kind170,n.subject170??'',n.chapter170??'',n.kind170==='subject'?n.subject170:n.match170??n.name]);
 function bank(m){
  const out=[],known=new Map();
- for(const n of m.nodes)known.set(JSON.stringify([n.parent,n.name]),n.id);
+ for(const n of m.nodes)if(n.kind170&&!known.has(origin171(n)))known.set(origin171(n),n.id);
  function add(name,parent,kind,subject,chapter){
-  const key=JSON.stringify([parent,name]);if(known.has(key))return known.get(key);
+  const key=origin171({kind170:kind,subject170:subject,chapter170:chapter,name});if(known.has(key))return known.get(key);
   const n=topic(name,parent,{kind170:kind,subject170:subject,chapter170:chapter,match170:name});
   known.set(key,n.id);out.push(n);return n.id
  }
  for(const q of m.questions.values()){
   const s=q.subject||'',c=q.chapter||'',label=s||T('未分类','Other');
   let parent=add(label,'','subject',s,'');
-  if(c&&c!==label)parent=add(c,parent,'chapter',s,c);
-  for(const v of set(topics(q)))if(v&&v!==c&&v!==label) add(v,parent,'topic',s,c)
+  if(c)parent=add(c,parent,'chapter',s,c);
+  for(const v of set(topics(q)))if(v) add(v,parent,'topic',s,c)
  }
  return out
 }
@@ -483,7 +484,17 @@ function openMap(wanted=''){
    '<div class="km-submit">'+btn('dismiss',T('取消','Cancel'))+btn('apply',T('添加到地图','Add to map'),'plus','','solid')+'</div>',
    ()=>write(m.nodes.concat(add),add[0].id))
  }
- function offerBank(){preview(bank(m),T('从题库整理','From bank'))}
+ function offerBank(){
+  const seen=new Map(),duplicates=[];
+  for(const n of m.nodes.filter(n=>n.kind170)){
+   const k=origin171(n);
+   if(seen.has(k))duplicates.push(hint(seen.get(k).name+' + '+n.name+' · '+n.match170));
+   else seen.set(k,n)
+  }
+  const proceed=()=>preview(bank(m),T('从题库整理','From bank'));
+  if(!duplicates.length)return proceed();
+  overlay(T('同源合并预览','Duplicate preview'),duplicates.join('')+hint(T('仅预览。两个节点的笔记、公式和前置关系均保留。','Preview only. Both nodes retain notes, formulas and prerequisites.'))+btn('apply',T('查看新增项','Preview additions')),proceed)
+ }
  function menu(){
   const menuRows=[
    ['bank',T('从题库整理','From bank'),'bank'],['templates',T('选择模板','Templates'),'box'],
@@ -609,7 +620,7 @@ function openMap(wanted=''){
    case 'template':return preview(fromTemplate(+id),T('模板预览','Preview'));
    case 'apply':return saveSheet?.();
    case 'dismiss':return dismiss();
-   case 'question':return acts.detail110(id);
+   case 'question':return acts.detail110(id,null,{node:m.by.get(active),ids:m.info.get(active).ids});
    case 'load':cardLimit+=20;side();break;
    case 'train':case 'errors':{
     const f=m.info.get(active);start([...(a==='errors'?f.wrong:f.ids)].map(k=>m.questions.get(k)),a==='errors');break
