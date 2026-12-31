@@ -48,11 +48,12 @@ function exit160(){
  if(back150)return back150();
  if(mode==='remedy150'&&remedyFrom160)return backResult150(remedyFrom160);
  if(returnSet160&&mode!=='set52'&&!run){
-  const {id,qid,y}=returnSet160;returnSet160=null;
+  const {id,qid,y,notes}=returnSet160;returnSet160=null;
   if(members52(id).some(q=>q.id===qid)){
    acts.openSet52(id);
    const card=all('[data-task52]',dlg).find(c=>c.dataset.task52===qid);
-   const solution=$('.solution160',card);if(solution)solution.open=true;
+   const solution=$('.solution160',card);if(solution&&!notes)solution.open=true;
+   if(notes){const tools=$('[data-x=detail110]',card)?.closest('details');if(tools)tools.open=true}
    dlg.scrollTop=y;return
   }
  }

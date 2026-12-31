@@ -159,7 +159,13 @@ function groupD(name,qs){
 }
 let returnD;
 acts.detail110=id=>{
- const q=queryQ(id);if(!q)return;
+ const q=queryQ(id);if(!q||mode==='exam')return;
+ if(mode==='set52'){
+  if(!flush160())return;
+  returnSet160={id:$('[data-x=submit52]',dlg).dataset.id,qid:id,y:dlg.scrollTop,notes:true}
+ }
+ const scope=returnSet160?.id,hidden=scope&&inPaper(q,scope);
+ const keyBox=boxD(titleD(trD('标准答案','Answer key')),tex50((q.answer||[]).join(' / ')),tex50(q.explanation));
  const allLogs=logsD(id),e=evidence110(allLogs),next=q.notebookReviews?.at(-1)?.day,keys=new Set(topics(q));
  const related=qD().filter(x=>x.id!==id&&(x.variant110===id||q.variant110===x.id||topics(x).some(t=>keys.has(t)))),wrong=new Set(state.attempts.filter(x=>x.result==='wrong').map(x=>x.questionId));
  const transfer=e.scored.length>=2&&e.scored.slice(-2).every(a=>a.result==='correct');
@@ -169,10 +175,11 @@ acts.detail110=id=>{
  row(xn('date110',trD('保存','Save')),xn('open50',trD('重练','Retry'),id),xn('map110',trD('知识地图','Map')),acts.ask130?xn('ask130','AI',id):'')+
  titleD(trD('首次 / 第二次 / 最近','First / second / latest'))+
  gridD(...sample.map(a=>boxD(hint(day(a.at)+' · '+a.result),tex50((a.answer||[]).join(', ')),hint(a.scratch110||''),gradedD(a)?hint(earned80(a,a.points60||1)+' / '+(a.points60||1)):'',a.ink50?xn('pastInk',trD('笔迹','Ink'),a.id):'')))+
- boxD(titleD(trD('标准答案','Answer key')),tex50((q.answer||[]).join(' / ')),tex50(q.explanation),hint(q.reflection100?.note||''))+
+ hint(q.reflection100?.note||'')+(hidden?'<details class="peek171"><summary>'+trD('查看答案和解析 · 正确时需自评','Reveal solution · self-check required')+'</summary>'+keyBox+'</details>':keyBox)+
  titleD(transfer?trD('已连续答对，换一道题检验','Try another question to check transfer'):trD('同考点与变式','Related problems'))+
  row(related.length?primary('transfer110',trD('专项练习','Topic drill')):'',...related.slice(0,30).map(x=>xn('detail110',(wrong.has(x.id)?'⚑ ':'')+(x.stem||'').slice(0,45),x.id)))+
  row(...listD('studyCards').filter(c=>c.questionId===id||[...keys].some(k=>(c.front+c.back).includes(k))).map(c=>xn('findCard50',c.front,c.id)),xn('linkCard110',trD('关联卡片','Link a card')),acts.links120?acts.links120(id):q.origin60?xn('origin60','PDF',id):''),'detail110');
+ if(hidden)markPeek160($('.peek171',dlg),scope,id);
  acts.linkCard110=()=>panel(trD('关联卡片','Link card'),row(...listD('studyCards').map(c=>xn('attach110',c.front,c.id)))+xn('cards',trD('复习卡片','Cards')),'link110');
  acts.attach110=k=>{if(storeData(d=>d.studyCards.find(c=>c.id===k).questionId=id))acts.detail110(id)};
  acts.transfer110=()=>{returnD=id;groupD(topics(q).join(' / '),related.slice(0,15))};
