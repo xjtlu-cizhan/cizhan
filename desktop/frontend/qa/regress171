@@ -43,9 +43,9 @@ ev("""state.attempts=[{id:'c',questionId:'q0',roundId:'r',at:t-100,result:'blank
 test('B2 added',"return due()==='q0,q3'")
 ev("""for(const id of ['q0','q3']){qa.acts.detail110(id);document.querySelector('#due110').value=qa.shiftDay(today(),1);qa.acts.date110()}qa.leave()""")
 test('B2 later',"return due()===''")
-test('B2 tomorrow',"""const clock=Date.now;Date.now=()=>clock()+86400000;const next=due();
+test('B2 tomorrow',"""const Real=Date;window.Date=class extends Real{static now(){return Real.now()+86400000}constructor(...x){super(...(x.length?x:[Real.now()+86400000]))}};const next=due();
  state.questions[0].notebookReviews.push({at:Date.now(),day:qa.shiftDay(today(),1),rating:'L4'});
- state.attempts.push({id:'f',questionId:'q3',at:Date.now(),result:'correct'});const after=due();Date.now=clock;
+ state.attempts.push({id:'f',questionId:'q3',at:Date.now(),result:'correct'});const after=due();window.Date=Real;
  return next==='q0,q3'&&after===''&&!mistakeEntries().length""")
 seed()
 ev("""state.questions=state.questions.slice(0,3);for(const q of state.questions)q.knowledge=['基本概念'];state.questions[1].subject='线代';qa.acts.detail110('q0')""")
@@ -73,5 +73,8 @@ x('exit')
 ev("""async()=>{const data=qa.bundle150(qa.get('run'));window.k=qa.scratchKey150('r1','q0');window.packet={data,saved:t,hash:await qa.checksum(JSON.stringify(data))};qa.put(k,'x=1');await qa.receive150(packet)}""")
 test('B1 diff',"""return document.querySelector('#sx').innerText.includes('文字草稿差异 1')""")
 test('B1 stale',"""qa.put(k,'x=2');await qa.acts.accept150('',document.querySelector('[data-x=accept150]'));return qa.get(k)==='x=2'""")
+test('B1 cancel',"""qa.acts.exit();return qa.get(k)==='x=2'""")
+test('B1 ink',"""const other=structuredClone(packet);other.data.ink=[{questionId:'q0',kind:'答题',exam:'r1',id:JSON.stringify(['q0','答题','r1']),pages:[[[1,2]]]}];other.data.scratch[0]='x=2';other.hash=await qa.checksum(JSON.stringify(other.data));await qa.receive150(other);return document.querySelector('#sx').innerText.includes('笔迹差异 1')""")
+test('B1 storage failure',"""await qa.receive150(packet);const save=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('quota')};try{await qa.acts.accept150('',document.querySelector('[data-x=accept150]'))}finally{Storage.prototype.setItem=save}return qa.get(k)==='x=2'&&qa.get('run').id==='r1'""")
 test('B1 backup',"""if(qa.get(k)!=='x=2')return false;await qa.receive150(packet);await qa.acts.accept150('',document.querySelector('[data-x=accept150]'));return !qa.get(k)&&state.saved150.some(p=>p.data.scratch[0]==='x=2')&&qa.get('run').end===packet.data.timer.end""")
 assert not failed,failed
