@@ -282,7 +282,7 @@ acts.merge52=()=>manageQuestions(true);
 function manageQuestions(merge,selectedId){
  const questions=merge?practiceQueue().filter(q=>!q.referenceOnly):practiceQueue().slice().reverse();
  panel(merge?'合并题目':'批量管理',merge?hint('按题库顺序合并，原题和作答记录保留。可跨页选择。')+
- window.deskSets.fields()+sourcePicker52(questions)+
+ window.deskSets.fields()+sourcePicker52(questions)+checkD('move171','移动到目标卷（移出原主卷，默认保留）')+
  '<input id="search51" type="search" placeholder="搜索题目或知识点"><div id="rows51"></div>'+
  '<div class="xsticky">'+row(xn('select51','全选本页'),xn('clear51','清空选择'),primary('apply52','合并'))+'</div>':
  hint('当前筛选范围 · 最近入库的排在前面。点题图可展开查看。')+
@@ -300,10 +300,10 @@ function manageQuestions(merge,selectedId){
      }
      draw()
    };
-   acts.apply52=()=>merge52(picks,window.deskSets.read(dlg))
+   acts.apply52=()=>merge52(new Set(questions.filter(q=>picks.has(q.id)).map(q=>q.id)),window.deskSets.read(dlg),$('#move171').checked)
  }
  let start=selectedId?Math.max(0,Math.floor(questions.findIndex(q=>q.id===selectedId)/20)*20):0,visible=[];
- function count(){del.disabled=!picks.size;del.textContent=(merge?'合并':'删除所选')+' ('+picks.size+')'}
+ function count(){del.disabled=!picks.size;del.textContent=(merge?'加入试卷':'删除所选')+' ('+picks.size+')'}
  function draw(){
   const needle=search.value.trim().toLowerCase();
   const matches=questions.filter(q=>(!source?.value||file52(q)===source.value)&&[q.stem,q.set52?.name,q.notebookProject,...topics(q)].join(' ').toLowerCase().includes(needle));
