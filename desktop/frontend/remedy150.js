@@ -40,12 +40,12 @@ function summary150(id){
  row(plan.chosen.length?(count(2)?xn:primary)('remedy150',T('再练 10 分钟','Practise 10 min'),id):xn('remedy150',T('调整补练时间','Change duration'),id),xn('inspect150',T('逐题查看','Review items'),JSON.stringify([id,-1])),xn('vocab150',T('复习生词','Review vocabulary'),id))+'</section>'
 }
 acts.retest150=id=>{
- const ids=new Set(result150(id).filter(r=>[0,1,3,4].includes(r.kind)).map(r=>r.a.questionId));
+ const ids=new Map(result150(id).filter(r=>[0,1,3,4].includes(r.kind)).map(r=>[r.a.questionId,r.kind]));
  let added=0;
  if(storeData(d=>{for(const q of d.questions)if(ids.has(q.id)){
   const list=q.notebookReviews??=[];
-  if(list.some(r=>r.retest===id)||list.at(-1)?.day>=today())continue;
-  list.push({source:'retest150',retest:id,day:today(),at:now(),rating:'回测'});added++
+  if(list.some(r=>r.retest===id)||pending171(q,d.attempts.filter(a=>a.questionId===q.id)))continue;
+  list.push({source:'retest150',retest:id,reason171:ids.get(q.id),day:today(),at:now(),rating:'回测'});added++
  }}))note(trD('新安排 ','Scheduled ')+added)
 };
 function backResult150(id){

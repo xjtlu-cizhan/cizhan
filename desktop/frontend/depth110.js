@@ -106,13 +106,37 @@ function metricD(rows){
  return E(reason)+' <b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+(percent==null?'':' · '+percent+'%')+'</b>'+hint(trD('已评 / 错误 / 主动用时（秒）','Graded / errors / active seconds')+'　'+[n,wrong.length,seconds].join(' / '))
 }
 const reasons110=()=>trD(['今日到期','本周高频错题','考前重点','长期未复习','反复做错'],['Due today','Frequent this week','Exam priorities','Long overdue','Repeated mistakes']);
+function pending171(q,logs){
+ const list=q.notebookReviews||[];
+ for(let i=list.length-1;i>=0;i--){
+  const task=list[i];
+  if(task.source==='retest150'){
+   if(logs.some(a=>gradedD(a)&&a.roundId!==task.retest&&(a.assessedAt||a.at)>task.at))return null;
+   const kind=task.reason171??logs.filter(a=>a.roundId===task.retest).map(category150)[0];
+   return {day:list.at(-1).day,kind}
+  }
+  // Some previous ratings inherited the manual date source. They still complete a task.
+  if(task.rule||!['manual','手动安排'].includes(task.source))break
+ }
+ return null
+}
 function reviewPool110(key){
  const index=new Map();
- for(const a of state.attempts.filter(gradedD)){if(!index.has(a.questionId))index.set(a.questionId,[]);index.get(a.questionId).push(a)}
+ for(const a of state.attempts){if(!index.has(a.questionId))index.set(a.questionId,[]);index.get(a.questionId).push(a)}
+ if(+key===0){
+  const due=new Map(mistakeEntries().filter(deskReviewDue).map(r=>[r.q.id,r]));
+  return qD().flatMap(q=>{
+   const task=pending171(q,index.get(q.id)||[]),row=due.get(q.id);
+   if(task&&task.day<=today())return [{q,retest:true,reason:task.day+' · '+trD('回测','Retest ')+(stateNames150()[task.kind]||'')}];
+   if(!row)return [];
+   const last=q.notebookReviews?.at(-1);
+   return [{q,reason:last&&last.at>=row.last.at?last.day+' · '+last.rating:day(row.last.at)+' · '+trD('答错','Incorrect')}]
+  })
+ }
  return qD().flatMap(q=>{
   const e=evidence110(index.get(q.id)||[]),last=q.notebookReviews?.at(-1),due=last?.day||day(e.wrong.at(-1)?.at),week=e.wrong.filter(a=>day(a.at)>=shiftDay(today(),-6)).length;
   const priority=[q.favorite&&trD('收藏','Favorite'),q.marked&&trD('主动标记','Flagged'),weak141(e.percent)&&trD('薄弱','Weak')].filter(Boolean).join(' · ');
-  if(!e.wrong.length&&!(+key===2&&priority)&&!(+key===0&&last?.source==='retest150'))return [];
+  if(!e.wrong.length&&!(+key===2&&priority))return [];
   const reason=[due<=today()&&due+(e.n===1&&e.wrong.length?trD(' · 首次错误',' · First error'):''),week>=2&&week,priority,day(last?.at||e.scored.at(-1)?.at)<=shiftDay(today(),-14)&&'≥ 14 d',e.wrong.length>=2&&e.wrong.length][key];
   return reason?[{q,reason}]:[]
  })
@@ -121,7 +145,11 @@ acts.review110=(key='0')=>{
  const items=reviewPool110(+key),name=reasons110()[+key];
  panel(trD('复习队列','Review queue'),row(...reasons110().map((s,i)=>(i==key?primary:xn)('review110',s,i)))+
  titleD(name+' · '+items.length)+(items.length?primary('reviewStart110',trD('生成练习卷','Make practice paper')):emptyD()+xn('blue110',trD('调整筛选','Change filters')))+
- items.map(({q,reason})=>boxD(hint(name+' · '+reason),questionButton(q))).join(''),'review110');
+ [false,true].map(flag=>{
+  const rows=items.filter(r=>!!r.retest===flag);
+  return (rows.length&&+key===0?titleD((flag?trD('回测任务','Retest'):trD('错题待复习','Mistakes due'))+' · '+rows.length):'')+
+   rows.map(({q,reason})=>boxD(hint(name+' · '+reason),questionButton(q))).join('')
+ }).join(''),'review110');
  acts.reviewStart110=()=>groupD(name,items.map(r=>r.q))
 };
 function groupD(name,qs){
