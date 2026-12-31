@@ -17,7 +17,7 @@ window.paperLinks=q=>memberships(q).map(m=>m.group);
 const members52=id=>state.questions.flatMap(q=>{
  if(!live50(q))return [];
  const m=inPaper(q,id);
- return !m?[]:m.group.score110?[{...q,set52:m.group,order60:m.order,points60:m.group.score110,extraMembership:q.set52?.id!==id}]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
+ return !m?[]:m.group.score110?[{...q,set52:m.group,order60:m.order,number60:m.group.number171??q.number60,points60:m.group.score110,extraMembership:q.set52?.id!==id}]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
 }).sort((a,b)=>(a.order60??Infinity)-(b.order60??Infinity));
 // Scope new answers to a paper. Resolve unscoped 0.9 drafts on the original membership only.
 const draftKey52=(id,g)=>'paperAnswer100.'+JSON.stringify([g,id]);
