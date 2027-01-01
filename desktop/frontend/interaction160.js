@@ -48,11 +48,12 @@ function exit160(){
  if(back150)return back150();
  if(mode==='remedy150'&&remedyFrom160)return backResult150(remedyFrom160);
  if(returnSet160&&mode!=='set52'&&!run){
-  const {id,qid,y}=returnSet160;returnSet160=null;
+  const {id,qid,y,notes}=returnSet160;returnSet160=null;
   if(members52(id).some(q=>q.id===qid)){
    acts.openSet52(id);
    const card=all('[data-task52]',dlg).find(c=>c.dataset.task52===qid);
-   const solution=$('.solution160',card);if(solution)solution.open=true;
+   const solution=$('.solution160',card);if(solution&&!notes)solution.open=true;
+   if(notes){const tools=$('[data-x=detail110]',card)?.closest('details');if(tools)tools.open=true}
    dlg.scrollTop=y;return
   }
  }
@@ -261,7 +262,7 @@ function dashboard160(main){
  const plan=$('.xplan',main);
  if(!plan)return;
  const hero=$('.hero90',main);if(!hero)return;
- const t=L160,{v,goals}=progress(),due=mistakeEntries().filter(deskReviewDue).length;
+ const t=L160,{v,goals}=progress(),due=reviewPool110(0).length;
  const custom=get('layout110',{}).order;
  const title=$('small',hero).textContent.split(/[，·]/).shift();
  hero.innerHTML='<div class="section90"><h2>'+E(title)+'</h2>'+xn('layout110',t('布局','Layout'))+'</div>';
@@ -269,7 +270,7 @@ function dashboard160(main){
  const trigger=$('.resume160',main)||hero;
  const tick=(act,id,icon,label,value,sub)=>'<button data-x="'+act+'" data-id="'+id+'">'+ico61(icon,20)+'<b>'+label+'</b><span>'+value+'</span><small>'+sub+'</small></button>';
  const dueBox=$('.due100',main);
- dueBox.innerHTML=tick('practice160','','practice',t('刷题','Practice'),v[2]+' / '+goals[2],t('今日练习','Today'))+tick('words160','','words',t('单词','Words'),(v[0]+v[1])+' / '+(goals[0]+goals[1]),t('今日词组','Study now'))+tick('due160','','notes',t('错题','Mistakes'),due,t('到期复习','Due today'));
+ dueBox.innerHTML=tick('practice160','','practice',t('刷题','Practice'),v[2]+' / '+goals[2],t('今日练习','Today'))+tick('words160','','words',t('单词','Words'),(v[0]+v[1])+' / '+(goals[0]+goals[1]),t('今日词组','Study now'))+tick('due160','','notes',t('复习','Review'),due,t('到期复习','Due today'));
  const side=$('.side90',main),shortcuts=$('.fast61',main);
  trigger.after(dueBox);if(shortcuts)dueBox.after(shortcuts);
  const more=fold160(t('全部学习工具与目标','Tools & goals'),'all160');
@@ -397,6 +398,7 @@ acts.undoNote160=id=>{
  })){undoNote160=null;render();toast(L160('已撤销评价','Rating undone'))}
 };
 acts.due160=()=>{
+ if(reviewPool110(0).some(r=>r.retest))return acts.review110('0');
  const id=errors60().find(deskReviewDue)?.q.id;
  if(!id)return acts.review60();
  restoreY160=scrollY;origin160=document.body.dataset.screen==='home'?'home':'';

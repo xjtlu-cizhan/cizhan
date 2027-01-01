@@ -51,7 +51,33 @@ function local150(id){
  return r?.id===id?r:listD('sheets120').find(x=>x.id===id)
 }
 const submitted150=id=>listD('mockReports').some(m=>m.id===id)||listD('sheets120').some(s=>s.roundId===id&&s.submitted)||state.attempts.some(a=>a.roundId===id);
-const version150=id=>JSON.stringify([local150(id),get('run'),submitted150(id),listD('inkPages').filter(i=>i.exam===id),state._revision]);
+function version150(id){
+ const run=get('run');
+ return JSON.stringify([local150(id),run,submitted150(id),listD('inkPages').filter(i=>[id,run?.id].includes(i.exam)),
+  run?.ids.map(q=>get(scratchKey150(run.id,q),'')),source150(id),state._revision])
+}
+// Compare answers by stable question id. A reorder is not an answer change.
+function changes171(left,right){
+ const T=trD;
+ const index=({paper:p,timer:r,ink,scratch})=>{
+  const strokes=new Map();
+  for(const x of ink){if(!strokes.has(x.questionId))strokes.set(x.questionId,{});strokes.get(x.questionId)[x.kind]=x.pages}
+  return new Map(p.roster141.map(({id},i)=>[id,[(r?.a||p.answers)[i]||[],scratch[i]||'',strokes.get(id)||{},r?r.flags.includes(i):p.marks[i]??null,i+1]]))
+ };
+ const a=index(left),b=index(right),keys=set([...a.keys(),...b.keys()]);
+ const labels=T(['答案','文字草稿','笔迹','标记','题序'],['Answers','Scratch','Ink','Flags','Order']);
+ return labels.map((name,i)=>{
+  const rows=keys.filter(k=>JSON.stringify(a.get(k)?.[i])!==JSON.stringify(b.get(k)?.[i])).map(k=>{
+   const x=a.get(k),y=b.get(k),val=v=>i===2?Object.keys(v||{}).join(' / ')||'—':String(v??'—').slice(0,150);
+   return hint('#'+(x?.[4]||'—')+' → #'+(y?.[4]||'—')+' · '+k+' · '+val(x?.[i])+' → '+val(y?.[i]))
+  });
+  if(i===2)for(const page of set([...Object.keys(left.paper.lines||{}),...Object.keys(right.paper.lines||{})])){
+   if(JSON.stringify(left.paper.lines?.[page]||[])!==JSON.stringify(right.paper.lines?.[page]||[]))rows.push(hint('PDF · P'+page))
+  }
+  const title=name+T('差异 ',' changed ')+rows.length;
+  return rows.length?'<details><summary>'+title+'</summary>'+rows.join('')+'</details>':hint(title)
+ }).join('')
+}
 async function receive150(packet,stored=false){
  const T=trD,{data,hash,saved,device}=packet,{paper:p,timer:r,ink,scratch,media,pdf}=data;
  if(await checksum(JSON.stringify(data))!==hash||!Number.isFinite(saved)||!p?.id||typeof p.id!=='string'||p.submitted||
@@ -61,19 +87,20 @@ async function receive150(packet,stored=false){
  if(media.some(o=>!keys.has(o.id)||!/^data:image\/(png|webp|jpeg|gif);base64,/i.test(o.src)||listD('media141').some(m=>m.id===o.id&&m.src!==o.src)))throw Error('Invalid image');
  if(r){
   if(r.id!==id||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.end<=r.start||!Number.isInteger(r.i)||r.i<0||r.i>=p.roster141.length||
-   ![r.ids,r.spent,r.a,scratch].every(x=>Array.isArray(x)&&x.length===p.roster141.length)||!r.a.every(Array.isArray)||!Array.isArray(r.flags)||
+   ![r.ids,r.spent,r.a,scratch].every(x=>Array.isArray(x)&&x.length===p.roster141.length)||!r.a.every(Array.isArray)||!Array.isArray(r.flags)||!scratch.every(x=>typeof x==='string')||
    r.ids.some((k,i)=>k!==p.roster141[i].id)||ink.some(x=>x.exam!==id||!r.ids.includes(x.questionId)||x.id!==inkKey(x.questionId,x.kind,id)))throw Error('Invalid exam')
  }else if(p.roundId!==id||!p.answers||!p.lines||!p.anchors||!p.marks||!p.doc||!Number.isInteger(p.page)||!Object.values(p.answers).every(Array.isArray))throw Error('Invalid draft');
  const file=pdf?new File([bytes70(pdf)],'CampusDesk-'+String(p.doc).slice(0,10)+'.pdf',{type:'application/pdf'}):null;
  if(file&&await attach140.sha(file)!==p.doc)throw Error('Invalid document');
  const missing=p.doc&&!file&&!await attach140.file(p.doc),images=new Set([...media,...listD('media141')].map(o=>o.id));
  const local=local150(id),done=submitted150(id),same=!stored&&state.received150?.includes(hash),before=version150(id),occupied=get('run');
- const diff=local?set([...Object.keys(r?.a||p.answers),...Object.keys(local.a||local.answers||{})]).filter(k=>JSON.stringify((r?.a||p.answers)[k])!==JSON.stringify((local.a||local.answers||{})[k])).length:0;
+ const diff=local?changes171(bundle150(local),data):'';
+ const keep=same||stored?'':primary('both150',done?T('保存只读副本','Read-only copy'):T('保留两份','Keep both'));
  panel(T('核对接收进度','Review transfer'),hint((device==='Android'?'Android':'Desktop')+' · '+day(saved)+' '+stamp(saved))+brief150(data)+
  (missing||[...keys].some(k=>!images.has(k))?hint(T('缺少原件或题图，请从资料中心补回。','Original or images missing. Import them in Library.')):'')+
- hint(done?T('本机已交卷，旧稿只能保留为只读副本','Submitted. Only a read-only copy is allowed.'):same?T('已接收相同版本','Already received'):local?T('本机有同卷进度，答案差异 ','Local session. Answers changed ')+diff+T('，继续将替换本机进度',' · continuing replaces local progress'):T('本机没有该卷次','New sitting'))+
+ hint(done?T('本机已交卷，旧稿只能保留为只读副本','Submitted. Only a read-only copy is allowed.'):same?T('已接收相同版本','Already received'):local?T('本机 → 收到的进度 · 替换前将备份本机进度','Local → incoming · backed up before replacing'):T('本机没有该卷次','New sitting'))+diff+
  (r&&occupied&&occupied.id!==id?hint(T('本机另有进行中的模考，继续将暂存它，计时不暂停。','The other exam will be saved. Its timer continues.')):'')+
- row(done||same?'':primary('accept150',T('继续','Continue')),same||stored?'':xn('both150',T('保留两份','Keep both')),xn('exit',T('取消','Cancel'))),'receive150');
+ row(keep,done||same?'':(local?xn:primary)('accept150',local?T('替换本机进度','Replace local progress'):T('继续','Continue')),xn('exit',T('取消','Cancel'))),'receive150');
  function record(d){
   if(!stored)(d.received150??=[]).push(hash);
   else d.saved150=d.saved150.filter(x=>x.hash!==hash)
@@ -84,25 +111,31 @@ async function receive150(packet,stored=false){
  };
  acts.accept150=async(_,b)=>{
   b.disabled=true;
-  const old=get('run'),park=r&&old&&old.id!==id?bundle150(old):null;
-  const other=park?{data:park,hash:await checksum(JSON.stringify(park)),device:'Desktop',saved:now()}:null;
+  const old=r?get('run'):local,park=old?bundle150(old):null;
+  const other=park?{data:park,hash:await checksum(JSON.stringify(park)),device:/Android/i.test(navigator.userAgent)?'Android':'Desktop',saved:now()}:null;
   if(file)await savePDF60(file);
   if(!b.isConnected||before!==version150(id)||submitted150(id))return note(T('进度已变化，请重新核对','Review changes first'));
+  // Persist a complete recoverable copy before making the first localStorage change.
+  if(other&&other.hash!==hash&&!listD('saved150').some(x=>x.hash===other.hash)&&
+   !storeData(d=>(d.saved150??=[]).push(other))){b.disabled=false;return}
+  const backupVersion=version150(id);
+  if(!await deskDB.committed()){b.disabled=false;return note(T('备份未能写入，本机原稿保留','Backup failed. Original retained.'))}
+  if(!b.isConnected||backupVersion!==version150(id)||submitted150(id))return note(T('进度已变化，请重新核对','Review changes first'));
   const rollback=[];
   try{
    if(r){
     for(const [key,val] of [...scratch.map((v,i)=>[scratchKey150(id,r.ids[i]),v]),['run',r]]){
-     rollback.push([key,get(key)]);put(key,val)
+     const previous=get(key);put(key,val);rollback.push([key,previous])
     }
    }
    if(!storeData(d=>{
-    if(other)(d.saved150??=[]).push(other);
+
     const name=r?'examPapers150':'sheets120';
     d[name]=[...(d[name]||[]).filter(x=>x.id!==id),p];
     for(const x of media)if(!(d.media141??=[]).some(a=>a.id===x.id))d.media141.push(x);
     if(r)d.inkPages=[...(d.inkPages||[]).filter(x=>x.exam!==id),...ink];
     record(d)
-   }))throw Error('Storage')
+   })||!await deskDB.committed())throw Error('Storage')
   }catch{for(const [k,v] of rollback.reverse())put(k,v);b.disabled=false;return note(T('未能保存，请释放空间后重试','Storage unavailable'))}
   render();if(r)examOpen();else acts.resume120(id)
  }
@@ -110,6 +143,6 @@ async function receive150(packet,stored=false){
 acts.saved150=()=>{
  const T=trD,rows=listD('saved150');
  panel(T('已保留进度','Saved sessions'),rows.map(({data,hash})=>boxD(brief150(data),xn('restore150',T('查看差异','Compare'),hash),
- '<details><summary>'+T('只读作答','Read-only answers')+'</summary>'+data.paper.roster141.map((q,i)=>hint((i+1)+'. '+q.stem+' · '+((data.timer?.a||data.paper.answers)[i]||[]).join(' '))).join('')+'</details>')).join('')||emptyD(),'saved150');
+ '<details><summary>'+T('只读作答','Read-only answers')+'</summary>'+data.paper.roster141.map((q,i)=>hint((i+1)+'. '+q.stem+' · '+((data.timer?.a||data.paper.answers)[i]||[]).join(' ')+' · '+(data.scratch[i]||''))).join('')+'</details>')).join('')||emptyD(),'saved150');
  acts.restore150=hash=>receive150(rows.find(x=>x.hash===hash),true)
 };

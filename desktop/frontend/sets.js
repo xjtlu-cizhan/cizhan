@@ -6,18 +6,33 @@ function sourcePicker52(qs){
  return '<label>按 PDF 选题<select id="source52"><option value="">全部来源 · 手动选择</option>'+
   [...files].map(([f,n])=>'<option value="'+E(f)+'">'+E(f)+' · '+n+' 题</option>').join('')+'</select></label>'
 }
-function merge52(ids,group){
- if(!group||(!state.questions.some(q=>inPaper(q,group.id))&&ids.size<2))return note('新建题组请至少选择两题');
- if(state.questions.some(q=>ids.has(q.id)&&q.set52&&q.set52.id!==group.id)&&!confirm('已分组的题目将移到这个题组，继续吗？'))return;
- if(storeData(d=>{for(const q of d.questions)if(ids.has(q.id)&&!q.binAt&&!inPaper(q,group.id)){if(q.set52)q.legacyPaper100??=q.set52.id;q.set52=group}})){
-  document.dispatchEvent(new Event('desk-practice-home'));leave();toast('已加入题组 · '+ids.size+' 题')
- }
+function merge52(ids,group,move=false){
+ if(!group)return;
+ const prev=members52(group.id),by=new Map(qD().map(q=>[q.id,q]));
+ const add=[...ids].map(k=>by.get(k)).filter(q=>q&&!inPaper(q,group.id));
+ if(!prev.length&&add.length<2)return note('新建题组请至少选择两题');
+ if(!add.length)return note('新增 0 题 · 已跳过 '+ids.size+' 题');
+ if(move&&!confirm('将移出原主卷，保留其他关联和原卷草稿。确认移动？'))return;
+ const {score110,number171,...meta}=prev[0]?.set52||group;
+ const order=new Map([...prev,...add].map((q,i)=>[q.id,i]));
+ const undo=undo60;remember60(order);
+ if(!storeData(d=>{
+  for(const q of d.questions){
+   if(!order.has(q.id))continue;
+   const i=order.get(q.id),m=inPaper(q,group.id);
+   if(m){if(q.set52?.id===group.id)q.order60=i;else m.order=i;continue}
+   if(move&&q.set52)unlinkPaper(q,q.set52.id);
+   linkPaper(q,{...meta},i)
+  }
+ })){undo60=undo;return}
+ document.dispatchEvent(new Event('desk-practice-home'));leave();
+ toast('新增 '+add.length+' 题 · 已跳过 '+(ids.size-add.length)+' 题 · 可在我的试卷撤销')
 }
 window.paperLinks=q=>memberships(q).map(m=>m.group);
 const members52=id=>state.questions.flatMap(q=>{
  if(!live50(q))return [];
  const m=inPaper(q,id);
- return !m?[]:m.group.score110?[{...q,set52:m.group,order60:m.order,points60:m.group.score110,extraMembership:q.set52?.id!==id}]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
+ return !m?[]:m.group.score110?[{...q,set52:m.group,order60:m.order,number60:m.group.number171??q.number60,points60:m.group.score110,extraMembership:q.set52?.id!==id}]:q.set52?.id===id?[q]:[{...q,set52:m.group,order60:m.order,extraMembership:true}]
 }).sort((a,b)=>(a.order60??Infinity)-(b.order60??Infinity));
 // Scope new answers to a paper. Resolve unscoped 0.9 drafts on the original membership only.
 const draftKey52=(id,g)=>'paperAnswer100.'+JSON.stringify([g,id]);
@@ -73,6 +88,7 @@ function task52(q,i){
  ${q.origin60?.id?xn('origin60','原文 · 第 '+q.origin60.page+' 页',q.id):''}${inkButtons(q.id,paperInkScope(q,q.set52.id))}</article>`
 }
 acts.openSet52=id=>{
+ returnSet160=null;
  const exam=get('run');
  if(exam?.set60===id)return acts.examOpen();
  const qs=members52(id);if(!qs.length)return;

@@ -106,13 +106,37 @@ function metricD(rows){
  return E(reason)+' <b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+(percent==null?'':' · '+percent+'%')+'</b>'+hint(trD('已评 / 错误 / 主动用时（秒）','Graded / errors / active seconds')+'　'+[n,wrong.length,seconds].join(' / '))
 }
 const reasons110=()=>trD(['今日到期','本周高频错题','考前重点','长期未复习','反复做错'],['Due today','Frequent this week','Exam priorities','Long overdue','Repeated mistakes']);
+function pending171(q,logs){
+ const list=q.notebookReviews||[];
+ for(let i=list.length-1;i>=0;i--){
+  const task=list[i];
+  if(task.source==='retest150'){
+   if(logs.some(a=>gradedD(a)&&a.roundId!==task.retest&&(a.assessedAt||a.at)>task.at))return null;
+   const kind=task.reason171??logs.filter(a=>a.roundId===task.retest).map(category150)[0];
+   return {day:list.at(-1).day,kind}
+  }
+  // Some previous ratings inherited the manual date source. They still complete a task.
+  if(task.rule||!['manual','手动安排'].includes(task.source))break
+ }
+ return null
+}
 function reviewPool110(key){
  const index=new Map();
- for(const a of state.attempts.filter(gradedD)){if(!index.has(a.questionId))index.set(a.questionId,[]);index.get(a.questionId).push(a)}
+ for(const a of state.attempts){if(!index.has(a.questionId))index.set(a.questionId,[]);index.get(a.questionId).push(a)}
+ if(+key===0){
+  const due=new Map(mistakeEntries().filter(deskReviewDue).map(r=>[r.q.id,r]));
+  return qD().flatMap(q=>{
+   const task=pending171(q,index.get(q.id)||[]),row=due.get(q.id);
+   if(task&&task.day<=today())return [{q,retest:true,reason:task.day+' · '+trD('回测','Retest ')+(stateNames150()[task.kind]||'')}];
+   if(!row)return [];
+   const last=q.notebookReviews?.at(-1);
+   return [{q,reason:last&&last.at>=row.last.at?last.day+' · '+last.rating:day(row.last.at)+' · '+(row.errors.length===1?trD('首次错误','First error'):trD('再次答错','Incorrect again'))}]
+  })
+ }
  return qD().flatMap(q=>{
   const e=evidence110(index.get(q.id)||[]),last=q.notebookReviews?.at(-1),due=last?.day||day(e.wrong.at(-1)?.at),week=e.wrong.filter(a=>day(a.at)>=shiftDay(today(),-6)).length;
   const priority=[q.favorite&&trD('收藏','Favorite'),q.marked&&trD('主动标记','Flagged'),weak141(e.percent)&&trD('薄弱','Weak')].filter(Boolean).join(' · ');
-  if(!e.wrong.length&&!(+key===2&&priority)&&!(+key===0&&last?.source==='retest150'))return [];
+  if(!e.wrong.length&&!(+key===2&&priority))return [];
   const reason=[due<=today()&&due+(e.n===1&&e.wrong.length?trD(' · 首次错误',' · First error'):''),week>=2&&week,priority,day(last?.at||e.scored.at(-1)?.at)<=shiftDay(today(),-14)&&'≥ 14 d',e.wrong.length>=2&&e.wrong.length][key];
   return reason?[{q,reason}]:[]
  })
@@ -121,7 +145,11 @@ acts.review110=(key='0')=>{
  const items=reviewPool110(+key),name=reasons110()[+key];
  panel(trD('复习队列','Review queue'),row(...reasons110().map((s,i)=>(i==key?primary:xn)('review110',s,i)))+
  titleD(name+' · '+items.length)+(items.length?primary('reviewStart110',trD('生成练习卷','Make practice paper')):emptyD()+xn('blue110',trD('调整筛选','Change filters')))+
- items.map(({q,reason})=>boxD(hint(name+' · '+reason),questionButton(q))).join(''),'review110');
+ [false,true].map(flag=>{
+  const rows=items.filter(r=>!!r.retest===flag);
+  return (rows.length&&+key===0?titleD((flag?trD('回测任务','Retest'):trD('错题待复习','Mistakes due'))+' · '+rows.length):'')+
+   rows.map(({q,reason})=>boxD(hint(name+' · '+reason),questionButton(q))).join('')
+ }).join(''),'review110');
  acts.reviewStart110=()=>groupD(name,items.map(r=>r.q))
 };
 function groupD(name,qs){
@@ -130,10 +158,19 @@ function groupD(name,qs){
  if(storeData(d=>{for(const q of d.questions)if(order.has(q.id))linkPaper(q,g,order.get(q.id))})){render();acts.openSet52(g.id)}
 }
 let returnD;
-acts.detail110=id=>{
- const q=queryQ(id);if(!q)return;
+acts.detail110=(id,button,scope171)=>{
+ const q=queryQ(id);if(!q||mode==='exam')return;
+ if(mode==='set52'){
+  if(!flush160())return;
+  returnSet160={id:$('[data-x=submit52]',dlg).dataset.id,qid:id,y:dlg.scrollTop,notes:true}
+ }
+ const scope=returnSet160?.id,hidden=scope&&inPaper(q,scope);
+ const keyBox=boxD(titleD(trD('标准答案','Answer key')),tex50((q.answer||[]).join(' / ')),tex50(q.explanation));
  const allLogs=logsD(id),e=evidence110(allLogs),next=q.notebookReviews?.at(-1)?.day,keys=new Set(topics(q));
- const related=qD().filter(x=>x.id!==id&&(x.variant110===id||q.variant110===x.id||topics(x).some(t=>keys.has(t)))),wrong=new Set(state.attempts.filter(x=>x.result==='wrong').map(x=>x.questionId));
+ const node=scope171?.node,bank=qD().filter(x=>x.id!==id);
+ const related=bank.filter(x=>x.subject===q.subject&&(node?scope171.ids.has(x.id)&&(!node.chapter170||x.chapter===node.chapter170)&&matchesTopic170({...node,questions:[]},x):topics(x).some(t=>keys.has(t))));
+ const extras=bank.filter(x=>!related.includes(x)&&(x.variant110===id||q.variant110===x.id||node?.questions?.includes(x.id)&&scope171.ids.has(x.id)));
+ const wrong=new Set(state.attempts.filter(x=>x.result==='wrong').map(x=>x.questionId));
  const transfer=e.scored.length>=2&&e.scored.slice(-2).every(a=>a.result==='correct');
  const sample=set([allLogs[0],allLogs[1],allLogs.at(-1)]).filter(Boolean);
  panel(trD('原题与迁移','Question & transfer'),titleD(q.stem)+metricD(allLogs)+
@@ -141,20 +178,26 @@ acts.detail110=id=>{
  row(xn('date110',trD('保存','Save')),xn('open50',trD('重练','Retry'),id),xn('map110',trD('知识地图','Map')),acts.ask130?xn('ask130','AI',id):'')+
  titleD(trD('首次 / 第二次 / 最近','First / second / latest'))+
  gridD(...sample.map(a=>boxD(hint(day(a.at)+' · '+a.result),tex50((a.answer||[]).join(', ')),hint(a.scratch110||''),gradedD(a)?hint(earned80(a,a.points60||1)+' / '+(a.points60||1)):'',a.ink50?xn('pastInk',trD('笔迹','Ink'),a.id):'')))+
- boxD(titleD(trD('标准答案','Answer key')),tex50((q.answer||[]).join(' / ')),tex50(q.explanation),hint(q.reflection100?.note||''))+
+ hint(q.reflection100?.note||'')+(hidden?'<details class="peek171"><summary>'+trD('查看答案和解析 · 正确时需自评','Reveal solution · self-check required')+'</summary>'+keyBox+'</details>':keyBox)+
  titleD(transfer?trD('已连续答对，换一道题检验','Try another question to check transfer'):trD('同考点与变式','Related problems'))+
- row(related.length?primary('transfer110',trD('专项练习','Topic drill')):'',...related.slice(0,30).map(x=>xn('detail110',(wrong.has(x.id)?'⚑ ':'')+(x.stem||'').slice(0,45),x.id)))+
+ row(related.length?primary('transfer110',trD('专项练习','Topic drill')):hint(trD('当前范围暂无同科换题','No other problems in scope')),...related.slice(0,30).map(x=>xn('nextDetail171',(wrong.has(x.id)?'⚑ ':'')+(x.stem||'').slice(0,45),x.id)))+
+ (extras.length?row(...extras.slice(0,30).map(x=>xn('extra171',(node?.questions?.includes(x.id)?trD('手动关联','Linked'):trD('变式','Variant'))+' · '+x.subject+' · '+x.stem.slice(0,22),x.id))):'')+
  row(...listD('studyCards').filter(c=>c.questionId===id||[...keys].some(k=>(c.front+c.back).includes(k))).map(c=>xn('findCard50',c.front,c.id)),xn('linkCard110',trD('关联卡片','Link a card')),acts.links120?acts.links120(id):q.origin60?xn('origin60','PDF',id):''),'detail110');
+ if(hidden)markPeek160($('.peek171',dlg),scope,id);
+ acts.nextDetail171=k=>acts.detail110(k,null,scope171);
+ acts.extra171=k=>{const item=extras.find(x=>x.id===k);if(item)groupD(item.subject,[item])};
  acts.linkCard110=()=>panel(trD('关联卡片','Link card'),row(...listD('studyCards').map(c=>xn('attach110',c.front,c.id)))+xn('cards',trD('复习卡片','Cards')),'link110');
- acts.attach110=k=>{if(storeData(d=>d.studyCards.find(c=>c.id===k).questionId=id))acts.detail110(id)};
+ acts.attach110=k=>{if(storeData(d=>d.studyCards.find(c=>c.id===k).questionId=id))acts.detail110(id,null,scope171)};
  acts.transfer110=()=>{returnD=id;groupD(topics(q).join(' / '),related.slice(0,15))};
- acts.date110=()=>{const date=valD('due110'),diff=valD('dif110');if(storeData(d=>{const a=d.questions.find(o=>o.id===id);a.diff50=diff;if(date&&date!==next)(a.notebookReviews??=[]).push({day:date,at:now(),source:'manual',rating:'手动改期'})})){render();acts.detail110(id)}}
+ acts.date110=()=>{const date=valD('due110'),diff=valD('dif110');if(storeData(d=>{const a=d.questions.find(o=>o.id===id);a.diff50=diff;if(date&&date!==next)(a.notebookReviews??=[]).push({day:date,at:now(),source:'manual',rating:'手动改期'})})){render();acts.detail110(id,null,scope171)}}
 };
 // Older maps match the topic/chapter name. Generated branches may scope matches
 // to a subject or chapter. Explicit links are always kept separately.
 const nodesD=()=>listD('nodes110');
 function matchesTopic170(node,q){
  if(node.questions?.includes(q.id))return true;
+ if(node.kind170&&(node.subject170||'')!==(q.subject||''))return false;
+ if(node.kind170==='topic')return (node.chapter170||'')===(q.chapter||'')&&topics(q).includes(node.match170??node.name);
  if(node.subject170&&node.subject170!==q.subject)return false;
  if(node.chapter170&&node.chapter170!==q.chapter)return false;
  const key=node.match170??node.name;

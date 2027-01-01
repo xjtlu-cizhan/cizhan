@@ -1,0 +1,81 @@
+# Run with DESK_HTML pointing at an unmodified v1.7.0 bundle for the negative control.
+page.set_default_timeout(45000)
+page.on("dialog",lambda d:d.accept('重命名') if d.type=='prompt' else d.accept())
+src=Path(os.getenv('DESK_HTML','desktop/dist/index.html')).read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+assert src.count(anchor)==1
+src=src.replace(anchor,"window.qa={acts,reviewPool110,receive150,bundle150,scratchKey150,checksum,merge52,members52,get,put,revealGrade160,startRun150,day,shiftDay,leave};"+anchor)
+src=src.replace("let current=null;\nfunction openMap","window.mk={model,bank};let current=null;\nfunction openMap")
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload()
+page.wait_for_selector('.xplan')
+failed=[]
+def test(key,assertion):
+ try:
+  result=ev("async()=>{"+assertion+"}")
+  assert result is True,result
+  print('PASS',key)
+ except Exception as e:
+  print('FAIL',key,str(e)[:300]);failed.append(key)
+seed()
+ev("""window.paper=()=>{const [a,b]=state.questions,g={id:'p',name:'旧',duration:90,blueprint:'A'};
+ Object.assign(a,{set52:{...g},order60:8,points60:1,number60:8});
+ Object.assign(b,{set52:{id:'b',name:'其他'},order60:1,number60:1,points60:9,papers100:[{group:{...g,score110:5},order:9}]})};paper();qa.acts.arrange60('p')""")
+for k,v in [('title60','新卷'),('chapter60','微分学'),('dir60','期末')]:page.fill('#'+k,v)
+for f in page.locator('#order60 [type=number]').all():f.fill('3')
+x('arrSave60')
+check="""return qa.members52('p').length===2&&qa.members52('p').every(q=>q.set52.name==='新卷'&&q.set52.duration===90&&q.set52.blueprint==='A'&&q.set52.chapter==='微分学'&&q.set52.folder==='期末'&&q.points60===3)&&qa.members52('b')[0].points60===9"""
+test('B9',check)
+x('undo60')
+test('B9 undo',"""return qa.members52('p').map(q=>[q.set52.name,q.order60,q.points60].join()).join('|')==='旧,8,1|旧,9,5'""")
+test('B8',"""qa.merge52(new Set(['q0','q1']),{id:'new',name:'新'});
+ return qa.members52('new').map(q=>q.id+':'+q.order60+':'+q.number60).join()==='q0:0:8,q1:1:1'&&qa.members52('p').length===2&&qa.members52('b').length===1""")
+test('B8 append',"""for(let i=0;i<2;i++)qa.merge52(new Set(['q2','q1']),{id:'new',name:'新'});
+ return qa.members52('new').map(q=>q.id).join()==='q0,q1,q2'&&state.questions.length===8""")
+ev("qa.acts.undo60();qa.leave()")
+seed()
+ev("""window.t=Date.now();window.due=()=>qa.reviewPool110(0).map(r=>r.q.id).sort().join();
+ state.attempts=[{id:'a',at:t,questionId:'q1',result:'wrong'},{id:'b',at:t,questionId:'q2',result:'wrong'}];
+ state.questions[1].notebookArchived=t;
+ state.questions[2].notebookReviews=[{day:'2099-01-01',at:t-10,source:'manual'}]""")
+test('B7',"""return due()==='q2'&&mistakeEntries().filter(deskReviewDue).map(r=>r.q.id).join()==='q2'""")
+ev("""state.attempts=[{id:'c',questionId:'q0',roundId:'r',at:t-100,result:'blank'},{id:'d',questionId:'q3',roundId:'r',at:t-100,result:'correct',flagged:true}];
+ qa.acts.retest150('r');qa.acts.retest150('r')""")
+test('B2 added',"return due()==='q0,q3'")
+ev("""for(const id of ['q0','q3']){qa.acts.detail110(id);document.querySelector('#due110').value=qa.shiftDay(today(),1);qa.acts.date110()}qa.leave()""")
+test('B2 later',"return due()===''")
+test('B2 tomorrow',"""const Real=Date;window.Date=class extends Real{static now(){return Real.now()+86400000}constructor(...x){super(...(x.length?x:[Real.now()+86400000]))}};const next=due();
+ state.questions[0].notebookReviews.push({at:Date.now(),day:qa.shiftDay(today(),1),rating:'L4'});
+ state.attempts.push({id:'f',questionId:'q3',at:Date.now(),result:'correct'});const after=due();window.Date=Real;
+ return next==='q0,q3'&&after===''&&!mistakeEntries().length""")
+seed()
+ev("""state.questions=state.questions.slice(0,3);for(const q of state.questions)q.knowledge=['基本概念'];state.questions[1].subject='线代';qa.acts.detail110('q0')""")
+x('transfer110')
+test('B4',"""return [...document.querySelectorAll('[data-task52]')].map(c=>c.dataset.task52).join()==='q2'""")
+ev("qa.leave()")
+test('B5',"""const nodes=mk.bank(mk.model([]));const n=nodes.find(x=>x.kind170==='topic');n.name='新名';n.note='保留';n.formula='x';
+return !mk.bank(mk.model(nodes)).length&&mk.model(nodes).info.get(n.id).ids.size===2""")
+test('B6',"""const [a,b]=state.questions;a.knowledge=['极限'];Object.assign(b,{subject:a.subject,chapter:'极限',knowledge:['数列极限']});
+return [[a,b],[b,a]].every(qs=>{state.questions=qs;const m=mk.model(mk.bank(mk.model([])));
+return m.nodes.filter(n=>n.name==='极限').map(n=>n.kind170+':'+[...m.info.get(n.id).ids]).sort().join()==='chapter:q1,topic:q0'})""")
+seed()
+ev("""paper();qa.acts.openSet52('p');window.grade=()=>qa.revealGrade160('p',state.questions[0],['B']).result""")
+test('B3 independent',"return grade()==='correct'")
+page.check('[name=choice52-0][value=B]')
+x('detail110')
+test('B3 hidden',"""return !document.querySelector('#sx').innerText.includes('代入导数')&&grade()==='correct'""")
+test('B3 reveal',"""document.querySelector('#sx .peek171 summary')?.click();return grade()==='ungraded'&&qa.revealGrade160('p',state.questions[1],['B']).result==='correct'""")
+x('exit')
+test('B3 return',"""return !!document.querySelector('[name=choice52-0][value=B]:checked')""")
+ev("qa.leave()")
+seed()
+ev("""const qs=state.questions;qa.startRun150({id:'r1',start:t,end:t+3600000,title:'期末模拟',ids:qs.map(q=>q.id),a:qs.map(()=>['B']),points:qs.map(()=>1),spent:qs.map(()=>1000),i:0,flags:[]},qs)""")
+x('exit')
+ev("""async()=>{const data=qa.bundle150(qa.get('run'));window.k=qa.scratchKey150('r1','q0');window.packet={data,saved:t,hash:await qa.checksum(JSON.stringify(data))};qa.put(k,'x=1');await qa.receive150(packet)}""")
+test('B1 diff',"""return document.querySelector('#sx').innerText.includes('文字草稿差异 1')""")
+test('B1 stale',"""qa.put(k,'x=2');await qa.acts.accept150('',document.querySelector('[data-x=accept150]'));return qa.get(k)==='x=2'""")
+test('B1 cancel',"""qa.acts.exit();return qa.get(k)==='x=2'""")
+test('B1 ink',"""const other=structuredClone(packet);other.data.ink=[{questionId:'q0',kind:'答题',exam:'r1',id:JSON.stringify(['q0','答题','r1']),pages:[[[1,2]]]}];other.data.scratch[0]='x=2';other.hash=await qa.checksum(JSON.stringify(other.data));await qa.receive150(other);return document.querySelector('#sx').innerText.includes('笔迹差异 1')""")
+test('B1 storage failure',"""await qa.receive150(packet);const save=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('quota')};try{await qa.acts.accept150('',document.querySelector('[data-x=accept150]'))}finally{Storage.prototype.setItem=save}return qa.get(k)==='x=2'&&qa.get('run').id==='r1'""")
+test('B1 backup',"""if(qa.get(k)!=='x=2')return false;await qa.receive150(packet);await qa.acts.accept150('',document.querySelector('[data-x=accept150]'));return !qa.get(k)&&state.saved150.some(p=>p.data.scratch[0]==='x=2')&&qa.get('run').end===packet.data.timer.end""")
+assert not failed,failed

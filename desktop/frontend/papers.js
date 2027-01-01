@@ -87,7 +87,7 @@ acts.inspect60=rid=>{
 };
 let undo60=null;
 function remember60(ids){
- undo60=new Map(state.questions.filter(q=>ids.has(q.id)).map(q=>[q.id,structuredClone({papers100:q.papers100,set52:q.set52,order60:q.order60,number60:q.number60,points60:q.points60,knowledge:q.knowledge})]))
+ undo60=new Map(state.questions.filter(q=>ids.has(q.id)).map(q=>[q.id,structuredClone({legacyPaper100:q.legacyPaper100,papers100:q.papers100,set52:q.set52,order60:q.order60,number60:q.number60,points60:q.points60,knowledge:q.knowledge})]))
 }
 acts.undo60=()=>{
  if(!undo60)return note('本次打开期间没有可撤销的编辑');
@@ -115,13 +115,18 @@ acts.arrange60=id=>{
   remember60(new Set(qs.map(q=>q.id)));
   if(storeData(d=>{
    const map=new Map(d.questions.map(q=>[q.id,q]));
-   for(const q of d.questions)if(inPaper(q,id))inPaper(q,id).group=group;
+
    boxes.forEach((b,i)=>{
     const q=map.get(qs[b.dataset.index60].id);
-    if(q.set52?.id===id)q.order60=i;else inPaper(q,id).order=i;
-    q.number60=+$('[data-serial60]',b).value;q.points60=+$('[type=number]',b).value;
+    const member=inPaper(q,id),points=+$('[type=number]',b).value,number=+$('[data-serial60]',b).value;
+    const meta={...member.group,...group,score110:points,number171:number};
+    if(q.set52?.id===id){
+     q.set52=meta;q.order60=i;
+     // Shared questions keep their base values for other, unscored memberships.
+     if(!q.papers100?.length){q.number60=number;q.points60=points}
+    }else{member.group=meta;member.order=i}
     q.knowledge=$('[type=text]',b).value.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
-    if(kind!=='save'&&selected.includes(b)){unlinkPaper(q,id);if(sub)linkPaper(q,sub,i)}
+    if(kind!=='save'&&selected.includes(b)){unlinkPaper(q,id);if(sub)linkPaper(q,{...meta,...sub},i)}
    })
   })){render();acts.shelf60();note('已保存，可撤销最近一次编辑')}
  };
