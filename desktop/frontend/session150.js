@@ -87,7 +87,7 @@ async function receive150(packet,stored=false){
  if(media.some(o=>!keys.has(o.id)||!/^data:image\/(png|webp|jpeg|gif);base64,/i.test(o.src)||listD('media141').some(m=>m.id===o.id&&m.src!==o.src)))throw Error('Invalid image');
  if(r){
   if(r.id!==id||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.end<=r.start||!Number.isInteger(r.i)||r.i<0||r.i>=p.roster141.length||
-   ![r.ids,r.spent,r.a,scratch].every(x=>Array.isArray(x)&&x.length===p.roster141.length)||!r.a.every(Array.isArray)||!Array.isArray(r.flags)||
+   ![r.ids,r.spent,r.a,scratch].every(x=>Array.isArray(x)&&x.length===p.roster141.length)||!r.a.every(Array.isArray)||!Array.isArray(r.flags)||!scratch.every(x=>typeof x==='string')||
    r.ids.some((k,i)=>k!==p.roster141[i].id)||ink.some(x=>x.exam!==id||!r.ids.includes(x.questionId)||x.id!==inkKey(x.questionId,x.kind,id)))throw Error('Invalid exam')
  }else if(p.roundId!==id||!p.answers||!p.lines||!p.anchors||!p.marks||!p.doc||!Number.isInteger(p.page)||!Object.values(p.answers).every(Array.isArray))throw Error('Invalid draft');
  const file=pdf?new File([bytes70(pdf)],'CampusDesk-'+String(p.doc).slice(0,10)+'.pdf',{type:'application/pdf'}):null;
@@ -118,6 +118,9 @@ async function receive150(packet,stored=false){
   // Persist a complete recoverable copy before making the first localStorage change.
   if(other&&other.hash!==hash&&!listD('saved150').some(x=>x.hash===other.hash)&&
    !storeData(d=>(d.saved150??=[]).push(other))){b.disabled=false;return}
+  const backupVersion=version150(id);
+  if(!await deskDB.committed()){b.disabled=false;return note(T('备份未能写入，本机原稿保留','Backup failed. Original retained.'))}
+  if(!b.isConnected||backupVersion!==version150(id)||submitted150(id))return note(T('进度已变化，请重新核对','Review changes first'));
   const rollback=[];
   try{
    if(r){
@@ -132,7 +135,7 @@ async function receive150(packet,stored=false){
     for(const x of media)if(!(d.media141??=[]).some(a=>a.id===x.id))d.media141.push(x);
     if(r)d.inkPages=[...(d.inkPages||[]).filter(x=>x.exam!==id),...ink];
     record(d)
-   }))throw Error('Storage')
+   })||!await deskDB.committed())throw Error('Storage')
   }catch{for(const [k,v] of rollback.reverse())put(k,v);b.disabled=false;return note(T('未能保存，请释放空间后重试','Storage unavailable'))}
   render();if(r)examOpen();else acts.resume120(id)
  }

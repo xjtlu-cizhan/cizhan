@@ -20570,7 +20570,7 @@ function reviewPool110(key){
    if(task&&task.day<=today())return [{q,retest:true,reason:task.day+' · '+trD('回测','Retest ')+(stateNames150()[task.kind]||'')}];
    if(!row)return [];
    const last=q.notebookReviews?.at(-1);
-   return [{q,reason:last&&last.at>=row.last.at?last.day+' · '+last.rating:day(row.last.at)+' · '+trD('答错','Incorrect')}]
+   return [{q,reason:last&&last.at>=row.last.at?last.day+' · '+last.rating:day(row.last.at)+' · '+(row.errors.length===1?trD('首次错误','First error'):trD('再次答错','Incorrect again'))}]
   })
  }
  return qD().flatMap(q=>{
@@ -21827,7 +21827,7 @@ async function receive150(packet,stored=false){
  if(media.some(o=>!keys.has(o.id)||!/^data:image\/(png|webp|jpeg|gif);base64,/i.test(o.src)||listD('media141').some(m=>m.id===o.id&&m.src!==o.src)))throw Error('Invalid image');
  if(r){
   if(r.id!==id||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.end<=r.start||!Number.isInteger(r.i)||r.i<0||r.i>=p.roster141.length||
-   ![r.ids,r.spent,r.a,scratch].every(x=>Array.isArray(x)&&x.length===p.roster141.length)||!r.a.every(Array.isArray)||!Array.isArray(r.flags)||
+   ![r.ids,r.spent,r.a,scratch].every(x=>Array.isArray(x)&&x.length===p.roster141.length)||!r.a.every(Array.isArray)||!Array.isArray(r.flags)||!scratch.every(x=>typeof x==='string')||
    r.ids.some((k,i)=>k!==p.roster141[i].id)||ink.some(x=>x.exam!==id||!r.ids.includes(x.questionId)||x.id!==inkKey(x.questionId,x.kind,id)))throw Error('Invalid exam')
  }else if(p.roundId!==id||!p.answers||!p.lines||!p.anchors||!p.marks||!p.doc||!Number.isInteger(p.page)||!Object.values(p.answers).every(Array.isArray))throw Error('Invalid draft');
  const file=pdf?new File([bytes70(pdf)],'CampusDesk-'+String(p.doc).slice(0,10)+'.pdf',{type:'application/pdf'}):null;
@@ -21858,6 +21858,9 @@ async function receive150(packet,stored=false){
   // Persist a complete recoverable copy before making the first localStorage change.
   if(other&&other.hash!==hash&&!listD('saved150').some(x=>x.hash===other.hash)&&
    !storeData(d=>(d.saved150??=[]).push(other))){b.disabled=false;return}
+  const backupVersion=version150(id);
+  if(!await deskDB.committed()){b.disabled=false;return note(T('备份未能写入，本机原稿保留','Backup failed. Original retained.'))}
+  if(!b.isConnected||backupVersion!==version150(id)||submitted150(id))return note(T('进度已变化，请重新核对','Review changes first'));
   const rollback=[];
   try{
    if(r){
@@ -21872,7 +21875,7 @@ async function receive150(packet,stored=false){
     for(const x of media)if(!(d.media141??=[]).some(a=>a.id===x.id))d.media141.push(x);
     if(r)d.inkPages=[...(d.inkPages||[]).filter(x=>x.exam!==id),...ink];
     record(d)
-   }))throw Error('Storage')
+   })||!await deskDB.committed())throw Error('Storage')
   }catch{for(const [k,v] of rollback.reverse())put(k,v);b.disabled=false;return note(T('未能保存，请释放空间后重试','Storage unavailable'))}
   render();if(r)examOpen();else acts.resume120(id)
  }
@@ -35688,19 +35691,22 @@ try{
   cache.set("_revision",(cache.get("_revision")||0)+1);if(old)cache.set(key101,old)
  }
  let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
- const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
+ const waiting=new Set();
+ function settle(ok){for(const resolve of waiting)resolve(ok);waiting.clear()}
+ const fail=()=>{busy=false;failed=true;settle(false);message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
  function flush(){
  if(failed||busy||!dirty.size)return;
  busy=true;const batch=dirty;dirty=new Map();
  try{
  const tx=db.transaction('app','readwrite'),store=tx.objectStore('app'),check=store.get('_revision');
  check.onsuccess=()=>{if((check.result||0)!==rev){tx.abort();return}for(const [k,v] of batch)store.put(v,k);store.put(rev+1,'_revision')};
- tx.oncomplete=()=>{rev++;busy=false;if(dirty.size)flush();else{clearTimeout(timer);timer=0;message('')}};
+ tx.oncomplete=()=>{rev++;busy=false;if(dirty.size)flush();else{clearTimeout(timer);timer=0;message('');settle(true)}};
  tx.onabort=fail
  }catch{fail()}
  }
  window.deskDB={read:k=>cache.has(k)?cache.get(k):localStorage.getItem(k),
  write(k,v){if(failed)throw Error('本机数据库写入失败');if(cache.get(k)===v)return;cache.set(k,v);dirty.set(k,v);if(!timer)timer=setTimeout(()=>{if(!failed)message('正在保存到本机…')},320);flush()},
+ committed(){return failed?Promise.resolve(false):this.pending?new Promise(resolve=>waiting.add(resolve)):Promise.resolve(true)},
  get pending(){return busy||dirty.size>0},get failed(){return failed}};
  window.addEventListener('beforeunload',e=>{if(deskDB.pending||failed){e.preventDefault();e.returnValue=''}});
  message('');

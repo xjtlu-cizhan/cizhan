@@ -56,19 +56,22 @@ try{
   cache.set("_revision",(cache.get("_revision")||0)+1);if(old)cache.set(key101,old)
  }
  let rev=cache.get('_revision')||0,dirty=new Map(),busy=false,failed=false,timer=0;
- const fail=()=>{busy=false;failed=true;message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
+ const waiting=new Set();
+ function settle(ok){for(const resolve of waiting)resolve(ok);waiting.clear()}
+ const fail=()=>{busy=false;failed=true;settle(false);message('尚未写入磁盘。请立即导出备份，并检查存储空间或其他窗口。')};
  function flush(){
  if(failed||busy||!dirty.size)return;
  busy=true;const batch=dirty;dirty=new Map();
  try{
  const tx=db.transaction('app','readwrite'),store=tx.objectStore('app'),check=store.get('_revision');
  check.onsuccess=()=>{if((check.result||0)!==rev){tx.abort();return}for(const [k,v] of batch)store.put(v,k);store.put(rev+1,'_revision')};
- tx.oncomplete=()=>{rev++;busy=false;if(dirty.size)flush();else{clearTimeout(timer);timer=0;message('')}};
+ tx.oncomplete=()=>{rev++;busy=false;if(dirty.size)flush();else{clearTimeout(timer);timer=0;message('');settle(true)}};
  tx.onabort=fail
  }catch{fail()}
  }
  window.deskDB={read:k=>cache.has(k)?cache.get(k):localStorage.getItem(k),
  write(k,v){if(failed)throw Error('本机数据库写入失败');if(cache.get(k)===v)return;cache.set(k,v);dirty.set(k,v);if(!timer)timer=setTimeout(()=>{if(!failed)message('正在保存到本机…')},320);flush()},
+ committed(){return failed?Promise.resolve(false):this.pending?new Promise(resolve=>waiting.add(resolve)):Promise.resolve(true)},
  get pending(){return busy||dirty.size>0},get failed(){return failed}};
  window.addEventListener('beforeunload',e=>{if(deskDB.pending||failed){e.preventDefault();e.returnValue=''}});
  message('');

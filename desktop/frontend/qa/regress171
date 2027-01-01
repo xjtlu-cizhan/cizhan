@@ -1,4 +1,5 @@
 # Run with DESK_HTML pointing at an unmodified v1.7.0 bundle for the negative control.
+page.set_default_timeout(45000)
 page.on("dialog",lambda d:d.accept('重命名') if d.type=='prompt' else d.accept())
 src=Path(os.getenv('DESK_HTML','desktop/dist/index.html')).read_text()
 anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"

@@ -130,7 +130,7 @@ function reviewPool110(key){
    if(task&&task.day<=today())return [{q,retest:true,reason:task.day+' · '+trD('回测','Retest ')+(stateNames150()[task.kind]||'')}];
    if(!row)return [];
    const last=q.notebookReviews?.at(-1);
-   return [{q,reason:last&&last.at>=row.last.at?last.day+' · '+last.rating:day(row.last.at)+' · '+trD('答错','Incorrect')}]
+   return [{q,reason:last&&last.at>=row.last.at?last.day+' · '+last.rating:day(row.last.at)+' · '+(row.errors.length===1?trD('首次错误','First error'):trD('再次答错','Incorrect again'))}]
   })
  }
  return qD().flatMap(q=>{
