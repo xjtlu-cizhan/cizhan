@@ -67,7 +67,7 @@ acts.pair80=async()=>{
    if(seq!==pageSeq)return;
    if(results.length){reviewBatch80(results);if(errors.length)note(errors.join('；'))}
    else status.textContent=stopped?'已停止':errors.join('；')
-  }finally{b.disabled=false;files.disabled=false;if(seq===pageSeq&&$('button',status))$('button',status).remove()}
+  }finally{b.disabled=false;files.disabled=false;if(seq===pageSeq)$('[data-x=stop80]',status)?.remove()}
  };
  const [pending,edit]=await Promise.all([work80('pending'),work80('draft')]);
  if(seq!==pageSeq)return;
@@ -202,7 +202,7 @@ function pdfIssues180(items){
 function checks180(items){
  if(!items.some(q=>q.origin60?.id))return;
  const panel=document.createElement('section');panel.className='xbox pdfChecks180';
- $('#batch').before(panel);
+ $('.xbody',dlg).prepend(panel);
  const pair=items.find(q=>q.pair180)?.pair180;
  function draw(){
   const issues=pdfIssues180(items.map((q,i)=>({...q,number60:+$('[data-num70]',boxes[i]).value,stem:$('[data-stem]',boxes[i]).value})));

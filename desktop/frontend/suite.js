@@ -206,12 +206,33 @@ function drill(qs,mapView){
  if(!qs.length||!saveCurrentDraft())return;
  const round={id:uid(),source:['错题重练','近七天错题','高频错题','随机错题'].includes(spec.type)||mode==='result'?'mistakes':'practice',ids:qs.map(q=>q.id),index:0,completed:false,startedAt:now()};
  if(mapView)round.map180=mapView;
+ const prior=state;
  if(storeData(d=>{
   if(mapView){
    park180(d);
-   for(const k of round.ids)if(d.questionDrafts)delete d.questionDrafts[k]
+   d.questionDrafts??={};
+   for(const k of round.ids){
+    // A previous grading is evidence, never an answer for this new round.
+    if(!d.questionDrafts[k]||d.practice?.round?.ids.includes(k))
+     d.questionDrafts[k]={id:k,answer:[],text:''}
+   }
   }
-  d.practice={...initialPractice(),mastery:'全部',round}})){close();desktopModule='learn';if(mapView)$('#activeQuestion')?.remove();openPractice();window.scrollTo(0,0)}
+  d.practice={...initialPractice(),mastery:'全部',round}
+ })){
+  const enter=()=>{close();desktopModule='learn';if(mapView)$('#activeQuestion')?.remove();openPractice();window.scrollTo(0,0)};
+  if(!mapView)return enter();
+  const seq=pageSeq;
+  dlg.inert=true;
+  return deskDB.committed().then(ok=>{
+   dlg.inert=false;
+   if(!ok){
+    // IndexedDB aborted. Preserve the working copy so it can still be exported.
+    state=prior;
+    return note(saveError160())
+   }
+   if(seq===pageSeq)enter()
+  })
+ }
 }
 acts.drill=()=>drill(sheet);
 acts.discard=()=>{if(confirm('放弃这份未交卷的模拟考试？已作答内容将被删除。')){const id=get('run')?.id;if(storeData(d=>{d.inkPages=(d.inkPages||[]).filter(p=>p.exam!==id)})){put('run',null);paper()}}};

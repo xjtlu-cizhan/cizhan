@@ -633,7 +633,7 @@ function openMap(wanted='',paper='',resume=null){
  function start(list,errors){
   if(!list.length)return;
   const ongoing=practiceState().round;
-  const begin=()=>{spec={type:errors?'错题重练':'专项练习'};drill(list,mapState())};
+  const begin=()=>{spec={type:errors?'错题重练':'专项练习'};return drill(list,mapState())};
   if(!ongoing?.ids?.length||ongoing.completed)return begin();
   overlay(T('还有未完成的练习','Practice in progress'),hint(ongoing.ids.length+T(' 题 · 进度和输入将一并保留',' questions · position and drafts will be kept'))+
    row(xn('keepRound180',T('继续原练习','Resume')),btn('apply',T('暂存并开始','Save & start'),'','','solid')),begin)
@@ -689,7 +689,7 @@ function openMap(wanted='',paper='',resume=null){
    case 'manual':return acts.manual170();
    case 'help':return overlay(T('地图操作','Map controls'),[
     T('拖动画布平移，滚轮或双指缩放。双击节点编辑。拖到另一个节点上可更改上级，手机也可在编辑中选择上级。','Drag to pan, scroll or pinch to zoom. Double-click to edit. Drop a node on a new parent or edit its parent.'),
-    T('实线表示上下级，虚线箭头从前置知识指向当前节点。点「前置」后选择先学的节点，在编辑里取消勾选可解除。','Solid lines show hierarchy. Dashed arrows run from prerequisites to dependents. Choose Prerequisite, then the required topic. Uncheck in Edit to remove.'),
+    T('实线表示上下级，虚线箭头从前置知识指向当前节点。点「编辑 → 前置」后选择先学的节点，在编辑里取消勾选可解除。','Solid lines show hierarchy. Dashed arrows run from prerequisites to dependents. Choose Prerequisite, then the required topic. Uncheck in Edit to remove.'),
     T('先点画布中的节点。Tab 新增子主题，Enter 新增同级，F2 编辑，Delete 删除，方向键切换，Ctrl / ⌘ + Z 撤销，Shift + Ctrl / ⌘ + Z 重做。','Select a canvas topic. Tab adds a child, Enter a sibling. F2 edits, Delete removes, arrows navigate. Ctrl / ⌘ + Z to undo, add Shift to redo.'),
     T('熟练度沿用学习记录，至少三次有效判分才显示百分比。关闭地图会结束本次撤销历史。','Progress needs three graded attempts. Undo history ends when you leave the map.')
    ].map(hint).join('')+btn('manual',T('全功能说明书','User guide'),'note'));
