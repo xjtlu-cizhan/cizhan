@@ -208,6 +208,13 @@ function practice160(pb){
 function experience160(main,pb,nb,word,screen){
  document.body.classList.toggle('reading160',!!pb?.classList.contains('cd-reading'));
  if(pb?.classList.contains('cd-reading'))practice160(pb);
+ if(pb){
+  const r=practiceState().round,actions=document.createElement('div');
+  actions.className='xrow return180';
+  if(r?.map180)actions.append(action160('restoreMap180',L160('返回','Back to ')+r.map180.name));
+  if(state.parked180?.length)actions.append(action160('resumePark180',L160('恢复暂存练习','Resume saved round')+' · '+state.parked180.length));
+  if(actions.childElementCount)$('header',pb).after(actions)
+ }
  if(pb?.classList.contains('cd-list'))papers160(main,pb);
  if(screen==='home')dashboard160(main);
  if(nb)notes160(main,nb);
@@ -444,21 +451,39 @@ function notes160(main,nb){
 
 let recall160=null;
 const memoryFields160=['firstLearnedAt','lastReviewedAt','nextReviewAt','nextReview','reviewIntervalDays','memoryCard','history'];
-acts.words160=()=>{
- const pool=bookWords().filter(w=>!masteredWord(w)&&!w.slain&&wordGloss(w));
+function words180(){
+ const book=bookWords(),valid=book.filter(wordGloss),pool=valid.filter(w=>!masteredWord(w)&&!w.slain);
  const due=pool.filter(w=>Number.isFinite(wordFirstAt(w))&&(w.nextReviewAt?w.nextReviewAt<=now():w.nextReview<=today()));
- const fresh=pool.filter(w=>!Number.isFinite(wordFirstAt(w)));
- const ids=set([...due,...fresh,...pool].map(wordKey)).slice(0,10);
- if(!ids.length){showIn('words');return toast(L160('请先选择或导入词书','Select or import a word list'))}
+ const {goals,v}=progress(),limit=Math.max(0,goals[0]-v[0]);
+ const fresh=pool.filter(w=>!Number.isFinite(wordFirstAt(w))).slice(0,limit);
+ const tomorrow=pool.filter(w=>Number.isFinite(wordFirstAt(w))&&(w.nextReviewAt?day(w.nextReviewAt):w.nextReview)===shiftDay(today(),1)).length;
+ return {book,valid,pool,ids:set([...due,...fresh].map(wordKey)).slice(0,10),tomorrow}
+}
+acts.words160=()=>{
+ const {book,valid,ids}=words180(),t=L160;
+ recall160=null;
+ if(!valid.length)return panel(t('今日词组','Today’s words'),hint(!book.length?t('词本为空，请先导入单词。','Empty list. Add words first.'):t('本词本暂无有效释义，请先补充。','Add definitions to this list.'))+xn('viewBook180',t('打开词本','Open word list')),'recall160');
  recall160={ids,i:0,known:0};drawRecall160()
+};
+acts.viewBook180=()=>showIn('words');
+acts.extra180=()=>{
+ const ids=words180().valid.map(wordKey).slice(0,10);
+ if(ids.length){recall160={ids,i:0,known:0,extra:true};drawRecall160()}
 };
 function drawRecall160(){
  const t=L160,s=recall160,{ids,i,known}=s;
  const undo=s.undo?xn('undoWord160',t('撤销评价','Undo rating')):'';
  s.shown=false;
- if(i===ids.length)return panel(t('本组已完成','Set complete'),titleD(t('认识 ','Known ')+known+' / '+ids.length)+row(undo,primary('words160',t('再学一组','Next set')),xn('day70',t('今日成果','Today'))),'recall160');
+ if(i===ids.length){
+  const next=words180(),done=!next.ids.length;
+  return panel(done?t('今天已完成','Done for today'):t('本组已完成','Set complete'),
+   (ids.length?titleD(t('认识 ','Known ')+known+' / '+ids.length):'')+
+   hint(t('明天预计复习 ','Due tomorrow ')+next.tomorrow+t(' 词',' words'))+
+   row(done?primary('exit',t('结束学习','Finish')):primary('words160',t('继续今日任务','Next set')),undo)+
+   (done?hint(t('额外加练仅用于自测，不改变复习时间。','Extra practice does not reschedule words.'))+xn('extra180',t('额外加练','Extra practice')):'')+xn('day70',t('今日成果','Today')),'recall160')
+ }
  const w=wordV2(ids[i]);
- panel(t('今日词组','Today’s words'),'<progress max="'+ids.length+'" value="'+(i+1)+'"></progress><section class="recall160"><small>'+(i+1)+' / '+ids.length+'</small><h2>'+E(w.word)+'</h2>'+xn('say','▷ '+(w.phonetic||t('发音','Listen')),ids[i])+'<div id="meaning160">'+primary('showWord160',t('显示释义','Reveal meaning'))+'</div></section>'+row(undo,toggle160('slide160',t('停用滑动','Disable swipes'),'noslide160'))+hint(t('空格显示释义 · 1–3 评价 · 左滑不会，右滑认识','Space to reveal · 1–3 to rate · Swipe left for again or right for known')),'recall160');
+ panel(s.extra?t('额外加练','Extra practice'):t('今日词组','Today’s words'),'<progress max="'+ids.length+'" value="'+(i+1)+'"></progress><section class="recall160"><small>'+(i+1)+' / '+ids.length+'</small><h2>'+E(w.word)+'</h2>'+xn('say','▷ '+(w.phonetic||t('发音','Listen')),ids[i])+'<div id="meaning160">'+primary('showWord160',t('显示释义','Reveal meaning'))+'</div></section>'+row(undo,toggle160('slide160',t('停用滑动','Disable swipes'),'noslide160'))+hint(t('空格显示释义 · 1–3 评价 · 左滑不会，右滑认识','Space to reveal · 1–3 to rate · Swipe left for again or right for known')),'recall160');
  $('.recall160').onclick=e=>{if(!e.target.closest('button,details,a')&&!getSelection().toString()&&!s.shown)acts.showWord160()}
 }
 acts.showWord160=()=>{
@@ -469,12 +494,14 @@ acts.showWord160=()=>{
 acts.grade160=g=>{
  const s=recall160;if(!s?.shown||mode!=='recall160')return;
  const k=s.ids[s.i],w=wordV2(k),prev=copyFields160(w,memoryFields160);
+ if(s.extra){s.undo={known:s.known};if(+g>=3)s.known++;s.i++;return drawRecall160()}
  kind='flash';if(!rate(w,+g))return;
  s.undo={k,prev,event:state.wordPracticeEvents.at(-1).id,known:s.known};
  if(+g>=3)s.known++;s.i++;drawRecall160()
 };
 acts.undoWord160=()=>{
- const s=recall160,u=s.undo;if(!u||wordV2(u.k).history?.at(-1)?.wordPracticeEventId!==u.event)return;
+ const s=recall160,u=s.undo;if(s.extra&&u){s.known=u.known;s.i--;s.undo=null;drawRecall160();return acts.showWord160()}
+ if(!u||wordV2(u.k).history?.at(-1)?.wordPracticeEventId!==u.event)return;
  if(storeData(d=>{
   restoreFields160(wordV2(u.k,d),memoryFields160,u.prev);
   d.wordPracticeEvents=d.wordPracticeEvents.filter(a=>a.id!==u.event)

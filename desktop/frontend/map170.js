@@ -39,13 +39,14 @@ function checkGraph(nodes){
  }
  if(ready.length!==nodes.length)throw Error(warning())
 }
-function model(data){
+function model(data,paper=''){
  // Index by label and question once instead of scanning every attempt for every node.
  const nodes=data.map(n=>({...n,parent:n.parent||'',prereq:refs(n.prereq),questions:refs(n.questions)}));
  const by=new Map(nodes.map(n=>[n.id,n])),children=new Map([['',[]]]),topicsIndex=new Map(),questions=new Map(),attempts=new Map();
  for(const n of nodes)children.set(n.id,[]);
  for(const n of nodes){if(!by.has(n.parent))n.parent='';n.prereq=n.prereq.filter(k=>by.has(k));children.get(n.parent).push(n.id)}
  for(const q of qD()){
+  if(paper&&!inPaper(q,paper))continue;
   questions.set(q.id,q);
   for(const label of set([q.subject,q.originalSubject,q.chapter,...topics(q)].filter(Boolean))){
    if(!topicsIndex.has(label))topicsIndex.set(label,[]);
@@ -151,7 +152,7 @@ function bank(m){
   const s=q.subject||'',c=q.chapter||'',label=s||T('未分类','Other');
   let parent=add(label,'','subject',s,'');
   if(c)parent=add(c,parent,'chapter',s,c);
-  for(const v of set(topics(q)))if(v) add(v,parent,'topic',s,c)
+  for(const v of set(q.knowledge||[]))if(v) add(v,parent,'topic',s,c)
  }
  return out
 }
@@ -228,17 +229,17 @@ function exportImage(m,g,relations,png){
  img.onerror=()=>{URL.revokeObjectURL(url);note(T('图片生成失败，请导出 SVG','Try exporting SVG'))};img.src=url
 }
 let current=null;
-function openMap(wanted=''){
+function openMap(wanted='',paper='',resume=null){
  if(mode==='map110'&&current){current.select(wanted||current.id);return current}
- const pref=get(keyView,{}),history=[],future=[],abort=new AbortController();
- let m=model(nodesD()),view=['map','tree','list'].includes(pref.view)?pref.view:'map',
+ const pref=resume||get(keyView,{}),history=[],future=[],abort=new AbortController();
+ let m=model(nodesD(),paper),view=['map','tree','list'].includes(pref.view)?pref.view:'map',
   active=m.by.has(wanted)?wanted:m.by.has(pref.id)?pref.id:m.ordered[0]||'',
   focus='',fold=new Set(refs(pref.fold)),relations=pref.relations!==false,
   filter='all',query='',matches=[],g,z=1,tx=0,ty=0,base=JSON.stringify(nodesD()),
   linkFrom='',sheet=null,saveSheet=null,expanded=!!wanted,cardLimit=6;
  const small=()=>matchMedia('(max-width:760px)').matches;
  for(const k of m.path(active).slice(0,-1))fold.delete(k);
- panel(T('知识地图','Knowledge map'),'<div class="km-work"></div>','map110',T('关闭','Close'));
+ panel(paper?T('仅本卷','Paper only'):T('知识地图','Knowledge map'),'<div class="km-work"></div>','map110',T('关闭','Close'));
  const body=$('.xbody',dlg),work=$('.km-work',dlg),head=$('.xtop',dlg);
  head.querySelector('h2').insertAdjacentHTML('afterbegin',icon('map'));
  head.querySelector('[data-x=exit]').innerHTML=icon('close');
@@ -248,7 +249,7 @@ function openMap(wanted=''){
   btn('help',T('地图帮助','Map help'),'help','','symbol')+btn('menu',T('更多操作','More actions'),'more','','symbol'));
  const toolbar=document.createElement('div');toolbar.className='km-tools';body.prepend(toolbar);
  toolbar.innerHTML='<div class="km-views">'+['map','tree','list'].map((key,i)=>btn('view',T(['导图','树状','大纲'],['Map','Tree','Outline'])[i],key,key)).join('')+'</div>'+
-  '<label class="km-search">'+icon('search')+'<input id="kmQuery" type="search" placeholder="'+T('搜索知识点、笔记','Search topics, notes')+'" aria-label="'+T('查找节点','Find topics')+'"><span></span></label>'+
+  '<label class="km-search">'+icon('search')+'<input id="kmQuery" type="search" placeholder="'+T('搜地图节点与笔记','Search topics, notes')+'" aria-label="'+T('查找节点','Find topics')+'"><span></span></label>'+
   '<select aria-label="'+T('筛选掌握度','Filter progress')+'" id="kmFilter">'+['all','weak','wrong','new','done'].map((v,i)=>'<option value="'+v+'">'+T(['全部节点','薄弱','有错题','未学习','已掌握'],['All topics','Weak','Mistakes','Unstudied','Mastered'])[i]+'</option>').join('')+'</select>'+
   btn('bank',T('从题库整理','From bank'),'bank')+btn('new',T('新建主题','New topic'),'plus','','solid');
  work.innerHTML='<div class="km-stage"><div class="km-view" tabindex="0" role="region" aria-label="'+T('知识地图画布','Map canvas')+'"></div><div class="km-chips"></div><div class="km-controls"></div><div class="km-mini"></div></div><article class="km-info"></article>';
@@ -257,9 +258,11 @@ function openMap(wanted=''){
  const session={get id(){return active},select,edit,bank:offerBank,back};current=session;
  const listen=(el,type,fn,opts={})=>el.addEventListener(type,fn,{signal:abort.signal,...opts});
  function remember(){
+  if(paper)return;
   try{put(keyView,{view,id:active,fold:[...fold].filter(k=>m.by.has(k)),relations})}catch{/* View preferences are optional. */}
  }
- const ro=new ResizeObserver(()=>{if(current===session&&!abort.signal.aborted&&view!=='list'&&m.nodes.length)fit(true)});
+ let initial=!!resume;
+ const ro=new ResizeObserver(()=>{if(initial){initial=false;return}if(current===session&&!abort.signal.aborted&&view!=='list'&&m.nodes.length)fit(true)});
  ro.observe(viewport);
  onClose=()=>{remember();ro.disconnect();abort.abort();current=null};
  function back(){
@@ -294,7 +297,7 @@ function openMap(wanted=''){
   if(move==='undo'){history.pop();push(future,prior)}
   else if(move==='redo'){future.pop();push(history,prior)}
   else{push(history,prior);future.length=0}
-  base=JSON.stringify(nodesD());m=model(nodesD());
+  base=JSON.stringify(nodesD());m=model(nodesD(),paper);
   focus=restored?restored.focus:focus;
   fold=new Set(restored?.fold||fold);active=m.by.has(id)?id:m.ordered[0]||'';
   if(!m.path(active).includes(focus))focus='';
@@ -315,7 +318,7 @@ function openMap(wanted=''){
   return new Set(matches)
  }
  function drawChips(){
-  chips.innerHTML=(focus?btn('unfocus',T('全部分支','All branches'),'map'):'')+
+  chips.innerHTML=(paper?btn('bank',T('仅本卷 · ','Paper · ')+m.questions.size):'')+(query&&!matches.length?xn('tools180',T('改搜功能','Find tools'),query)+xn('content180',T('改搜内容','Find content'),query):'')+(focus?btn('unfocus',T('全部分支','All branches'),'map'):'')+
    (linkFrom?btn('cancelLink',T('点选前置节点 · 取消','Pick prerequisite · Cancel'),'close'):'')+
    (query||filter!=='all'?btn('match',matches.length?T('下一项','Next')+' · '+matches.length:T('无匹配','No matches'),'arrow','','',matches.length?'':'disabled')+btn('clear',T('清除筛选','Clear filter'),'close','','symbol'):'')
  }
@@ -336,7 +339,7 @@ function openMap(wanted=''){
    viewport.innerHTML='<section class="km-welcome"><div class="km-example">'+
      '<svg viewBox="0 0 420 144" aria-hidden="true"><g fill="none" stroke-width="2.8"><path stroke="#429d91" d="M207 70C135 70 160 28 91 28M207 70C135 70 160 114 91 114"/><path stroke="#879dda" d="M207 70C285 70 259 28 329 28M207 70C285 70 259 114 329 114"/></g></svg>'+
      T(['高等数学','微分学','积分学','极限','级数'],['Calculus','Derivative','Integral','Limits','Series']).map(s=>'<b>'+s+'</b>').join('')+'</div>'+
-    '<h3>'+T('从一个主题开始','Start with one idea')+'</h3><p>'+T('用题库生成章节和考点，或选择模板搭出第一张图。','Generate topics from questions or use a template.')+'</p><div class="km-actions">'+
+    '<h3>'+T('从一个主题开始','Start with one idea')+'</h3><p>'+T('题库整理可离线使用。模板只提供目录，可手动关联已有题目。','Generate topics from questions or use a template.')+'</p><div class="km-actions">'+
     btn('bank',T('从题库整理','From bank'),'bank','','solid')+btn('templates',T('选择模板','Templates'),'box')+btn('import',T('导入大纲','Import'),'file')+'</div></section>';
    info.innerHTML=controls.innerHTML=mini.innerHTML='';return
   }
@@ -369,23 +372,25 @@ function openMap(wanted=''){
   const parent=m.by.get(n.parent),pre=n.prereq.map(k=>m.by.get(k)).filter(Boolean);
   const nav=o=>btn('go',o.name,'',o.id,'km-tag');
   info.classList.toggle('expanded',expanded);
+  const counts=qs.length+T(' 题 · 曾错 ',' Q · ')+f.wrong.size+T(' 题',' wrong');
+  const action=f.wrong.size?btn('errors',T('练错题 ','Errors ')+f.wrong.size,'','','solid'):'';
+  const train=qs.length?btn('train',T('练全部 ','All ')+qs.length,'','',action?'':'solid'):btn('associate',T('关联题目','Link questions'),'','','solid');
   info.innerHTML='<div class="km-summary">'+
-   '<button type="button" class="km-mobile" data-km="expand"><strong>'+E(n.name)+'</strong><small>'+E(f.caption)+' · '+f.ids.size+T(' 题',' Q')+'</small>'+icon(expanded?'open':'fold')+'</button>'+
-   '<div class="km-infohead"><small>'+T('当前节点','Selected topic')+'</small>'+btn('focus',T('聚焦分支','Focus branch'),'focus','','symbol')+btn('edit',T('编辑','Edit'),'edit')+'</div>'+
-   '<h3 class="'+(n.name.length<10?'short':'')+'">'+E(n.name)+'</h3><div class="km-actions">'+btn('child',T('子主题','Child'),'plus')+btn('sibling',T('同级','Sibling'),'plus')+btn('link',T('前置','Prerequisite'),'link')+btn('edit',T('编辑','Edit'),'edit','','symbol km-quick')+btn('train',T('练习','Practice'),'arrow','','symbol solid km-quick',qs.length?'':'disabled')+'</div></div>'+
-   '<div class="km-detail"><div class="km-mobedit km-actions">'+btn('edit',T('编辑','Edit'),'edit')+btn('focus',T('聚焦','Focus'),'focus')+'</div>'+
+   '<button type="button" class="km-mobile" data-km="expand"><strong>'+E(n.name)+'</strong><small>'+E(counts)+'</small>'+icon(expanded?'open':'fold')+'</button>'+
+   '<h3 class="'+(n.name.length<10?'short':'')+'">'+E(n.name)+'</h3>'+
+   '<div class="km-infohead">'+hint(counts)+btn('focus',T('聚焦分支','Focus branch'),'focus','','symbol')+'</div>'+
+   '<div class="km-actions km-train">'+action+train+btn('organize',T('编辑','Edit'))+'</div></div>'+
+   '<div class="km-detail"><div class="km-mobedit km-actions">'+btn('focus',T('聚焦','Focus'),'focus')+'</div>'+
+   '<section class="km-stat">'+metricD(f.rows)+(f.percent!=null?'<progress max="100" value="'+f.percent+'"></progress>':'')+'</section>'+
    (parent?'<div class="km-crumb">'+T('上级','Parent')+nav(parent)+'</div>':'')+
-   '<section class="km-stat">'+metricD(f.rows)+(f.percent!=null?'<progress max="100" value="'+f.percent+'"></progress>':'')+
-   '<div class="km-actions">'+btn('train',T('练习','Practice')+' '+qs.length,'arrow','','solid',qs.length?'':'disabled')+
-   (f.wrong.size?btn('errors',T('错题','Errors')+' '+f.wrong.size):'')+'</div></section>'+
    (pre.length?'<h4>'+T('先学什么','Prerequisites')+'</h4><div class="km-actions">'+pre.map(nav).join('')+'</div>':'')+
    (n.formula?'<section class="km-formula">'+tex50(n.formula)+'</section>':'')+
    (n.note?'<p class="km-memo">'+E(n.note)+'</p>':'')+
    '<h4>'+T('关联题目','Linked questions')+' · '+qs.length+'</h4>'+
    (qs.length?qs.slice(0,cardLimit).map((q,i)=>'<button type="button" class="km-q" data-km="question" data-key="'+E(q.id)+'"><i>'+ (f.wrong.has(q.id)?'⚑':i+1)+'</i><span>'+E(q.stem||q.type)+'</span>'+icon('fold')+'</button>').join('')+(qs.length>cardLimit?btn('load',T('查看更多','Show more')):''):
-    '<p>'+T('同名考点自动关联。在编辑里搜索题干，也能手动关联。','Matching topics link automatically. Edit to link a question manually.')+'</p>')+
+    '<p>'+T('模板只提供目录。可选已有题或从试卷导入，题库整理可离线使用。','Matching topics link automatically. Edit to link a question manually.')+'</p>')+
    (f.rows.length?'<details><summary>'+T('掌握轨迹','History')+'</summary>'+f.rows.slice(-12).reverse().map((a,i)=>'<div class="km-log">'+E(day(a.at))+' · '+E(a.result==='wrong'?T('答错','Incorrect'):a.result==='correct'?T('答对','Correct'):T('未判分','Ungraded'))+metricD(f.rows.slice(0,f.rows.length-i))+'</div>').join('')+'</details>':'')+
-   '<div class="km-actions km-bottom">'+btn('up',T('上移','Move up'))+btn('down',T('下移','Move down'))+btn('delete',T('删除','Delete'),'','','danger')+'</div></div>';
+   '</div>';
   if(n.formula)typeset50($('.km-formula',info));
   info.scrollTop=0
  }
@@ -581,13 +586,26 @@ function openMap(wanted=''){
   else{fold.add(id);if(m.path(active).includes(id))active=id}
   resetSearch();draw(true);remember()
  }
+ function mapState(){
+  return {id:active,name:m.by.get(active)?.name,paper,view,fold:[...fold],focus,filter,query,expanded,z,tx,ty,relations}
+ }
  function start(list,errors){
   if(!list.length)return;
-  const ongoing=practiceState().round;if(ongoing?.ids?.length&&!ongoing.completed&&!confirm(T('开始专项练习将替换当前练习轮次。继续吗？','Replace your current practice round?')))return;
-  run60(list,errors)
+  const ongoing=practiceState().round;
+  const begin=()=>{spec={type:errors?'错题重练':'专项练习'};drill(list,mapState())};
+  if(!ongoing?.ids?.length||ongoing.completed)return begin();
+  overlay(T('还有未完成的练习','Practice in progress'),hint(ongoing.ids.length+T(' 题 · 进度和输入将一并保留',' questions · position and drafts will be kept'))+
+   row(xn('keepRound180',T('继续原练习','Resume')),btn('apply',T('暂存并开始','Save & start'),'','','solid')),begin)
+ }
+ function organize(){
+  overlay(T('编辑节点','Edit topic'),'<div class="km-actions">'+btn('edit',T('编辑内容','Edit details'),'edit')+
+   btn('child',T('子主题','Child'),'plus')+btn('sibling',T('同级','Sibling'),'plus')+btn('link',T('前置','Prerequisite'),'link')+
+   btn('up',T('上移','Move up'))+btn('down',T('下移','Move down'))+btn('delete',T('删除','Delete'),'','','danger')+'</div>')
  }
  function act(a,id){
   switch(a){
+   case 'organize':return organize();
+   case 'associate':edit(active);$('#nodeFind',sheet).focus();$('#nodeFind',sheet).scrollIntoView({block:'center'});break;
    case 'select':return select(id);
    case 'go':return select(id,true);
    case 'expand':expanded=!expanded;side();break;
@@ -605,11 +623,11 @@ function openMap(wanted=''){
    case 'center':return locate();
    case 'minus':case 'plus':zoom(a==='plus'?1.2:1/1.2);break;
    case 'relations':relations=!relations;dismiss();draw();remember();break;
-   case 'link':linkFrom=linkFrom?'':active;expanded=false;side();drawChips();break;
+   case 'link':dismiss();linkFrom=linkFrom?'':active;expanded=false;side();drawChips();break;
    case 'cancelLink':linkFrom='';drawChips();break;
    case 'focus':case 'unfocus':
     focus=a==='focus'?active:'';fold.delete(active);expanded=false;resetSearch();draw(true);break;
-   case 'up':case 'down':reorder(a==='up'?-1:1);break;
+   case 'up':case 'down':dismiss();reorder(a==='up'?-1:1);break;
    case 'new':return edit();
    case 'child':return edit('',active);
    case 'sibling':return edit('',m.by.get(active)?.parent);
@@ -620,7 +638,7 @@ function openMap(wanted=''){
    case 'template':return preview(fromTemplate(+id),T('模板预览','Preview'));
    case 'apply':return saveSheet?.();
    case 'dismiss':return dismiss();
-   case 'question':return acts.detail110(id,null,{node:m.by.get(active),ids:m.info.get(active).ids});
+   case 'question':return acts.detail110(id,null,{view:mapState(),node:m.by.get(active),ids:m.info.get(active).ids});
    case 'load':cardLimit+=20;side();break;
    case 'train':case 'errors':{
     const f=m.info.get(active);start([...(a==='errors'?f.wrong:f.ids)].map(k=>m.questions.get(k)),a==='errors');break
@@ -713,10 +731,19 @@ function openMap(wanted=''){
   const b=mini.getBoundingClientRect();tx=viewport.clientWidth/2-(e.clientX-b.left)*g.width*z/b.width;
   ty=viewport.clientHeight/2-(e.clientY-b.top)*g.height*z/b.height;transform()
  });
- draw(true);if(wanted)locate();
+ if(resume){
+  ({query,filter,focus,expanded,z,tx,ty}=resume);
+  if(!m.by.has(focus))focus='';
+  find.value=query;filterEl.value=filter;draw()
+ }else{draw(true);if(wanted)locate()}
  return session
 }
 acts.map110=()=>openMap();
+acts.keepRound180=()=>{close();openPractice()};
+acts.restoreMap180=(_,b)=>{
+ const v=b?.mapView||practiceState().round?.map180;
+ if(v&&saveCurrentDraft())openMap(v.id,v.paper,v)
+};
 acts.node110=id=>openMap(id);
 acts.edit110=id=>openMap().edit(id);
 acts.from110=()=>openMap().bank();

@@ -18,7 +18,7 @@ for i,name in enumerate(['矩阵','行列式','特征值','对角化']):
  page.wait_for_selector('.sx-map110')
 click('[data-km=view][data-key=list]')
 page.locator('.km-node').filter(has_text='矩阵').first.click()
-click('.km-info [data-km=edit]:visible');click('.km-pres>summary');page.check('#pre2');click('.km-sheet [data-km=apply]')
+click('[data-km=organize]');click('.km-sheet [data-km=edit]');click('.km-pres>summary');page.check('#pre2');click('.km-sheet [data-km=apply]')
 assert '循环' in page.inner_text('#sx .xalert')
 page.keyboard.press('Escape');x('exit');x('review110');x('detail110')
 assert '数据不足' in page.inner_text('#sx')

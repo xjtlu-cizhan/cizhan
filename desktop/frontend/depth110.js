@@ -103,7 +103,12 @@ function metricD(rows){
  const {n,wrong,percent,scored,seconds}=evidence110(rows);
  const status=!n?0:percent==null?1:weak141(percent)?2:percent<80||new Set(scored.filter(a=>a.result==='correct').map(a=>a.questionId)).size<2?3:4;
  const reason=!n&&rows.length?trD('未判分','Not graded'):n===1&&wrong.length?trD('首次错误','First error'):'';
- return E(reason)+' <b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+(percent==null?'':' · '+percent+'%')+'</b>'+hint(trD('已评 / 错误 / 主动用时（秒）','Graded / errors / active seconds')+'　'+[n,wrong.length,seconds].join(' / '))
+ return E(reason)+' <b class="metricD m'+status+'">'+trD(['未学习','数据不足','薄弱','需巩固','已掌握'],['Unstudied','Insufficient data','Weak','Consolidate','Mastered'])[status]+'</b>'+
+ hint(trD('已判 '+n+' 次，错 '+wrong.length+' 次',n+' graded · '+wrong.length+' incorrect')+(seconds?' · '+seconds+' s':''))+
+ (percent==null?hint(trD('少于 3 次判分，继续积累样本。','At least 3 graded attempts needed.')):
+ '<details><summary>'+trD('掌握度估算 ','Estimated mastery ')+percent+'%</summary>'+
+ hint(trD('答对 ','Correct ')+(n-wrong.length)+'/'+n+' · '+trD('正确率 ','Accuracy ')+Number((100*(n-wrong.length)/n).toFixed(1))+'% · '+
+ trD('错 '+wrong.length+' 次扣 '+Math.min(12,wrong.length*2)+' 个百分点（最多扣 12，最低为 0）',wrong.length+' errors deduct '+Math.min(12,wrong.length*2)+' points (cap 12, floor 0)'))+'</details>')
 }
 const reasons110=()=>trD(['今日到期','本周高频错题','考前重点','长期未复习','反复做错'],['Due today','Frequent this week','Exam priorities','Long overdue','Repeated mistakes']);
 function pending171(q,logs){
@@ -183,6 +188,10 @@ acts.detail110=(id,button,scope171)=>{
  row(related.length?primary('transfer110',trD('专项练习','Topic drill')):hint(trD('当前范围暂无同科换题','No other problems in scope')),...related.slice(0,30).map(x=>xn('nextDetail171',(wrong.has(x.id)?'⚑ ':'')+(x.stem||'').slice(0,45),x.id)))+
  (extras.length?row(...extras.slice(0,30).map(x=>xn('extra171',(node?.questions?.includes(x.id)?trD('手动关联','Linked'):trD('变式','Variant'))+' · '+x.subject+' · '+x.stem.slice(0,22),x.id))):'')+
  row(...listD('studyCards').filter(c=>c.questionId===id||[...keys].some(k=>(c.front+c.back).includes(k))).map(c=>xn('findCard50',c.front,c.id)),xn('linkCard110',trD('关联卡片','Link a card')),acts.links120?acts.links120(id):q.origin60?xn('origin60','PDF',id):''),'detail110');
+ if(scope171?.view){
+  const back=action160('restoreMap180',trD('返回','Back to ')+scope171.view.name);
+  back.mapView=scope171.view;$('.xbody',dlg).prepend(back)
+ }
  if(hidden)markPeek160($('.peek171',dlg),scope,id);
  acts.nextDetail171=k=>acts.detail110(k,null,scope171);
  acts.extra171=k=>{const item=extras.find(x=>x.id===k);if(item)groupD(item.subject,[item])};
