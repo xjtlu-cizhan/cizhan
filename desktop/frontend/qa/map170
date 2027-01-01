@@ -2,7 +2,9 @@ import json,xml.etree.ElementTree as ET
 page.set_default_timeout(20000)
 page.on('dialog',lambda d:d.accept())
 small=int(sys.argv[1])<=760
-def cmd(key):click('[data-km="'+key+'"]:visible')
+def cmd(key):
+ if key in ('link','edit','delete'):click('[data-km=organize]:visible')
+ click('[data-km="'+key+'"]:visible')
 def view(key):click('[data-km=view][data-key='+key+']')
 def select(name):page.get_by_text(name,exact=True).and_(page.locator('.km-node strong')).first.click()
 def controls():

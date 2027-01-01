@@ -185,10 +185,54 @@ function selectSheet(){
 acts.paper=t=>paper(t||'模拟考试');
 acts.solutions=()=>exportStudyPDF(true,false,sheet.map(q=>({q})));
 acts.paperPDF=()=>exportStudyPDF(false,false,sheet.map(q=>({q})));
-function drill(qs){
+function park180(d){
+ const r=d.practice?.round;
+ if(!r?.ids.length||r.completed)return;
+ const drafts=Object.fromEntries(r.ids.map(k=>[k,d.questionDrafts?.[k]||null]));
+ (d.parked180??=[]).push({practice:d.practice,drafts})
+}
+acts.resumePark180=()=>{
+ if(!saveCurrentDraft())return;
+ if(storeData(d=>{
+  const parked=d.parked180.pop();park180(d);
+  d.practice=parked.practice;
+  for(const [k,v] of Object.entries(parked.drafts)){
+   d.questionDrafts??={};
+   if(v)d.questionDrafts[k]=v;else delete d.questionDrafts[k]
+  }
+ })){close();render();openPractice()}
+};
+function drill(qs,mapView){
  if(!qs.length||!saveCurrentDraft())return;
  const round={id:uid(),source:['错题重练','近七天错题','高频错题','随机错题'].includes(spec.type)||mode==='result'?'mistakes':'practice',ids:qs.map(q=>q.id),index:0,completed:false,startedAt:now()};
- if(storeData(d=>{d.practice={...initialPractice(),mastery:'全部',round}})){close();desktopModule='learn';openPractice();window.scrollTo(0,0)}
+ if(mapView)round.map180=mapView;
+ const prior=state;
+ if(storeData(d=>{
+  if(mapView){
+   park180(d);
+   d.questionDrafts??={};
+   for(const k of round.ids){
+    // A previous grading is evidence, never an answer for this new round.
+    if(!d.questionDrafts[k]||d.practice?.round?.ids.includes(k))
+     d.questionDrafts[k]={id:k,answer:[],text:''}
+   }
+  }
+  d.practice={...initialPractice(),mastery:'全部',round}
+ })){
+  const enter=()=>{close();desktopModule='learn';if(mapView)$('#activeQuestion')?.remove();openPractice();window.scrollTo(0,0)};
+  if(!mapView)return enter();
+  const seq=pageSeq;
+  dlg.inert=true;
+  return deskDB.committed().then(ok=>{
+   dlg.inert=false;
+   if(!ok){
+    // IndexedDB aborted. Preserve the working copy so it can still be exported.
+    state=prior;
+    return note(saveError160())
+   }
+   if(seq===pageSeq)enter()
+  })
+ }
 }
 acts.drill=()=>drill(sheet);
 acts.discard=()=>{if(confirm('放弃这份未交卷的模拟考试？已作答内容将被删除。')){const id=get('run')?.id;if(storeData(d=>{d.inkPages=(d.inkPages||[]).filter(p=>p.exam!==id)})){put('run',null);paper()}}};
@@ -557,7 +601,7 @@ function editor(title='确认录入'){
   $('[data-set-name]',dlg).closest('label').hidden=$('[data-set-mode]',dlg).value!=='+'
  };
  $('.xbody',dlg).addEventListener('change',refresh);refresh();
- for(const box of all('#batch [data-item]'))bindItem52(box);draftEvents80();sortableBatch()
+ for(const box of all('#batch [data-item]'))bindItem52(box);draftEvents80();sortableBatch();checks180(drafts)
 }
 acts.split=()=>{if(!ensureText())return;drafts=parseItems(docText);attachToNotes=false;editor('拆分结果 · '+drafts.length+' 题')};
 acts.editQ=()=>{subjectIndex=$('#practiceSubject')?.value||$('[data-nb-sub]')?.value||'';attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};
@@ -585,7 +629,8 @@ acts.saveItems=()=>{
   const pending=$('#batch').dataset.pending;clearTimeout(timer80);work80('draft',null).catch(()=>{});
   drafts=[];document.dispatchEvent(new Event(wrong?'desk-notebook-home':'desk-practice-home'));
   showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题');if(pending)advance80(pending);
-  else {
+  if(rows[0].set52)$('#content').prepend(action160('paperMap180',L160('按本卷整理考点','Map this paper'),rows[0].set52.id));
+  if(!pending){
    const view=action160('added160',L160('查看新增','View added')+' · '+rows.length);
    $('#content').prepend(view);
    acts.added160=()=>{if(wrong)window.openNote160(rows[0].id);else if(rows[0].set52)acts.openSet52(rows[0].set52.id);else run60(rows)}

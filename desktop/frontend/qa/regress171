@@ -5,7 +5,7 @@ src=Path(os.getenv('DESK_HTML','desktop/dist/index.html')).read_text()
 anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
 assert src.count(anchor)==1
 src=src.replace(anchor,"window.qa={acts,reviewPool110,receive150,bundle150,scratchKey150,checksum,merge52,members52,get,put,revealGrade160,startRun150,day,shiftDay,leave};"+anchor)
-src=src.replace("let current=null;\nfunction openMap","window.mk={model,bank};let current=null;\nfunction openMap")
+src=src.replace("let current=null;","window.mk={model,bank};let current=null;")
 page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
 page.reload()
 page.wait_for_selector('.xplan')

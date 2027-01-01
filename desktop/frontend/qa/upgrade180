@@ -1,0 +1,42 @@
+# Use an isolated profile with the released offline HTML on the exact same origin.
+import subprocess
+page.set_default_timeout(60000)
+page.on('dialog',lambda d:d.accept())
+old=subprocess.check_output(['git','show','c0c350399ad409ddbf1a755cbfe0363fdc41c0fb:campus-desk/index.html'])
+page.route(app_url,lambda r:r.fulfill(body=old,content_type='text/html'))
+page.reload();page.wait_for_selector('.xplan')
+seed()
+ev("""commitStudy(d=>{
+ d.questions[0].images=['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZJQAAAABJRU5ErkJggg=='];
+ d.questions.slice(0,3).forEach((q,i)=>{q.set52={id:'g',name:'旧卷',duration:90};q.order60=2-i;q.number60=7+i});
+ d.questions[0].papers100=[{group:{id:'s',name:'附加卷',score110:4},order:2}];
+ d.nodes110=[{id:'manual',name:'旧笔记',note:'积分思路',formula:'x²',questions:['q0'],prereq:[]},{id:'topic',kind170:'topic',subject170:'高数',chapter170:'',match170:'导数',name:'导数基础',note:'保留',prereq:['manual'],questions:[]}];
+ d.mockReports=[{id:'past',ids:['a'],points:[5],at:Date.now(),title:'旧模考'}];
+ d.attempts[0].roundId='past';
+});localStorage.setItem('desk40.scratch100.'+JSON.stringify(['g','q0']),JSON.stringify('推导 2x'));
+localStorage.setItem('desk40.paperAnswer100.'+JSON.stringify(['g','q0']),JSON.stringify(['B']))""")
+page.wait_for_function('!deskDB.pending')
+keys="""()=>[state.questions.map(q=>[q.id,q.set52,q.order60,q.number60,q.papers100,q.images||[]]),state.nodes110.map(n=>[n.id,n.name,n.note,n.formula,n.questions,n.prereq,n.match170]),state.attempts.map(a=>[a.id,a.roundId,a.questionId,a.result]),state.mockReports.map(m=>[m.id,m.points,m.ids]),localStorage.getItem('desk40.scratch100.'+JSON.stringify(['g','q0'])),localStorage.getItem('desk40.paperAnswer100.'+JSON.stringify(['g','q0']))]"""
+before=ev(keys)
+page.unroute(app_url);page.reload();page.wait_for_selector('.xplan')
+assert ev(keys)==before
+assert ev("JSON.parse(deskDB.read(KEY+'-upgrade')).questions[0].id==='q0'")
+print('PASS v1.7.0 upgrade snapshot, membership, IDs, scores, order, images, manual and renamed nodes, local drafts')
+x('guide');x('move80')
+with page.expect_download() as dl:x('pack80')
+raw=dl.value.path().read_bytes()
+page=b.new_page(locale='zh-CN',viewport=dict(width=int(sys.argv[1]),height=768))
+page.set_default_timeout(55000)
+page.on('pageerror',err);page.on('dialog',lambda d:d.accept())
+page.goto(app_url);page.wait_for_selector('.xplan');ev=page.evaluate
+x('guide');x('move80')
+for i in range(2):
+ with page.expect_file_chooser() as f:x('unpack80')
+ f.value.set_files([dict(name='qa.json',mimeType='application/json',buffer=raw)])
+ page.wait_for_function("document.querySelector('#moveStatus80').textContent.includes('已校验')&&!deskDB.pending")
+ page.reload();page.wait_for_selector('.xplan')
+ after=ev(keys)
+ if after!=before:print("difference",[(i,x,y) for i,(x,y) in enumerate(zip(before[0],after[0])) if x!=y][:2])
+ assert after==before,[i for i,(a,z) in enumerate(zip(after,before)) if a!=z]
+ if i==0:x('guide');x('move80')
+print('PASS clean restore and repeated import')

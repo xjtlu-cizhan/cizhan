@@ -1,0 +1,99 @@
+import fitz
+page.on('dialog',lambda d:d.accept())
+page.set_default_timeout(45000)
+src=Path('desktop/dist/index.html').read_text()
+a="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(a,"window.qa={acts,leave,bookWords,words180,wordKey,progress,pdfIssues180,reviewBatch80,addWords};"+a)
+page.route(app_url,lambda route:route.fulfill(body=src,content_type='text/html'))
+page.reload();page.wait_for_selector('.xplan')
+def capture(name):
+ if os.getenv('DESK_SHOTS'):
+  page.wait_for_timeout(180)
+  page.screenshot(path=os.environ['DESK_SHOTS']+'/'+name+'-'+sys.argv[1]+'.png')
+def km(cmd):click('[data-km='+cmd+']:visible')
+def validate():
+ assert ev("()=>document.querySelector('#sx').clientWidth>=document.querySelector('#sx').scrollWidth-2")
+seed()
+ev("""qa.addWords([['qaapple','苹果'],['qabook','图书'],['qapeach','桃子']],'示例词组');
+const ws=qa.bookWords();state.words=ws;ws.forEach(w=>Object.assign(w,{firstLearnedAt:Date.now()-86400000,nextReviewAt:Date.now()+86400000}));qa.acts.words160()""")
+assert ev("qa.words180().ids.length===0&&qa.words180().tomorrow===3")
+assert '今天已完成' in page.inner_text('#sx')
+before=ev("JSON.stringify(state.words)")
+x('extra180');x('showWord160');x('grade160');x('undoWord160')
+assert before==ev("JSON.stringify(state.words)")
+ev("""qa.leave();state.settings.suite={goals:[2,1,1,1,1]};state.words[0].nextReviewAt=Date.now()-100;
+ for(const w of state.words.slice(1)){delete w.firstLearnedAt;delete w.nextReviewAt}qa.acts.words160()""")
+assert ev('qa.words180().ids.length')==3
+ev("qa.leave();state.words.forEach(w=>w.meaning='');qa.acts.words160()")
+assert '暂无有效释义' in page.inner_text('#sx')
+ev("state.words=[];qa.acts.words160()")
+assert '词本为空' in page.inner_text('#sx')
+print('PASS U1 due+quota, tomorrow forecast, voluntary extra, undo, empty, no definition')
+ev("qa.acts.find50()");page.fill('#find50','查不到的短语');x('tools180')
+assert page.input_value('#toolQuery61')=='查不到的短语'
+page.fill('#toolQuery61','合并题目');assert page.locator('#tools61 [data-x=merge52]').count()
+page.fill('#toolQuery61','导数');x('mapSearch180')
+assert page.input_value('#kmQuery')=='导数'
+print('PASS search handoff')
+ev("""qa.leave();commitStudy(d=>{d.questions.forEach((q,i)=>q.set52={id:i<4?'a':'b',name:i<4?'期末模拟卷':'单元检测'});
+ d.questions[0].knowledge=[];d.questions[0].images=['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZJQAAAABJRU5ErkJggg=='];
+ d.practice={...practiceState(),round:{id:'prior',ids:['q1','q2'],index:1,startedAt:Date.now()-5000}};
+ d.questionDrafts={q1:{id:'q1',answer:['C'],text:'draft'}};
+});render();qa.acts.manage60('a')""")
+x('paperMap180');validate();capture('topics')
+assert '缺考点 1' in page.inner_text('#sx')
+snapshot=ev('state.questions')
+page.check('#missing180_0');page.fill('#tag180','补标');x('applyTags180')
+assert ev("state.questions[0].knowledge.join()==='补标'")
+x('undoTags180');after=ev('state.questions');print('tag differences',[(i,k) for i,r in enumerate(after) for k in r if r[k]!=snapshot[i].get(k)]);assert [{k:q.get(k) for k in ('id','knowledge','set52','images','stem','order60','subject')} for q in after]==[{k:q.get(k) for k in ('id','knowledge','set52','images','stem','order60','subject')} for q in snapshot]
+x('previewPaper180');km('apply');page.fill('#kmQuery','导数');page.select_option('#kmFilter','wrong')
+assert '练全部 2' in page.inner_text('.km-summary')
+km('plus');scale=page.inner_text('.km-zoom');capture('scoped');km('errors')
+ev("window.realCommit=commitStudy;commitStudy=()=>false")
+km('apply');assert ev("practiceState().round.id==='prior'&&state.questionDrafts.q1.answer[0]==='C'")
+ev("commitStudy=realCommit");km('apply');page.wait_for_selector('.return180 [data-x=restoreMap180]')
+assert page.locator('#activeQuestion [name=practiceAnswer]:checked').count()==0
+assert ev("practiceState().round.ids.join()==='q1'&&state.parked180[0].practice.round.id==='prior'")
+capture('practice');x('restoreMap180')
+assert page.input_value('#kmQuery')=='导数' and page.input_value('#kmFilter')=='wrong'
+page.wait_for_timeout(200)
+assert page.inner_text('.km-zoom')==scale
+km('train');x('keepRound180');x('resumePark180')
+assert ev("practiceState().round.id==='prior'&&state.questionDrafts.q1.answer[0]==='C'")
+print('PASS scope, undo, zoom, search, practice and parked draft')
+ev("""qa.leave();commitStudy(d=>{d.attempts=[{id:'m1',at:Date.now(),questionId:'q1',result:'wrong',roundId:'mock',answer:['A']}];d.mockReports=[{id:'mock',at:Date.now(),ids:['m1'],points:[1],elapsed:1000,title:'期末模拟'}];d.questions[3].status='待确认'});qa.acts.report('mock')""")
+x('remedy150');assert '未能安排' in page.inner_text('#sx')
+assert page.locator('#picks150 article').count()==1
+x('widen180');assert '已放宽' in page.inner_text('#sx') and page.locator('#picks150 article').count()>1
+capture('remedy');x('retry180');x('begin150')
+assert ev("JSON.parse(localStorage['desk40.run']).ids.join()==='q1'")
+click('[name=examChoice][value=B]');x('submit');capture('result')
+assert '原题改对 1/1' in page.inner_text('#sx')
+x('backReport150');assert '期末模拟' in page.inner_text('#sx')
+print('PASS loss drill gap, explicit expansion, retry, report')
+ev("qa.leave()")
+tab('practice');x('pair80')
+for key in [False,True]:
+ with fitz.open() as doc:
+  p1=doc.new_page()
+  if key:p1.insert_text((33,100),'1. A')
+  else:
+   p1.insert_text((33,100),'1. Evaluate x + 1');p1.insert_text((321,160),'2. Evaluate x + 2')
+   p2=doc.new_page();p2.insert_text((35,115),'continued: f(x)=x^2+3')
+   p2.insert_text((35,260),'2. Another question')
+  doc.save(str(work/('Calc_Solutions.pdf' if key else 'Calc.pdf')))
+page.set_input_files('#pairFiles80',[str(work/'Calc.pdf'),str(work/'Calc_Solutions.pdf')])
+x('parse80');page.wait_for_selector('.pdfChecks180')
+text=page.inner_text('.pdfChecks180')
+assert all(s in text for s in ('跨页','题号重复','题数不一致')),text
+page.locator('.pdfChecks180').scroll_into_view_if_needed();capture('checks');x('issue180');page.wait_for_selector('.original180 canvas');x('otherPage180');page.wait_for_selector('.original180 canvas')
+capture('original')
+assert ev("""qa.pdfIssues180([{stem:'text',origin60:{id:'a',page:1}},{stem:'photo',crops180:1,origin60:{id:'b',page:2}}]).map(x=>x.i).join()==='1'""")
+page.locator('#batch [data-use]').last.uncheck()
+x('saveItems');assert ev("state.questions.filter(q=>q.origin60?.name==='Calc.pdf'&&q.images.length).length===2")
+print('PASS PDF two columns, page break, duplicate, unmatched, inline page, skip, missing crop and text-only')
+with fitz.open() as doc:
+ pg=doc.new_page();pg.draw_circle((100,90),30);doc.save(str(work/'scan.pdf'))
+ev("qa.acts.pair80()");page.set_input_files('#pairFiles80',str(work/'scan.pdf'));x('parse80')
+page.wait_for_selector('#pairStatus80 [data-x=read60]');x('read60');page.wait_for_selector('#page60')
+print('PASS no text layer original available')

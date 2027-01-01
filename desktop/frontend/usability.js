@@ -96,7 +96,7 @@ acts.saveDock61=()=>{put('home61',pinDraft61);leave();toast(studyText('已更新
 function finder61(edit=false){
  const cn=(a,b)=>studyText(a,b);
  panel(edit?cn('自定义常用功能','Edit shortcuts'):cn('学习中心','Study hub'),
-  '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('搜索功能，例如拍照、组卷、恢复','Search tools')+'"></label>'+
+  '<div class="finder61"><label>'+ico61('search',19)+'<input id="toolQuery61" type="search" aria-label="'+cn('搜索工具','Find tools')+'" placeholder="'+cn('只搜功能 · 拍照、组卷、恢复','Search tools')+'"></label>'+
   (edit?'<div id="pinInfo61"></div>':'<div class="cats61"></div>')+'</div><div id="tools61"></div>'+
   (edit?'<div class="xsticky">'+row(xn('default61',cn('恢复默认','Defaults')),primary('saveDock61',cn('保存到首页','Save')) )+'</div>':
   '<p class="xsub">'+cn('电脑上按 Ctrl + K 全局搜索，按 A–D 选答案，按 F 进入沉浸模式。手机左右滑动切题，双击放大题图。','Ctrl + K to search, A–D to answer, F for focus mode. Swipe between questions, double tap to zoom.')+'</p><small>Campus Desk · @@appVersion@@</small>'),'finder61');
@@ -120,7 +120,7 @@ function finder61(edit=false){
     if(!edit)return tile61(key);
     return tile61(key,'<b>'+(i===-1?'+':(i+1))+'</b>').replace('data-x=','aria-pressed="'+(i!==-1)+'" data-pin61=')
    }).join('')+'</div></section>'
-  }).join('')||'<p role="status">'+cn('没有匹配的工具，换个词试试。','No tools found.')+'</p>'+xn('clear61',cn('显示全部','Show all'))
+  }).join('')||'<p role="status">'+cn('没有匹配的工具，换个词试试。','No tools found.')+'</p>'+xn('clear61',cn('显示全部','Show all'))+(edit?'':row(xn('content180',cn('改搜内容','Search content'),input.value),xn('mapSearch180',cn('到知识地图搜','Search map'),input.value)))
  }
  const reset=()=>{group=-1;input.value='';draw();dlg.scrollTop=0};
  input.oninput=()=>{group=-1;draw();dlg.scrollTop=0};
