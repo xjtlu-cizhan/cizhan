@@ -580,7 +580,7 @@ function editor(title='确认录入'){
   $('[data-set-name]',dlg).closest('label').hidden=$('[data-set-mode]',dlg).value!=='+'
  };
  $('.xbody',dlg).addEventListener('change',refresh);refresh();
- for(const box of all('#batch [data-item]'))bindItem52(box);draftEvents80();sortableBatch()
+ for(const box of all('#batch [data-item]'))bindItem52(box);draftEvents80();sortableBatch();checks180(drafts)
 }
 acts.split=()=>{if(!ensureText())return;drafts=parseItems(docText);attachToNotes=false;editor('拆分结果 · '+drafts.length+' 题')};
 acts.editQ=()=>{subjectIndex=$('#practiceSubject')?.value||$('[data-nb-sub]')?.value||'';attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};

@@ -47,7 +47,17 @@ acts.pair80=async()=>{
     if(!alive())break;
     try{
      const parsed=await extract80(file,layout,trim,msg,alive,false);
-     if(!parsed.items.length)throw Error('未识别题号，请改用图片切题');
+     if(!parsed.items.length){
+      if(!parsed.text.trim()){
+       errors.push(file.name+' · 无文字层。原件已保存在 PDF 书架，可框选题图。');
+       if(pairs.length===1){
+        status.innerHTML=hint(errors[0])+row(primary('read60','打开原件框选',parsed.id),xn('scan','图片切题'));
+        return
+       }
+       continue
+      }
+      throw Error('未识别题号，请改用图片切题')
+     }
      const group={id:uid(),name:file.name.replace(/\.pdf$/i,''),subject:sub,items:parsed.items};
      if(key)try{match80(group,await extract80(key,0,trim,msg,alive,true))}
      catch(e){errors.push(key.name+' · '+e.message)}
@@ -129,7 +139,7 @@ async function extract80(file,layout,trim,msg,alive,answer){
      const clip=canvas(Math.ceil((b-a)*scale),Math.ceil((bottom-top)*scale));
      clip.getContext('2d',{willReadFrequently:true}).drawImage(c,-a*scale,-top*scale);
      const content=trimClip80(clip,text.length>0);
-     if(content){cur.images.push(content.toDataURL('image/jpeg',.9));content.width=0;cur.lines.push(...text)}
+     if(content){if(i+1!==cur.origin60.page)cur.origin60.endPage=i+1;cur.images.push(content.toDataURL('image/jpeg',.9));content.width=0;cur.lines.push(...text)}
      clip.width=0
     };
     for(const l of rows){
@@ -141,9 +151,9 @@ async function extract80(file,layout,trim,msg,alive,answer){
    }
    c.width=0;pg.cleanup()
   }
-  return {text:raw.join('\n'),items:items.filter(x=>x.lines.length).map(x=>{
+  return {id,text:raw.join('\n'),items:items.filter(x=>x.lines.length).map(x=>{
    const text=x.lines.join('\n'),q=parsed70(text);
-   return {...q,raw:text,number60:x.number60,origin60:x.origin60,image:x.images[0],extra70:x.images.slice(1),type80:guess80(text,q)}
+   return {...q,crops180:x.images.length,raw:text,number60:x.number60,origin60:x.origin60,image:x.images[0],extra70:x.images.slice(1),type80:guess80(text,q)}
   })}
  }finally{await pdf.destroy()}
 }
@@ -161,6 +171,7 @@ function match80(group,ans){
  group.check='缺答案 '+(missing.join('、')||'无')+' · 重号 '+(conflicts.join('、')||'无')+' · 未匹配答案 '+(extras.join('、')||'无');
  for(const q of group.items){
   const n=q.number60,rows=ans.items.filter(v=>v.number60===n);
+  q.pair180={count:allKeys.length,total:group.items.length,missing:missing.includes(n),extras};
   if(count.get(n)>1||duplicates.has(n)||rows.length>1){q.warn80='题号重复';continue}
   const row=rows[0],raw=(keys.get(n)||row?.stem||'').trim();
   const m=raw.match(/^(?:答案|Answer)?\s*[:：]?\s*([A-H]{1,6})(?=$|[\s.。、:：])/i);
@@ -171,6 +182,65 @@ function match80(group,ans){
    q.answerImages=[row.image,...row.extra70].filter(Boolean)
   }
  }
+}
+// Only report observed evidence. Plain text is valid without a crop.
+function pdfIssues180(items){
+ const count=new Map();
+ for(const q of items)if(q.number60)count.set(+q.number60,(count.get(+q.number60)||0)+1);
+ const issues=[];
+ items.forEach((q,i)=>{
+  const o=q.origin60;if(!o?.id)return;
+  const reasons=[],pair=q.pair180;
+  if(count.get(+q.number60)>1||q.warn80==='题号重复')reasons.push('题号重复');
+  if(q.crops180>[q.image,...(q.extra70||[])].filter(Boolean).length||(!q.image&&!q.stem?.trim()))reasons.push('题图缺失');
+  if(pair?.missing)reasons.push('未匹配答案');
+  if(o.endPage>o.page)reasons.push('跨页，请核对题尾');
+  if(reasons.length)issues.push({i,reasons})
+ });
+ return issues
+}
+function checks180(items){
+ if(!items.some(q=>q.origin60?.id))return;
+ const panel=document.createElement('section');panel.className='xbox pdfChecks180';
+ $('#batch').before(panel);
+ const pair=items.find(q=>q.pair180)?.pair180;
+ function draw(){
+  const issues=pdfIssues180(items.map((q,i)=>({...q,number60:+$('[data-num70]',boxes[i]).value,stem:$('[data-stem]',boxes[i]).value})));
+  panel.innerHTML=titleD('PDF 入库检查 · '+issues.length+' 题待核对')+
+   (pair&&pair.count!==pair.total?hint('题数不一致 · 试卷 '+pair.total+' 题，识别到 '+pair.count+' 个答案编号'):'')+
+   (pair?.extras.length?hint('答案中多出的题号 · '+pair.extras.join('、')):'')+
+   (issues.length?hint('点问题对照原页。取消勾选可跳过该题，其他题照常保存。'):'')+
+   issues.map(({i,reasons})=>{
+    const o=items[i].origin60;
+    return row(xn('issue180','P'+o.page+' · #'+$('[data-num70]',boxes[i]).value+' · '+reasons.join(' / '),i))
+   }).join('')
+ }
+ const boxes=all('#batch [data-item]');
+ draw();
+ $('#batch').addEventListener('change',e=>{if(e.target.matches('[data-num70],[data-stem]'))draw()});
+ const reveal=async(i,page)=>{
+  const box=boxes[i],q=items[i],o=q.origin60;
+  $('.original180',dlg)?.remove();
+  const preview=document.createElement('section');preview.className='original180';
+  $('[data-use]',box).closest('label').after(preview);
+  preview.innerHTML=titleD(o.name+' · P'+page+' · #'+$('[data-num70]',box).value)+
+   row(xn('hide180','收起原页'),o.endPage>o.page?xn('otherPage180',page===o.page?'查看题尾':'查看题首',i):'')+hint('正在打开原页…');
+  acts.otherPage180=()=>reveal(i,page===o.page?o.endPage:o.page);
+  acts.hide180=()=>preview.remove();
+  box.scrollIntoView({block:'start'});$('[data-use]',box).focus({preventScroll:true});
+  let pdf;
+  try{
+   const file=await fetch60('files',o.id),lib=await loadStudyPdf();
+   pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
+   const pg=await pdf.getPage(+page),v=pg.getViewport({scale:1}),view=pg.getViewport({scale:Math.min(2,1700/Math.max(v.width,v.height))});
+   if(!preview.isConnected)return;
+   const c=canvas(view.width,view.height);
+   await pg.render({canvasContext:c.getContext('2d'),viewport:view}).promise;
+   c.style.cssText='width:100%;height:auto';preview.lastElementChild.replaceWith(c)
+  }catch{preview.lastElementChild.textContent='原件暂不可读，可从 PDF 书架补回。'}
+  finally{await pdf?.destroy()}
+ };
+ acts.issue180=k=>reveal(+k,items[k].origin60.page)
 }
 function reviewBatch80(groups){
  clearTimeout(timer80);const g=groups[0],list=g.items;
