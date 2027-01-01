@@ -1,0 +1,93 @@
+name: Stage Campus Desk v1.8.0 release files
+on:
+  push:
+    branches: [codex/campus-180-assets]
+    paths: ['release-materials/**', '.github/workflows/campus-draft-assets.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: campus-desk-draft-506167872
+jobs:
+  attach:
+    if: github.repository == 'xjtlu-cizhan/cizhan' && github.actor == 'xjtlu-cizhan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: 9e0c2d9c57779760c9edad0905b92b06aacb335a
+      BUILD: '53074208743'
+      DRAFT: '506167872'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check build and assemble release files
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e '.head_sha == env.CANDIDATE and .event == "pull_request" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT" |
+            jq -e '.draft and .tag_name == "v1.8.0" and .target_commitish == env.CANDIDATE'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD/artifacts" > artifacts.json
+          mkdir out sigs
+          for platform in windows android; do
+            name="campus-desk-$platform"
+            id=$(jq -er --arg n "$name" '.artifacts[]|select(.name==$n and .expired==false)|.id' artifacts.json)
+            digest=$(jq -er --arg n "$name" '.artifacts[]|select(.name==$n and .expired==false)|.digest' artifacts.json)
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$platform.zip"
+            echo "${digest#sha256:}  $platform.zip" | sha256sum -c
+          done
+          unzip -p windows.zip '*.exe' > out/CampusDesk-1.8.0-windows-x64-setup.exe
+          unzip -p android.zip '*.apk' > out/CampusDesk-1.8.0-android-arm64.apk
+          echo 'd7fe3cc3234ee88f963efd93e869b2d5e8a802801670f24cbe15472c5ae2e38b  out/CampusDesk-1.8.0-android-arm64.apk' | sha256sum -c
+          echo '80fab5d8021e2b9f5d024c0c22139513c5c5ab0117a67e081b68e16b5aa63df9  out/CampusDesk-1.8.0-windows-x64-setup.exe' | sha256sum -c
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner -printf '%h\n' | sort -V | tail -1)
+          apk=out/CampusDesk-1.8.0-android-arm64.apk
+          "$sdk/apksigner" verify --print-certs "$apk" > signer.txt
+          cat signer.txt
+          grep -Eq '^(Signer #1|V3[.]0 Signer):? certificate SHA-256 digest: 7be3f0b063f84420e6b786aa04fa4e858e8daac29d99601163852636c9011ea5$' signer.txt
+          "$sdk/aapt2" dump badging "$apk" > badging.txt
+          sed -n "/^package:/p; /^native-code:/p" badging.txt
+          grep -E "^package: name='com.cizhan.campusdesk' versionCode='1008000' versionName='1[.]8[.]0'" badging.txt
+          grep -Fx "native-code: 'arm64-v8a'" badging.txt
+          python -m pip install --disable-pip-version-check pefile==2024.8.26 PyNaCl==1.6.2
+          python release-materials/verify-windows.py
+          unzip -p windows.zip '*.exe.sig' > sigs/CampusDesk-1.8.0-windows-setup.exe.sig
+          cp release-materials/CampusDesk-1.8.0-* out/
+          cp release-materials/notes.md out/CHANGELOG.md
+          (cd app && git archive --prefix=CampusDesk-1.8.0/ -o ../out/CampusDesk-1.8.0-Source.zip HEAD -- . ':(exclude)*.apk' ':(exclude)*.exe')
+          mkdir offline
+          cp app/campus-desk/index.html release-materials/{README.txt,Calculus.md} offline/
+          for type in md html pdf; do cp out/CampusDesk-1.8.0-Guide.$type offline/Guide.$type; done
+          cmp offline/Guide.md app/desktop/frontend/handbook.md
+          (cd offline && zip -q ../out/CampusDesk-1.8.0-Offline.zip *)
+          mv out/CampusDesk-1.8.0-windows-x64-setup.exe out/CampusDesk-1.8.0-windows-setup.exe
+          node app/scripts/make-latest-json.mjs --feed campus-desk --prefix CampusDesk --version 1.8.0 --dir out --sigs sigs \
+            --base https://github.com/xjtlu-cizhan/cizhan/releases/download/v1.8.0 --notes-file release-materials/notes.md --out out/campus-desk-latest.json
+          mv out/CampusDesk-1.8.0-windows-setup.exe out/CampusDesk-1.8.0-windows-x64-setup.exe
+          sed -i 's/1.8.0-windows-setup.exe/1.8.0-windows-x64-setup.exe/g' out/campus-desk-latest.json
+          (cd out && sha256sum * > SHA256SUMS.txt)
+      - name: Upload to the existing draft
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT" |
+            jq -e '.draft and .tag_name == "v1.8.0" and .target_commitish == env.CANDIDATE'
+          gh release upload v1.8.0 out/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT" > uploaded.json
+          python - <<'PYTHON'
+          import json, hashlib, pathlib
+          files={p.name:'sha256:'+hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('out').iterdir()}
+          assert files=={x['name']:x['digest'] for x in json.load(open('uploaded.json'))['assets']}
+          for name,digest in files.items(): print(name, digest)
+          PYTHON
