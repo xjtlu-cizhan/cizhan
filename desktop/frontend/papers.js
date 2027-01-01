@@ -60,7 +60,7 @@ acts.manage60=id=>{
  panel(g.name,hint('共 '+qs.length+' 题 · '+qs.reduce((n,q)=>n+(q.points60||1),0)+' 分'+(draft?' · 草稿已答 '+draft+' 题':''))+
  row(draft?primary('continue61','继续练习',id):primary('openSet52','开始练习',id),xn('timed60','限时考试',id),xn('memorize60','背题模式',id))+
  hint('日常练习只计已答题。限时考试会把未答题计为零分。')+
- row(setFlags70(id),xn('rename52','重命名',id))+'<h3>整理试卷</h3>'+row(xn('combine','合并试卷'),xn('split52','解散题组',id),xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
+ row(setFlags70(id),xn('rename52','重命名',id))+'<h3>整理试卷</h3>'+row(primary('paperMap180',trD('按本卷整理考点','Map this paper'),id),xn('combine','合并试卷'),xn('split52','解散题组',id),xn('arrange60','编辑与排序',id),xn('parts80','小问与分值',id),xn('keys60','匹配答案 PDF',id))+
  '<h3>成绩与复盘</h3>'+row(xn('paper120',trD('原卷作答','PDF exam'),id),xn('history60','历次成绩',id),xn('compare80','两次对比',id),xn('aiPaper60','AI 分析',id),xn('words70','提取生词',id))+
  '<h3>导出与分享</h3>'+row(xn('print60','打印与答案册',id),xn('share60','导出题组',id),xn('near70','局域网传送',id))+
  '<h3>其他操作</h3>'+row(xn('copy60','复制试卷',id),xn('removePaper','移除试卷（保留原题）',id,'fremove'),xn('manage51','管理或删除原题'))+xn('shelf60','‹ 我的试卷'),'manage60')

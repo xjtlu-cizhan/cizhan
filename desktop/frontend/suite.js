@@ -608,7 +608,8 @@ acts.saveItems=()=>{
   const pending=$('#batch').dataset.pending;clearTimeout(timer80);work80('draft',null).catch(()=>{});
   drafts=[];document.dispatchEvent(new Event(wrong?'desk-notebook-home':'desk-practice-home'));
   showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题');if(pending)advance80(pending);
-  else {
+  if(rows[0].set52)$('#content').prepend(action160('paperMap180',L160('按本卷整理考点','Map this paper'),rows[0].set52.id));
+  if(!pending){
    const view=action160('added160',L160('查看新增','View added')+' · '+rows.length);
    $('#content').prepend(view);
    acts.added160=()=>{if(wrong)window.openNote160(rows[0].id);else if(rows[0].set52)acts.openSet52(rows[0].set52.id);else run60(rows)}

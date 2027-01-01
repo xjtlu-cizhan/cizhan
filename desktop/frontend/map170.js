@@ -229,11 +229,52 @@ function exportImage(m,g,relations,png){
  img.onerror=()=>{URL.revokeObjectURL(url);note(T('图片生成失败，请导出 SVG','Try exporting SVG'))};img.src=url
 }
 let current=null;
+let undoTags180;
+function organizePaper180(id){
+ const qs=members52(id).filter(q=>!q.referenceOnly);
+ if(!qs.length)return note(T('本卷没有可练习题','No practice items'));
+ const missing=qs.filter(q=>!q.knowledge?.some(t=>t.trim()));
+ const linked=new Set(nodesD().flatMap(n=>(n.questions||[])));
+ const eligible=qs.filter(q=>!missing.includes(q)||linked.has(q.id));
+ const previous=undoTags180?.id===id?undoTags180:null;
+ panel(T('按本卷整理考点','Map this paper'),titleD(qs[0].set52.name)+
+  hint(T('仅本卷 ','This paper ')+qs.length+T(' 题 · 已标 ',' · tagged ')+(qs.length-missing.length)+T(' · 缺考点 ',' · untagged ')+missing.length+T(' · 可关联 ',' · linkable ')+eligible.length)+
+  hint(T('全库 ','Bank ')+qD().length+T(' 题。题图、来源与原有考点不变。',' questions. Preserves images, sources and existing tags.'))+
+  row(primary('previewPaper180',T('仅本卷 · 整理','Map this paper')),xn('openPaperMap180',T('跳过补标','Skip tagging')),xn('map110',T('全库地图','Whole bank')))+
+  (previous?xn('undoTags180',T('撤销补标','Undo tagging')):'')+
+  (missing.length?fieldD('tag180',T('给勾选题目补充考点','Tag selected questions'))+row(xn('selectTags180',T('全选 / 取消','Toggle all')),xn('applyTags180',T('批量补标','Add tags')))+
+   missing.map((q,i)=>boxD(checkD('missing180_'+i,'#'+(q.number60||qs.indexOf(q)+1)+' · '+(q.stem||q.type)),images52(bankImages(q).slice(0,1)))).join(''):'')+
+  xn('manage60',T('返回试卷','Back to paper'),id),'paperMap180');
+ const inputs=missing.map((q,i)=>$('#missing180_'+i));
+ acts.selectTags180=()=>{const on=inputs.some(b=>!b.checked);for(const b of inputs)b.checked=on};
+ acts.applyTags180=()=>{
+  const tags=set(valD('tag180').split(/[,，、]/).map(t=>t.trim()).filter(Boolean));
+  const before=new Map(missing.filter((q,i)=>inputs[i].checked).map(q=>[q.id,q.knowledge]));
+  if(!tags.length||!before.size)return note(T('请填写考点并勾选题目','Enter a tag and select questions'));
+  if(storeData(d=>{
+   for(const q of d.questions)if(before.has(q.id)){
+    if(!inPaper(q,id)||JSON.stringify(q.knowledge)!==JSON.stringify(before.get(q.id)))throw Error('stale');
+    q.knowledge=tags.slice()
+   }
+  })){undoTags180={id,before,tags};render();organizePaper180(id)}
+ };
+ acts.undoTags180=()=>{
+  if(previous&&storeData(d=>{
+   for(const q of d.questions)if(previous.before.has(q.id)){
+    if(JSON.stringify(q.knowledge)!==JSON.stringify(previous.tags))throw Error('stale');
+    q.knowledge=previous.before.get(q.id)
+   }
+  })){undoTags180=null;render();organizePaper180(id)}
+ };
+ acts.openPaperMap180=()=>openMap('',id);
+ acts.previewPaper180=()=>openMap('',id).bank()
+}
+acts.paperMap180=organizePaper180;
 function openMap(wanted='',paper='',resume=null){
  if(mode==='map110'&&current){current.select(wanted||current.id);return current}
  const pref=resume||get(keyView,{}),history=[],future=[],abort=new AbortController();
  let m=model(nodesD(),paper),view=['map','tree','list'].includes(pref.view)?pref.view:'map',
-  active=m.by.has(wanted)?wanted:m.by.has(pref.id)?pref.id:m.ordered[0]||'',
+  active=m.by.has(wanted)?wanted:paper?m.ordered.find(k=>m.info.get(k).ids.size)||'':m.by.has(pref.id)?pref.id:m.ordered[0]||'',
   focus='',fold=new Set(refs(pref.fold)),relations=pref.relations!==false,
   filter='all',query='',matches=[],g,z=1,tx=0,ty=0,base=JSON.stringify(nodesD()),
   linkFrom='',sheet=null,saveSheet=null,expanded=!!wanted,cardLimit=6;
@@ -318,7 +359,7 @@ function openMap(wanted='',paper='',resume=null){
   return new Set(matches)
  }
  function drawChips(){
-  chips.innerHTML=(paper?btn('bank',T('仅本卷 · ','Paper · ')+m.questions.size):'')+(query&&!matches.length?xn('tools180',T('改搜功能','Find tools'),query)+xn('content180',T('改搜内容','Find content'),query):'')+(focus?btn('unfocus',T('全部分支','All branches'),'map'):'')+
+  chips.innerHTML=(paper?xn('paperMap180',T('本卷 · ','Paper · ')+m.questions.size,paper):'')+(query&&!matches.length?xn('tools180',T('改搜功能','Find tools'),query)+xn('content180',T('改搜内容','Find content'),query):'')+(focus?btn('unfocus',T('全部分支','All branches'),'map'):'')+
    (linkFrom?btn('cancelLink',T('点选前置节点 · 取消','Pick prerequisite · Cancel'),'close'):'')+
    (query||filter!=='all'?btn('match',matches.length?T('下一项','Next')+' · '+matches.length:T('无匹配','No matches'),'arrow','','',matches.length?'':'disabled')+btn('clear',T('清除筛选','Clear filter'),'close','','symbol'):'')
  }
@@ -496,7 +537,7 @@ function openMap(wanted='',paper='',resume=null){
    if(seen.has(k))duplicates.push(hint(seen.get(k).name+' + '+n.name+' · '+n.match170));
    else seen.set(k,n)
   }
-  const proceed=()=>preview(bank(m),T('从题库整理','From bank'));
+  const proceed=()=>preview(bank(m),paper?T('仅本卷 · ','Paper · ')+m.questions.size:T('从题库整理','From bank'));
   if(!duplicates.length)return proceed();
   overlay(T('同源合并预览','Duplicate preview'),duplicates.join('')+hint(T('仅预览。两个节点的笔记、公式和前置关系均保留。','Preview only. Both nodes retain notes, formulas and prerequisites.'))+btn('apply',T('查看新增项','Preview additions')),proceed)
  }
@@ -643,7 +684,7 @@ function openMap(wanted='',paper='',resume=null){
    case 'train':case 'errors':{
     const f=m.info.get(active);start([...(a==='errors'?f.wrong:f.ids)].map(k=>m.questions.get(k)),a==='errors');break
    }
-   case 'trend':return acts.map60();
+   case 'trend':return paper?acts.history60(paper):acts.map60();
    case 'ai':return acts.ai130('map');
    case 'manual':return acts.manual170();
    case 'help':return overlay(T('地图操作','Map controls'),[

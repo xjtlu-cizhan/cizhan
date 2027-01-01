@@ -174,7 +174,7 @@ acts.detail110=(id,button,scope171)=>{
  const allLogs=logsD(id),e=evidence110(allLogs),next=q.notebookReviews?.at(-1)?.day,keys=new Set(topics(q));
  const node=scope171?.node,bank=qD().filter(x=>x.id!==id);
  const related=bank.filter(x=>x.subject===q.subject&&(node?scope171.ids.has(x.id)&&(!node.chapter170||x.chapter===node.chapter170)&&matchesTopic170({...node,questions:[]},x):topics(x).some(t=>keys.has(t))));
- const extras=bank.filter(x=>!related.includes(x)&&(x.variant110===id||q.variant110===x.id||node?.questions?.includes(x.id)&&scope171.ids.has(x.id)));
+ const extras=bank.filter(x=>(!scope171?.view?.paper||inPaper(x,scope171.view.paper))&&!related.includes(x)&&(x.variant110===id||q.variant110===x.id||node?.questions?.includes(x.id)&&scope171.ids.has(x.id)));
  const wrong=new Set(state.attempts.filter(x=>x.result==='wrong').map(x=>x.questionId));
  const transfer=e.scored.length>=2&&e.scored.slice(-2).every(a=>a.result==='correct');
  const sample=set([allLogs[0],allLogs[1],allLogs.at(-1)]).filter(Boolean);
