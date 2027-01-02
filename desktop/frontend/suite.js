@@ -693,14 +693,91 @@ function editor(title='确认录入'){
   $('[data-x=saveItems]',dlg).textContent=($('#toNotes').checked?'存入错题本':'存入题库')+' · '+n+' 题';
   $('[data-set-name]',dlg).closest('label').hidden=$('[data-set-mode]',dlg).value!=='+'
  };
+ $('.xbody',dlg).addEventListener('input',e=>{
+  if(!e.target.closest('#duplicates181'))$('#duplicates181',dlg)?.remove()
+ });
  $('.xbody',dlg).addEventListener('change',refresh);refresh();
  for(const box of all('#batch [data-item]'))bindItem52(box);draftEvents80();sortableBatch();checks180(drafts)
 }
 acts.split=()=>{if(!ensureText())return;drafts=parseItems(docText);attachToNotes=false;editor('拆分结果 · '+drafts.length+' 题')};
 acts.editQ=()=>{subjectIndex=$('#practiceSubject')?.value||$('[data-nb-sub]')?.value||'';attachToNotes=!!$('.nb-page');drafts=[{stem:''}];editor('手工录题')};
 function signature(q){return q.images?.length?'i'+wordHash(q.images.join('|')):'t'+norm(q.stem)+norm((q.options||[]).map(o=>o.text).join('|'))}
+// Keep conflicts in the editor so going back never discards a draft.
+function resolveImports181(inputs,group){
+ const existing=new Map(),rows=[],actions=[];
+ for(const q of state.questions)if(live50(q)){
+  const sig=signature(q);
+  if(!existing.has(sig))existing.set(sig,[]);
+  existing.get(sig).push(q)
+ }
+ const conflicts=[];
+ for(const [index,q] of inputs.entries()){
+  const sig=signature(q),matches=existing.get(sig)||[];
+  const prior=matches.find(v=>v.subject===q.subject)||matches[0];
+  if(!prior){
+   existing.set(sig,[q]);
+   rows.push(q);actions.push({q});continue
+  }
+  const saved=state.questions.includes(prior);
+  const token=JSON.stringify([index,saved?prior.id:'batch',sig,q.answer,q.explanation,q.status]);
+  const select=$('[data-duplicate181="'+index+'"]',dlg);
+  const choice=select?.dataset.token===token?select.value:'reuse';
+  conflicts.push({index,prior,q,token,choice,saved});
+  if(choice==='version'){rows.push(q);actions.push({q});continue}
+  if(!rows.includes(prior))rows.push(prior);
+  actions.push({prior,q,fill:choice==='fill'})
+ }
+ if(conflicts.length&&!$('#duplicates181',dlg)?.dataset.confirmed){
+  $('#duplicates181',dlg)?.remove();
+  const panel=document.createElement('section');panel.id='duplicates181';panel.className='xbox';
+  const describe=q=>hint(q.subject+' · '+q.stem.slice(0,160)+' · '+q.status+' · 答案 '+(q.answer?.join('、')||'无')+' · 解析 '+(q.explanation?.slice(0,100)||'无'));
+  panel.innerHTML=titleD('发现 '+conflicts.length+' 道相似题')+hint('保留原题会沿用已有答案、笔迹和作答。不同版本将另存为新题。')+
+   conflicts.map(({index,prior,q,saved})=>boxD(titleD('第 '+(index+1)+' 题 · '+(saved?'已有题目':'本批前题')),describe(prior),
+    titleD('本次导入'),describe(q),'<label>处理方式<select data-duplicate181="'+index+'"><option value="reuse">保留已有题'+(group?'并加入本卷':'')+'</option><option value="fill">只补充缺失解析</option><option value="version">保留不同版本</option></select></label>')).join('')+
+   row(primary('confirmImport181','确认处理并入库'),xn('cancelImport181','继续编辑'));
+  $('#batch').before(panel);
+  for(const {index,token,choice} of conflicts){
+   const field=$('[data-duplicate181="'+index+'"]',panel);
+   field.dataset.token=token;field.value=choice
+  }
+  acts.cancelImport181=()=>panel.remove();
+  acts.confirmImport181=()=>{
+   panel.dataset.confirmed='1';
+   try{acts.saveItems()}finally{delete panel.dataset.confirmed}
+  };
+  panel.scrollIntoView({block:'start'});return
+ }
+ if(conflicts.some(({index,token})=>$('[data-duplicate181="'+index+'"]',dlg)?.dataset.token!==token)){
+  $('#duplicates181',dlg)?.remove();return note('题目已变化，请重新保存核对。')
+ }
+ const added=actions.filter(a=>!a.prior).length;
+ const offset=group?members52(group.id).length:0;
+ function apply(d,wrong){
+  const bank=new Map(d.questions.map(q=>[q.id,q])),order=new Map(rows.map((q,i)=>[q.id,offset+i]));
+  for(const {q,prior,fill} of actions){
+   if(!prior){
+    infer60(q);if(group)q.order60=order.get(q.id);
+    d.questions.push(q);bank.set(q.id,q);continue
+   }
+   const target=bank.get(prior.id);
+   if(group&&!inPaper(target,group.id)){
+    const meta={...group,number171:q.number60,score110:q.points60||prior.points60||1};
+    linkPaper(target,meta,order.get(prior.id))
+   }
+   if(fill){
+    if(!target.explanation?.trim())target.explanation=q.explanation;
+    if(!target.answerImages?.length)target.answerImages=q.answerImages
+   }
+  }
+  if(wrong)for(const q of rows)if(!d.attempts.some(a=>a.questionId===q.id&&wasWrongAttempt(a))){
+   d.attempts.push({id:uid(),questionId:q.id,answer:[],result:'wrong',manual:true,at:now()})
+  }
+ }
+ return {rows,added,apply}
+}
 acts.saveItems=()=>{
- const set52=window.deskSets.read(dlg),rows=[],seen=new Set(state.questions.map(signature));let skipped=0;
+ if(mode!=='items')return;
+ const set52=window.deskSets.read(dlg),inputs=[];
  const sub=$('#xsubject').value,wrong=$('#toNotes').checked,project=$('#xproject').value.trim();
  for(const box of all('#batch [data-item]')){
   if(!$('[data-use]',box).checked)continue;
@@ -716,22 +793,22 @@ acts.saveItems=()=>{
    if(!val('num70'))return note('请填写第 '+(i+1)+' 题的配对题号')
   }
   if(!Number.isInteger(q.number60)||q.number60<1||q.number60>999||q.points60!=null&&(!Number.isInteger(q.points60)||q.points60<1||q.points60>999))return note('请核对第 '+(i+1)+' 题题号、分值，应为 1 至 999 的整数');
-  const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
+  inputs.push(q)
  }
- if(!rows.length)return note(skipped?'题目已存在，未重复添加。可检查回收站或合并已有题目。':'至少选择一道题');
- if(mode!=='items')return;
- if(storeData(d=>{
-   for(const q of rows)infer60(q);d.questions.push(...rows);if(wrong)for(const q of rows)d.attempts.push({id:uid(),questionId:q.id,answer:[],result:'wrong',manual:true,at:now()})
- })){
+ if(!inputs.length)return note('至少选择一道题');
+ const result=resolveImports181(inputs,set52);
+ if(!result)return;
+ const {rows,added,apply}=result;
+ if(storeData(d=>apply(d,wrong))){
   if($('.pdfChecks180',dlg))try{put('intake181',{sub,wrong})}catch{}
   const pending=$('#batch').dataset.pending;clearTimeout(timer80);work80('draft',null).catch(()=>{});
   drafts=[];document.dispatchEvent(new Event(wrong?'desk-notebook-home':'desk-practice-home'));
-  showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题');if(pending)advance80(pending);
-  if(rows[0].set52)$('#content').prepend(action160('paperMap180',L160('按本卷整理考点','Map this paper'),rows[0].set52.id));
+  showIn(wrong?'notes':'practice');toast('新增 '+added+' 题，沿用 '+(rows.length-added)+' 题');if(pending)advance80(pending);
+  if(set52)$('#content').prepend(action160('paperMap180',L160('按本卷整理考点','Map this paper'),set52.id));
   if(!pending){
-   const view=action160('added160',L160('查看新增','View added')+' · '+rows.length);
+   const view=action160('added160',L160('查看入库题目','View questions')+' · '+rows.length);
    $('#content').prepend(view);
-   acts.added160=()=>{if(wrong)window.openNote160(rows[0].id);else if(rows[0].set52)acts.openSet52(rows[0].set52.id);else run60(rows)}
+   acts.added160=()=>{if(wrong)window.openNote160(rows[0].id);else if(set52)acts.openSet52(set52.id);else run60(rows.map(q=>queryQ(q.id)))}
   }
  }
 };

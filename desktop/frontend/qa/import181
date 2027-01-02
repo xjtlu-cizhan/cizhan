@@ -1,0 +1,39 @@
+page.set_default_timeout(45000)
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(anchor,'window.qa={acts,members52};'+anchor)
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+page.reload();page.wait_for_selector('.xplan')
+seed()
+ev("""commitStudy(d=>{
+ d.questions=d.questions.slice(1,2);const q=d.questions[0];q.explanation='';q.set52={id:'past',name:'Previous'};
+ d.inkPages=[{id:'ink',questionId:q.id,kind:'答题',pages:[[[1,2]]]}];
+ d.questionDrafts={q1:{text:'old',answer:['A']}}
+});render()""")
+snapshot=ev('[state.attempts,state.inkPages,state.questionDrafts]')
+def prepare():
+ ev("qa.acts.editQ()")
+ page.select_option('[data-set-mode]','+')
+ page.fill('[data-set-name]','New')
+ page.fill('[data-stem]',ev('state.questions[0].stem'))
+ page.fill('[data-opts]',ev("state.questions[0].options.map(o=>o.text).join('\\n')"))
+ page.fill('[data-ans]','A')
+ page.check('[data-verified]')
+ click('[data-item] details summary')
+ page.fill('[data-exp]','New solution')
+ x('saveItems')
+ assert page.is_visible('#duplicates181')
+ assert page.input_value('[data-duplicate181]')=='reuse'
+prepare()
+x('cancelImport181')
+assert ev('state.questions.length')==1
+x('saveItems');x('confirmImport181')
+assert ev("state.questions.length===1&&state.questions[0].answer[0]==='B'&&!state.questions[0].explanation&&state.questions[0].papers100.length===1")
+prepare();page.select_option('[data-duplicate181]','fill');x('confirmImport181')
+assert ev("state.questions.length===1&&state.questions[0].explanation==='New solution'&&state.questions[0].answer[0]==='B'")
+prepare();page.select_option('[data-duplicate181]','version');x('confirmImport181')
+page.wait_for_function('!deskDB.pending');page.reload();page.wait_for_selector('.xplan')
+assert ev("state.questions.map(q=>q.answer[0])")==['B','A']
+assert ev('[state.attempts,state.inkPages,state.questionDrafts]')==snapshot
+assert ev("qa.members52('past')[0].id==='q1'")
+print('PASS cancel, reuse, supplement, new version, saved original answer, attempts, ink, draft and membership')
