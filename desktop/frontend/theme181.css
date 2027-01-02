@@ -39,3 +39,14 @@ body.desk36 #sx.sx-map110 .km-btn.solid:hover,body.desk36 button.primary:not(:di
 body.desk36 :is(button:not(:disabled,.primary,.active,.selected),#activeQuestion .option):hover{background-color:var(--mint);border-color:var(--pine)}
 body.desk36 #activeQuestion .option:has(input:checked){background:var(--mint);border-color:var(--pine)}
 body.desk36 .nb-page article [data-review-mistake]{background:var(--mint)}
+/* Outcome colours are constant across accents, including the dark high-specificity rules. */
+body.desk36 :is(.cd-mark [data-result=correct],.nb-rates button:last-child,.word-options .word-correct,.word-feedback[data-grade=correct]),
+body.desk36 #sx .xanswers .result70.correct{background:#e1f6ea!important;color:#07634b!important}
+body.desk36 :is(.cd-mark [data-result=wrong],.nb-rates button:first-child,.word-options .word-wrong),
+body.desk36 #sx .xanswers .result70.wrong{background:#ffebeb!important;color:#962c32!important}
+body.desk36 #sx .xanswers .result70.pending{background:#fff0d9!important;color:#8b4108!important}
+body.desk36.xnight :is(.cd-mark [data-result=correct],.nb-rates button:last-child,.word-options .word-correct,.word-feedback[data-grade=correct]),
+body.desk36.xnight #sx .xanswers .result70.correct{background:#174738!important;color:#88e6cc!important}
+body.desk36.xnight :is(.cd-mark [data-result=wrong],.nb-rates button:first-child,.word-options .word-wrong),
+body.desk36.xnight #sx .xanswers .result70.wrong{background:#55292d!important;color:#ffbfc5!important}
+body.desk36.xnight #sx .xanswers .result70.pending{background:#503918!important;color:#ffda95!important}

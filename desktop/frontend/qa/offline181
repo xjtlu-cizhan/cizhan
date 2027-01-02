@@ -1,0 +1,32 @@
+# Boot the self-contained HTML without network, exercise status colours in the real report.
+page.set_default_timeout(45000)
+html=Path('desktop/dist/index.html').read_bytes()
+page.route('**/*',lambda r:r.fulfill(body=html,content_type='text/html') if r.request.url==app_url else r.abort('internetdisconnected'))
+page.context.set_offline(True)
+page.reload()
+page.wait_for_selector('.xplan')
+seed()
+ev("""commitStudy(d=>{
+ d.attempts=['correct','wrong','ungraded'].map((result,i)=>({id:'a'+i,questionId:'q'+i,roundId:'test',result,answer:['B'],at:Date.now()}));
+ d.mockReports=[{id:'test',at:Date.now(),ids:['a0','a1','a2'],points:[1,1,1],elapsed:1000,title:'Test'}]
+})""")
+page.wait_for_function('!deskDB.pending')
+for dark in [False,True]:
+ old=None
+ for color in ['FF0000','00FF00','000000','FFFFFF']:
+  ev("""([theme,customAccent])=>localStorage.setItem('desk40.ui',JSON.stringify({theme,customAccent,accent:'自定义',size:'特大'}))""",['深色' if dark else '浅色',color])
+  page.reload();page.wait_for_selector('.xplan')
+  assert ev("document.body.classList.contains('xlarge')")
+  assert ev("document.body.style.getPropertyValue('--accent-raw')")=='#'+color
+  ev("""()=>{const b=document.createElement('button');b.dataset.x='report';b.dataset.id='test';document.body.append(b);b.click();b.remove()}""")
+  page.wait_for_selector('.result70')
+  vals=ev("[...document.querySelectorAll('button.result70')].map(el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor])")
+  assert len(set(x[1] for x in vals))==3,vals
+  assert old is None or old==vals,vals
+  old=vals
+  assert 'NaN' not in page.inner_text('#sx')
+  assert ev("document.querySelector('#sx').scrollWidth<=document.querySelector('#sx').clientWidth+2")
+  if os.getenv('DESK_SHOTS') and color=='FF0000':
+   page.locator('button.result70').first.scroll_into_view_if_needed()
+   page.screenshot(path=os.environ['DESK_SHOTS']+'/outcome-'+str(dark)+'-'+sys.argv[1]+'.png')
+print('PASS offline reload, large font, light/dark red green black white, distinct and stable outcomes')

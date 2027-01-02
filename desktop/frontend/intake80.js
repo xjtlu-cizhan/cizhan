@@ -175,7 +175,7 @@ function match80(group,ans){
  }
  for(const q of group.items){
   const n=q.number60,entry=key[n];
-  q.pair180={key,original:n};
+  q.pair180={key,original:n};q.keyNumber181=n;
   if(!entry||count.get(n)>1||entry.duplicate)continue;
   const candidate=candidate181(entry,q.options?.length);
   if(candidate)q.answer=candidate;
@@ -201,7 +201,7 @@ function pdfIssues180(items){
   if(key?!key[n]:pair?.missing)reasons.push('未匹配答案');
   if(o.endPage>o.page)reasons.push('跨页，请核对题尾');
   if(pair&&!key)reasons.push('旧配对，请重新核对');
-  if(q.changed181)reasons.push('配对已变更');
+  if(q.changed181&&!q.checked181)reasons.push('配对已变更');
   if(reasons.length)issues.push({i,reasons})
  });
  return issues
@@ -231,7 +231,7 @@ function checks180(items){
   checkpoint80()
  }
  function navigate(dir){
-  if(!todo.length)return;
+  if(!todo.length)return note('已完成所选题目的核对');
   const pos=todo.indexOf(current);
   if(pos!==-1)return jump(todo[(pos+dir+todo.length)%todo.length]);
   const order=dir>0?todo:todo.slice().reverse();
@@ -263,7 +263,7 @@ function checks180(items){
     (verified?' · 已核对':row.use?' · 待核对':' · 已跳过'))+
     (pair||q.changed181?hint('原答案 '+original+' · 候选 '+(entry?.duplicate?entry.choices.join(' / '):suggested||'无')):'')+
     (reasons.length?hint(reasons.join(' / ')):'')+
-    (suggested&&!entry.duplicate&&!conflict&&!q.manual181&&q.changed181?xn('useKey181','填入候选 '+suggested,i):'')
+    (suggested&&!entry.duplicate&&!conflict&&!q.manual181&&!verified&&!$('[data-ans]',box).value?xn('useKey181','填入候选 '+suggested,i):'')
   });
   todo.sort((a,b)=>Number(!!items[a].later181)-Number(!!items[b].later181));
   const extras=Object.keys(key||{}).filter(n=>!numbers.has(+n));
@@ -281,14 +281,17 @@ function checks180(items){
  }
  function edit(e){
   const b=e.target.closest('[data-item]');if(!b)return;
-  const q=items[+b.dataset.item];if(!q.origin60?.id){draw();return}
+  const q=items[+b.dataset.item];
+  if(!q.origin60?.id){if(e.target.matches('[data-use]'))draw();return}
+  if(!e.target.matches('[data-use],[data-ans],[data-opts],[data-num70],[data-verified],[data-stem]'))return;
   const num=$('[data-num70]',b).value,opts=$('[data-opts]',b).value,ans=$('[data-ans]',b);
   if(e.type==='input'&&e.target===ans)q.manual181=true;
   if(q.num181!==num||q.opts181!==opts){
    q.changed181=true;q.num181=num;q.opts181=opts;
    if(!q.manual181){q.old181 ||= ans.value;ans.value=''}
    const exp=$('[data-exp]',b);
-   if(q.pair180&&exp.value===q.pair180.key?.[q.pair180.original]?.explanation)exp.value='';
+   if(q.pair180&&exp.value===q.pair180.key?.[q.keyNumber181]?.explanation)exp.value='';
+   delete q.keyNumber181;
    q.answerImages=[];$('[data-key-images]',b)?.remove()
   }
   if(e.target.matches('[data-verified]')&&e.target.checked&&ans.value.trim()){
@@ -301,11 +304,17 @@ function checks180(items){
   if(!entry||entry.duplicate||q.manual181||q.conflict181)return;
   $('[data-ans]',b).value=candidate181(entry,$('[data-opts]',b).value.trim());
   $('[data-exp]',b).value ||= entry.explanation||'';
+  q.keyNumber181=+$('[data-num70]',b).value;
   q.answerImages=entry.images||[];delete q.checked181;
+  $('[data-key-images]',b)?.remove();
+  if(q.answerImages.length)$('[data-verified]',b).closest('label').insertAdjacentHTML('afterend',
+   '<details data-key-images><summary>查看配对解析图</summary>'+images52(q.answerImages)+'</details>');
   draw();checkpoint80()
  };
  boxes().forEach((b,i)=>{
   const q=items[i];if(!q.origin60?.id)return;
+  // Old drafts do not record answer provenance. Preserve the text and require fresh confirmation.
+  if(q.original181==null&&!q.pair180?.key&&q.answer&&q.use!=null)q.manual181=true;
   q.original181??=q.pair180?.original||q.number60||i+1;
   q.num181=$('[data-num70]',b).value;q.opts181=$('[data-opts]',b).value;
   const field=$('[data-num70]',b).closest('label');
@@ -321,6 +330,9 @@ function checks180(items){
  const reveal=async(i,page)=>{
   const box=boxes()[i],q=items[i],o=q.origin60;
   $('.original180',dlg)?.remove();
+  $('.step181',dlg)?.remove();
+  $('[data-verified]',box).closest('label').insertAdjacentHTML('afterend',
+   '<div class="step181">'+row(xn('prev181','上一处'),primary('next181','核对下一处'),xn('later181','稍后处理'))+'</div>');
   const preview=document.createElement('section');preview.className='original180';
   $('[data-compare181]',box).after(preview);
   preview.innerHTML=titleD(o.name+' · P'+page+' · #'+$('[data-num70]',box).value)+
@@ -394,7 +406,9 @@ acts.join80=i=>{
  const d=readDraft80(),q=d.rows[+i],v=d.rows[+i+1];if(!v)return note('没有下一题');
  if(!confirm('将下一题的文字和图片接入本题？请重新检查答案。'))return;
  q.stem+='\n'+v.stem;q.options.push(...v.options.filter(Boolean));q.original100=[...q.original100||[],...v.original100||[]];q.extra70=[...q.extra70||[],v.image,...v.extra70||[]].filter(Boolean);
- if(!q.image)q.image=q.extra70.shift();if(!q.manual181&&v.manual181){q.answer=v.answer;q.manual181=true}
+ if(!q.image)q.image=q.extra70.shift();
+ if(!q.origin60?.id)q.answer=[q.answer,v.answer].filter(Boolean).join(' ');
+ else if(!q.manual181&&v.manual181){q.answer=v.answer;q.manual181=true}
  else if(q.manual181&&v.manual181)q.answer=[q.answer,v.answer].join(' ');
  else if(!q.manual181){q.old181=q.answer;q.answer=''}
  q.changed181=true;delete q.checked181;q.explanation+='\n'+v.explanation;q.answerImages=[...q.answerImages||[],...v.answerImages||[]];q.verified=false;
@@ -412,7 +426,7 @@ acts.divide80=async i=>{
  }else if(!pos||pos>=q.stem.length)return note('请将光标放在题干要拆分的位置');
  if(pos){v.stem=q.stem.slice(pos);q.stem=q.stem.slice(0,pos)}
  q.changed181=true;delete q.checked181;
- if(!q.manual181){q.old181=q.answer;q.answer=''}
+ if(q.origin60?.id&&!q.manual181){q.old181=q.answer;q.answer=''}
  Object.assign(v,{pair180:q.pair180,original181:q.original181,changed181:true});
  if(q.image){q.crops180=1;v.crops180=1+(v.extra70?.length||0)}
  q.verified=false;d.rows.splice(+i+1,0,v);restoreEdit80(d);checkpoint80();note('请核对题干、选项和原题号')

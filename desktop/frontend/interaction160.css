@@ -223,3 +223,5 @@ body.desk36 #sx .pdfChecks180 details button{display:block;margin:6px 0}
  body.desk36 #sx .search181{gap:4px}
  body.desk36 #sx .search181>button{padding-inline:6px;font-size:14px;min-height:44px}
 }
+
+body.desk36 #sx.sx-result .itemSummary181{min-width:0;flex:1 1 auto;white-space:normal;overflow-wrap:anywhere}

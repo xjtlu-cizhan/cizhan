@@ -1,0 +1,49 @@
+# DESK_V180_HTML must point to the original v1.8.0 build from 9e0c2d9.
+page.set_default_timeout(50000)
+page.on('dialog',lambda d:d.accept())
+old=Path(os.environ['DESK_V180_HTML']).read_bytes()
+page.route(app_url,lambda r:r.fulfill(body=old,content_type='text/html'))
+def reload():
+ page.reload();page.wait_for_selector('.xplan')
+reload();seed()
+ev("""localStorage.setItem('desk40.ui',JSON.stringify({accent:'靛蓝',theme:'深色',size:'特大',swipe:false}));
+commitStudy(d=>{
+ const at=Date.now(),q=d.questions[1];
+ q.notebookReviews=[{at,source:'manual',rating:'手动改期'},{at,source:'retest150',rating:'回测'},{at,source:'答题',rating:'L1'}];
+ Object.assign(d.attempts[0],{at,source:'mistakes',roundId:'past'});
+ d.attempts.push({id:'b',questionId:q.id,roundId:'today',at,source:'mistakes',result:'correct',answer:['B']});
+ d.attempts.push({id:'c',questionId:q.id,roundId:'yesterday',at:at-86400000,source:'mistakes',result:'correct',answer:['B']});
+ d.parked180=[{practice:{...initialPractice(),round:{id:'old',index:0,ids:['q1']}},drafts:{q1:{answer:['C'],text:'prior'}}}];
+})""")
+page.wait_for_function('!deskDB.pending')
+get_old='[state.questions[1].notebookReviews,state.attempts,state.parked180]'
+before=ev(get_old)
+page.unroute(app_url)
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(anchor,"window.qa={acts,daily,progress,day};"+anchor)
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+reload()
+assert ev(get_old)==before
+counts="[qa.progress().v[3],qa.daily().get(qa.day(Date.now()-86400000))[3]]"
+assert ev(counts)==[2,1]
+assert ev("document.body.classList.contains('xnight')&&document.body.classList.contains('xlarge')")
+ev("qa.acts.prefs()")
+assert page.input_value('#a181Hex')=='#4C57B9'
+page.fill('#a181Hex','ff0000');page.keyboard.press('Escape');page.wait_for_selector('#sx[open]',state='detached')
+assert ev("document.body.style.getPropertyValue('--accent-raw')")=='#4C57B9'
+ev("qa.acts.privacy()")
+with page.expect_download() as dl:x('backup')
+raw=dl.value.path().read_bytes()
+page=b.new_page(viewport=dict(width=int(sys.argv[1]),height=842),locale='zh-CN')
+page.on('pageerror',err);page.on('dialog',lambda d:d.accept());page.set_default_timeout(45000)
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+page.goto(app_url);page.wait_for_selector('.xplan');ev=page.evaluate
+ev("qa.acts.privacy()")
+with page.expect_file_chooser() as fc:x('restore')
+fc.value.set_files([dict(name='saved.json',mimeType='application/json',buffer=raw)])
+page.wait_for_function('state.attempts.length===3&&!deskDB.pending')
+reload()
+assert ev(counts)==[2,1]
+assert ev('state.attempts.map(a=>a.result)')==['wrong','correct','correct']
+print('PASS original 1.8 snapshot, old ratings, schedule exclusion, dark large preferences, cancel, clean restore')
