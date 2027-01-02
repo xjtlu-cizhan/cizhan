@@ -20,6 +20,30 @@ function result150(id){
   return [{a,q,i,max,got:earned80(a,max),kind:category150(a),anchor:src?.anchors?.[i]?.[0]||q?.origin60?.page}]
  })
 }
+function followDetail181(follow,rows){
+ const original=result150(follow.source);
+ const items=original.filter(r=>[0,1,3,4].includes(r.kind)||follow.links181?.some(l=>l.index===r.i));
+ const links=follow.links181||[];
+ const labels=stateNames150();
+ const status=list=>list.length?list.map(r=>'#'+(r.i+1)+' '+labels[r.kind]).join('、'):trD('尚未验证','Not tested');
+ return '<details class="follow181"><summary>'+trD('原题与换题对应','Original and transfer results')+'</summary>'+
+  (items.map(r=>{
+   const matched=rows.filter(v=>links.some(l=>l.index===r.i&&l.source===r.a.questionId&&l.id===v.a.questionId));
+   const retry=rows.filter(v=>v.a.questionId===r.a.questionId&&follow.original.includes(v.a.questionId));
+   const transfer=matched.filter(v=>v.a.questionId!==r.a.questionId);
+   return boxD(titleD(trD('原卷第 ','Original #')+(r.i+1)+trD(' 题 · ',' · ')+labels[r.kind]),
+    hint((r.a.reasons150||[]).filter(Boolean).join(' / ')||labels[r.kind]),
+    hint(trD('原题重练 ','Retry ')+status(retry)),hint(trD('换题 ','Transfer ')+status(transfer)),
+    xn('origin181',trD('查看原题','View original'),JSON.stringify([follow.source,r.i])))
+  }).join('')||hint(trD('未找到原报告','Original report unavailable')))+'</details>'
+}
+acts.origin181=key=>{
+ const [id,i]=JSON.parse(key);
+ if(!result150(id).some(r=>r.i===i))return note(trD('未找到原题','Original unavailable'));
+ acts.inspect150(JSON.stringify([id,-1,null,i]));
+ const open=$('article details[open]',dlg);
+ open?.closest('article').scrollIntoView({block:'start'})
+};
 function summary150(id){
  const T=trD,rows=result150(id),m=listD('mockReports').find(m=>m.id===id);
  if(!rows.length)return '';
@@ -27,17 +51,27 @@ function summary150(id){
  for(const {q,a,kind,max,got} of rows)if([0,4].includes(kind)&&q&&a.errorClass150!=='word'){
   const name=topics(q)[0];loss.set(name,(loss.get(name)||0)+max-got)
  }
- const plan=candidates150(id,10,new Set(),2);
+ const full=rows.every(r=>r.kind===5&&r.got===r.max),follow=m?.follow150;
  const top=[...loss].sort((a,b)=>b[1]-a[1]).slice(0,3);
- const stat=original=>{const group=rows.filter(r=>m.follow150.original.includes(r.a.questionId)===original&&gradedD(r.a));return group.filter(r=>r.a.result==='correct').length+'/'+group.length};
- return '<section class="summary150">'+titleD(sum80(rows.map(r=>r.got))+' / '+sum80(rows.map(r=>r.max))+' · '+T('待评 ','Pending ')+count(2))+
- (m?.follow150?hint(T('原题改对 ','Corrected ')+stat(true)+T('　换题也做对 ','　Transfer ')+stat(false)+T(' · 待自评 ',' · Pending ')+count(2))+hint(m.follow150.label||'')+xn('backReport150',T('返回原报告','Original report'),m.follow150.source)+xn('retest150',T('将未通过项加入复习','Schedule retest'),id):'')+
- (count(2)?primary('inspect150',T('去自评','Self-check'),JSON.stringify([id,2])):'')+
- (plan.chosen.length?hint(T('推荐 ','Recommended ')+plan.chosen.length+T(' 题 · 约 ',' items · about ')+(10-plan.remaining)+' min'):hint(T('暂无可补练的已确认题目，可查看原题或先完成自评。','No eligible confirmed questions. Review or grade pending items.')))+
- row(...stateNames150().map((name,i)=>xn('inspect150',name+' '+count(i),JSON.stringify([id,i]))))+
- (count(2)?hint(T('先自评待评题，空白和待评未计入错误。','Grade pending items first. Blanks and pending items are separate.')):'')+
- (top.length?row(...top.map(([topic,n])=>xn('inspect150',topic+' −'+n,JSON.stringify([id,-1,topic])))):'')+
- row(plan.chosen.length?(count(2)?xn:primary)('remedy150',T('按失分补练','Practice losses'),id):xn('remedy150',T('调整补练时间','Change duration'),id),xn('inspect150',T('逐题查看','Review items'),JSON.stringify([id,-1])),xn('vocab150',T('复习生词','Review vocabulary'),id))+'</section>'
+ const stat=original=>{
+  const group=rows.filter(r=>follow.original.includes(r.a.questionId)===original&&gradedD(r.a));
+  return group.length?group.filter(r=>r.a.result==='correct').length+'/'+group.length:T('尚未验证','Not tested')
+ };
+ const detail=row(...stateNames150().map((name,i)=>count(i)?xn('inspect150',name+' '+count(i),JSON.stringify([id,i])):''));
+ const back=follow?(full?primary:xn)('backReport150',T('返回原报告','Original report'),follow.source):'';
+ const score=titleD(sum80(rows.map(r=>r.got))+' / '+sum80(rows.map(r=>r.max))+(count(2)?' · '+T('待评 ','Pending ')+count(2):''));
+ const intro='<section class="summary150">'+score+
+  (follow?hint(T('原题改对 ','Corrected ')+stat(true)+T('　换题也做对 ','　Transfer ')+stat(false)):'');
+ const compare=follow?followDetail181(follow,rows):'';
+ const inspect=xn('inspect150',T('逐题查看','Review items'),JSON.stringify([id,-1]));
+ const vocab=xn('vocab150',T('复习生词','Review vocabulary'),id);
+ if(full)return intro+row(back||primary('exit',T('完成','Done')),inspect,vocab)+compare+'</section>';
+ const plan=candidates150(id,10,new Set(),2);
+ return intro+(count(2)?primary('inspect150',T('去自评','Self-check'),JSON.stringify([id,2])):'')+
+  (follow?row(back,rows.some(r=>[0,1,3,4].includes(r.kind))?xn('retest150',T('将未通过项加入复习','Schedule retest'),id):'')+compare:'')+
+  (plan.chosen.length?hint(T('推荐 ','Recommended ')+plan.chosen.length+T(' 题 · 约 ',' items · about ')+(10-plan.remaining)+' min'):'')+
+  detail+(top.length?row(...top.map(([topic,n])=>xn('inspect150',topic+' −'+n,JSON.stringify([id,-1,topic])))):'')+
+  row(plan.chosen.length?(count(2)?xn:primary)('remedy150',T('按失分补练','Practice losses'),id):xn('remedy150',T('调整补练时间','Change duration'),id),inspect,vocab)+'</section>'
 }
 acts.retest150=id=>{
  const ids=new Map(result150(id).filter(r=>[0,1,3,4].includes(r.kind)).map(r=>[r.a.questionId,r.kind]));
@@ -125,8 +159,9 @@ function candidates150(id,minutes,omit,estimate,broad=false,originalOnly=false){
 }
 acts.remedy150=id=>{
  const T=trD,omit=new Set();let broad=false,originalOnly=false;remedyFrom160=id;
- panel(T('考后补练','Follow-up'),gridD(fieldD('duration150',T('可用分钟','Minutes'),10,'number'))+ '<details><summary>'+T('高级设置','Advanced')+'</summary>'+fieldD('cost150',T('默认每题用时（分钟）','Default minutes per item'),2,'number')+'</details>'+
- row(xn('draw150',T('重新选题','Refresh')),xn('backReport150',T('取消','Cancel'),id))+'<div id="picks150"></div>','remedy150');
+ panel(T('考后补练','Follow-up'),'<div id="picks150"></div><details id="adjust181"><summary>'+T('调整时间与选题','Adjust time and questions')+'</summary>'+
+  gridD(fieldD('duration150',T('可用分钟','Minutes'),10,'number'),fieldD('cost150',T('默认每题用时（分钟）','Default minutes per item'),2,'number'))+
+  xn('draw150',T('重新选题','Refresh'))+'</details>'+xn('backReport150',T('取消','Cancel'),id),'remedy150');
  const draw=()=>{
   const mins=+valD('duration150'),estimate=+valD('cost150'),el=$('#picks150');
   if(![mins,estimate].every(v=>Number.isInteger(v)&&v>=1&&v<=360)){el.textContent=T('请输入 1–360','Enter 1–360');return}
@@ -135,15 +170,18 @@ acts.remedy150=id=>{
   acts.widen180=()=>{broad=true;originalOnly=false;omit.clear();draw()};
   acts.retry180=()=>{broad=false;originalOnly=true;omit.clear();draw()};
   acts.narrow180=()=>{broad=false;originalOnly=false;omit.clear();draw()};
-  el.innerHTML=titleD(label+' · '+chosen.length+T(' 题 · 预计 ',' questions · estimate ')+(mins-remaining)+' min')+
+  const sourceNumbers=set(chosen.map(r=>r.source.i+1)).join('、');
+  acts.adjust181=()=>{const settings=$('#adjust181');settings.open=true;settings.scrollIntoView({block:'start'});$('#duration150').focus()};
+  el.innerHTML=(chosen.length?titleD(chosen.length+T(' 题，约 ',' items, about ')+(mins-remaining)+T(' 分钟，来自原卷第 ',' min, from #')+sourceNumbers+T(' 题',''))+
+   row(primary('begin150',T('开始补练','Start')),xn('adjust181',T('调整','Adjust'))):'')+hint(label)+
    (gaps.length&&!originalOnly?hint(T('本组未能安排同科换题 · 原题 ','No suitable alternative in this set · ')+gaps.map(r=>'#'+(r.i+1)).join('、')):'')+
-   row(chosen.length?primary('begin150',T('开始补练','Start')):'',!originalOnly?xn('retry180',T('重做原题','Retry originals')):'',scoped&&!broad?xn('widen180',T('放宽至同科全库','Expand within subject')):'',broad||originalOnly?xn('narrow180',T('恢复默认','Reset')):'')+
-   (remaining?hint(T('剩余时间无合适且已确认的非重复题。待评题请先评分。','No further verified unique item fits. Grade pending items first.')):'')+
+   row(!originalOnly?xn('retry180',T('重做原题','Retry originals')):'',scoped&&!broad?xn('widen180',T('放宽至同科全库','Expand within subject')):'',broad||originalOnly?xn('narrow180',T('恢复默认','Reset')):'')+
+   (!chosen.length?hint(T('没有能在剩余时间内完成的已确认题目。可延长时间或先完成自评。','No confirmed items fit. Increase time or grade pending items.')):'')+
    chosen.map(({q,rank,source,duration,sampled})=>boxD(titleD(q.stem),hint(T('源题 ','From ')+'#'+(source.i+1)+' · '+stateNames150()[source.kind]+' · '+T(['未练同考点','原题重练','同类复习'],['New transfer','Retry','Review'])[rank]+' · '+topics(q).join('/')+' · '+(source.a.reasons150||[]).join(' ')+' · '+duration+' min · '+(sampled?T('历史均值','Past mean'):T('手动估算','Estimate'))),xn('swap150',T('换题','Swap'),q.id))).join('');
   acts.begin150=()=>{
    if(get('run'))return note(T('请先完成当前模考','Finish the active exam first'));
    const start=now(),qs=chosen.map(x=>x.q);
-   startRun150({id:uid(),title:T('考后补练','Follow-up'),exam150:listD('mockReports').find(m=>m.id===id)?.exam150,follow150:{source:id,label,original:chosen.filter(r=>r.rank===1).map(r=>r.q.id)},ids:qs.map(q=>q.id),points:qs.map(q=>q.points60||1),start,end:start+mins*60000,i:0,spent:qs.map(()=>0),a:qs.map(()=>[]),flags:[]},qs)
+   startRun150({id:uid(),title:T('考后补练','Follow-up'),exam150:listD('mockReports').find(m=>m.id===id)?.exam150,follow150:{source:id,label,links181:chosen.map(r=>({id:r.q.id,source:r.source.a.questionId,index:r.source.i})),original:chosen.filter(r=>r.rank===1).map(r=>r.q.id)},ids:qs.map(q=>q.id),points:qs.map(q=>q.points60||1),start,end:start+mins*60000,i:0,spent:qs.map(()=>0),a:qs.map(()=>[]),flags:[]},qs)
   }
  };
  $('#duration150').oninput=$('#cost150').oninput=draw;acts.draw150=()=>{omit.clear();draw()};acts.swap150=k=>{omit.add(k);draw()};draw()

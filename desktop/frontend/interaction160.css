@@ -210,3 +210,16 @@ body.desk36 #homeTaskRegion .datebar .tabs{flex-wrap:wrap;gap:3px}
  body.desk36 #content .cd-reading>header{gap:4px}
  body.desk36 #content .cd-reading>header :is([data-favorite-practice],.more160>summary){padding-inline:5px}
 }
+
+body.desk36 #sx .search181 > .moreSearch181{margin:0;padding:0;border:0;min-width:0}
+body.desk36 #sx .moreSearch181 summary{min-height:44px;display:flex;align-items:center;color:var(--pine);cursor:pointer}
+body.desk36 #sx .moreSearch181 summary::after{content:' ▾';padding-left:3px}
+body.desk36 #sx .moreSearch181[open]{flex-basis:100%}
+body.desk36 #sx .pdfChecks180,body.desk36 #sx [data-compare181]{overflow-wrap:anywhere}
+body.desk36 #sx .pdfChecks180 .xrow{margin:6px 0}
+body.desk36 #sx .pdfChecks180 details{margin:0;padding:6px 0}
+body.desk36 #sx .pdfChecks180 details button{display:block;margin:6px 0}
+@media(max-width:480px){
+ body.desk36 #sx .search181{gap:4px}
+ body.desk36 #sx .search181>button{padding-inline:6px;font-size:14px;min-height:44px}
+}

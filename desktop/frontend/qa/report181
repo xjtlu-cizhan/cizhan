@@ -1,0 +1,35 @@
+page.set_default_timeout(45000)
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(anchor,'window.qa={acts,leave};'+anchor)
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+page.reload();page.wait_for_selector('.xplan')
+seed()
+ev("qa.acts.find50()")
+small=int(sys.argv[1])<=760
+assert page.locator('[data-filter]:visible').count()==(4 if small else 14)
+page.fill('#find50','不存在的值')
+assert page.locator('#matches50 button').count()==1
+click('[data-filter=待办]');x('content180')
+assert page.input_value('#find50')=='不存在的值'
+ev("""qa.leave();
+state.attempts=[{id:'a',questionId:'q1',roundId:'old',result:'wrong',answer:['A'],reasons150:['符号错误'],at:Date.now()},
+{id:'b',questionId:'q1',roundId:'current',result:'correct',answer:['B'],at:Date.now()}];
+state.mockReports=[{id:'old',title:'Original',ids:['a'],points:[1],elapsed:5000,at:Date.now()},
+{id:'current',title:'Retry',ids:['b'],points:[1],elapsed:5000,at:Date.now(),follow150:{source:'old',original:['q1'],links181:[{id:'q1',source:'q1',index:0}]}}];
+qa.acts.report('current')""")
+for action in ('retest150','remedy150','redo'):
+ assert page.locator('#sx [data-x='+action+']').count()==0
+assert page.is_visible('[data-x=backReport150].primary')
+assert '尚未验证' in page.inner_text('#sx') and '0/0' not in page.inner_text('#sx')
+click('.follow181 summary')
+assert '符号错误' in page.inner_text('.follow181')
+x('origin181')
+assert page.locator('article details[open]').count()==1 and page.is_visible('#why150_0_0')
+x('backReport150');x('remedy150')
+assert not page.is_visible('#duration150') and page.is_visible('[data-x=begin150]')
+x('adjust181');page.fill('#duration150','1')
+assert not page.is_visible('[data-x=begin150]') and '没有能' in page.inner_text('#picks150')
+ev("state.attempts[0].result='ungraded';qa.acts.report('old')")
+assert page.is_visible('.summary150 [data-x=inspect150].primary')
+print('PASS search, full marks, original links, empty duration and self-assessment')
