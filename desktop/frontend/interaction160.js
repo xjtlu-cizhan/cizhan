@@ -473,9 +473,27 @@ acts.words160=()=>{
  recall160={ids,i:0,known:0};drawRecall160()
 };
 acts.viewBook180=()=>showIn('words');
+function extra181(ids){
+ if(!ids.length)return acts.words160();
+ recall160={ids,i:0,known:0,missed:[],extra:true};drawRecall160()
+}
 acts.extra180=()=>{
- const ids=words180().valid.map(wordKey).slice(0,10);
- if(ids.length){recall160={ids,i:0,known:0,extra:true};drawRecall160()}
+ const key='extra181.'+(wordModuleUI().bookId||'all');
+ const valid=new Set(words180().valid.map(wordKey).filter(Boolean));
+ const saved=get(key,[]),seen=new Set(Array.isArray(saved)?saved.filter(k=>valid.has(k)):[]);
+ if(!valid.size)return acts.words160();
+ if(valid.size===seen.size)seen.clear();
+ const pool=[...valid].filter(k=>!seen.has(k));
+ for(let i=pool.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]
+ }
+ const ids=pool.slice(0,10);
+ try{put(key,[...seen,...ids])}catch{return note(saveError160())}
+ extra181(ids)
+};
+acts.missed181=()=>{
+ const valid=new Set(words180().valid.map(wordKey));
+ extra181(recall160.missed.filter(k=>valid.has(k)))
 };
 function drawRecall160(){
  const t=L160,s=recall160,{ids,i,known}=s;
@@ -483,11 +501,11 @@ function drawRecall160(){
  s.shown=false;
  if(i===ids.length){
   const next=words180(),done=!next.ids.length;
-  return panel(done?t('今天已完成','Done for today'):t('本组已完成','Set complete'),
+  return panel(s.extra?t('加练完成','Extra practice complete'):done?t('今天已完成','Done for today'):t('本组已完成','Set complete'),
    (ids.length?titleD(t('认识 ','Known ')+known+' / '+ids.length):'')+
    hint(t('明天预计复习 ','Due tomorrow ')+next.tomorrow+t(' 词',' words'))+
    row(done?primary('exit',t('结束学习','Finish')):primary('words160',t('继续今日任务','Next set')),undo)+
-   (done?hint(t('额外加练仅用于自测，不改变复习时间。','Extra practice does not reschedule words.'))+xn('extra180',t('额外加练','Extra practice')):'')+xn('day70',t('今日成果','Today')),'recall160')
+   (s.extra?row(primary('extra180',t('下一组','Next set')),s.missed.length?xn('missed181',t('只练本组不认识的词','Retry missed words')):''):done?hint(t('额外加练仅用于自测，不改变复习时间。','Extra practice does not reschedule words.'))+xn('extra180',t('额外加练','Extra practice')):'')+xn('day70',t('今日成果','Today')),'recall160')
  }
  const w=wordV2(ids[i]);
  panel(s.extra?t('额外加练','Extra practice'):t('今日词组','Today’s words'),'<progress max="'+ids.length+'" value="'+(i+1)+'"></progress><section class="recall160"><small>'+(i+1)+' / '+ids.length+'</small><h2>'+E(w.word)+'</h2>'+xn('say','▷ '+(w.phonetic||t('发音','Listen')),ids[i])+'<div id="meaning160">'+primary('showWord160',t('显示释义','Reveal meaning'))+'</div></section>'+row(undo,toggle160('slide160',t('停用滑动','Disable swipes'),'noslide160'))+hint(t('空格显示释义 · 1–3 评价 · 左滑不会，右滑认识','Space to reveal · 1–3 to rate · Swipe left for again or right for known')),'recall160');
@@ -501,13 +519,13 @@ acts.showWord160=()=>{
 acts.grade160=g=>{
  const s=recall160;if(!s?.shown||mode!=='recall160')return;
  const k=s.ids[s.i],w=wordV2(k),prev=copyFields160(w,memoryFields160);
- if(s.extra){s.undo={known:s.known};if(+g>=3)s.known++;s.i++;return drawRecall160()}
+ if(s.extra){s.undo={known:s.known,missed:s.missed.length};if(+g>=3)s.known++;else s.missed.push(k);s.i++;return drawRecall160()}
  kind='flash';if(!rate(w,+g))return;
  s.undo={k,prev,event:state.wordPracticeEvents.at(-1).id,known:s.known};
  if(+g>=3)s.known++;s.i++;drawRecall160()
 };
 acts.undoWord160=()=>{
- const s=recall160,u=s.undo;if(s.extra&&u){s.known=u.known;s.i--;s.undo=null;drawRecall160();return acts.showWord160()}
+ const s=recall160,u=s.undo;if(s.extra&&u){s.missed.length=u.missed;s.known=u.known;s.i--;s.undo=null;drawRecall160();return acts.showWord160()}
  if(!u||wordV2(u.k).history?.at(-1)?.wordPracticeEventId!==u.event)return;
  if(storeData(d=>{
   restoreFields160(wordV2(u.k,d),memoryFields160,u.prev);

@@ -55,6 +55,10 @@ if not small:
 print('MAP VIEWS, BANK, EDIT, PREREQUISITES, SEARCH, HISTORY PASS')
 def save(k):
  cmd('menu');controls()
+ if k=='json':
+  cmd(k)
+  assert page.locator('[data-km=apply]').is_disabled()
+  page.check('#full181');k='apply'
  with page.expect_download() as d:cmd(k)
  path=work/d.value.suggested_filename;d.value.save_as(path);return path
 f=save('json')

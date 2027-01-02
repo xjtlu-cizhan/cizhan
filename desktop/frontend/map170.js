@@ -541,16 +541,70 @@ function openMap(wanted='',paper='',resume=null){
   if(!duplicates.length)return proceed();
   overlay(T('同源合并预览','Duplicate preview'),duplicates.join('')+hint(T('仅预览。两个节点的笔记、公式和前置关系均保留。','Preview only. Both nodes retain notes, formulas and prerequisites.'))+btn('apply',T('查看新增项','Preview additions')),proceed)
  }
+ // Share an allowlist. Never serialize the source node, IDs or dependency graph here.
+ function paperNodes181(notes=false){
+  const keep=new Set(),direct=new Set(),allMap=notes?model(m.nodes):null;
+  for(const n of m.nodes){
+   if(!m.info.get(n.id).ids.size)continue;
+   if(n.questions.length&&!n.questions.some(k=>m.questions.has(k)))continue;
+   direct.add(n.id);
+   for(const id of m.path(n.id))keep.add(id)
+  }
+  const ids=new Map(m.ordered.filter(k=>keep.has(k)).map((k,i)=>[k,'n'+(i+1)]));
+  return [...ids].map(([k,id])=>{
+   const n=m.by.get(k),out={id,name:n.name,parent:ids.get(n.parent)||'',questions:[],prereq:[]};
+   if(notes&&direct.has(k)&&!n.questions.some(v=>!m.questions.has(v))&&
+      [...allMap.info.get(k).ids].every(v=>m.questions.has(v))){
+    if(n.note)out.note=n.note;
+    if(n.formula)out.formula=n.formula
+   }
+   return out
+  })
+ }
+ function export181(type){
+  const full=type==='backup181',scope=paper&&!full;
+  const list=scope?paperNodes181():m.nodes;
+  if(!list.length)return note(T('本卷暂无可分享的关联节点','No linked topics on this paper'));
+  const name=full?T('备份全库地图','Back up all topics'):T('分享本卷大纲','Share paper outline');
+  const count=nodes=>nodes.filter(n=>n.note).length;
+  const outside=paper?list.length!==paperNodes181().length||qD().some(q=>!m.questions.has(q.id)):groups60().length>1;
+  const stats=nodes=>nodes.length+T(' 个节点 · ',' topics · ')+count(nodes)+T(' 条笔记',' notes');
+  overlay(name,hint(full?T('全部层级、笔记、公式和关联编号。','All branches, notes, formulas and IDs.')+
+   (outside?T('包含其他试卷内容。','Includes other papers.'):T('范围为全库，可能包含独立笔记。','Includes standalone notes.')):
+   T('仅包含本卷相关标题和上级，不含题目编号。','Only this paper’s titles and ancestors. No question IDs.'))+
+   '<p id="exportCount181">'+E(stats(list))+'</p>'+
+   (full?'<label class="xcheck"><input type="checkbox" id="full181">'+T('确认导出全库地图','Confirm full backup')+'</label>':
+    type==='json'?'<label class="xcheck"><input type="checkbox" id="notes181">'+T('包括笔记和公式（不含跨卷共享节点的笔记和公式）','Include notes and formulas for exclusive topics')+'</label>':'')+
+   btn('apply',T('导出','Export')+' '+(full?'JSON':type.toUpperCase()),'export','','solid'),()=>{
+    if(full&&!$('#full181',sheet).checked)return;
+    const nodes=scope?paperNodes181(!!$('#notes181',sheet)?.checked):m.nodes;
+    dismiss();
+    const file='CampusDesk-'+(full?'all-':'paper-')+today();
+    if(type==='outline')return download(file+'.md',outline181(model(nodes,paper)),'text/markdown');
+    if(type==='svg'||type==='png'){
+     const scoped=model(nodes,paper);
+     return exportImage(scoped,layout(scoped,'',new Set(),view!=='tree'),false,type==='png')
+    }
+    download(file+'.json',JSON.stringify({format:'campusdesk.map.1',nodes}),'application/json')
+   });
+  const confirm=$('#full181',sheet),include=$('#notes181',sheet),apply=$('[data-km=apply]',sheet);
+  if(confirm){apply.disabled=true;confirm.onchange=()=>apply.disabled=!confirm.checked}
+  if(include)include.onchange=()=>$('#exportCount181',sheet).textContent=stats(paperNodes181(include.checked))
+ }
+ function outline181(data){
+  return data.ordered.map(k=>'  '.repeat(data.depth.get(k))+'- '+data.by.get(k).name.replace(/[\r\n]+/g,' ')).join('\n')
+ }
  function menu(){
   const menuRows=[
    ['bank',T('从题库整理','From bank'),'bank'],['templates',T('选择模板','Templates'),'box'],
    ['relations',relations?T('隐藏前置线','Hide dependencies'):T('显示前置线','Show dependencies'),'link'],
    ['trend',T('考点趋势','Topic trends'),'tree'],['ai',T('AI 整理考点','AI topics'),'map'],
-   ['import',T('导入地图','Import'),'file'],['json',T('地图 JSON','Map JSON'),'export'],['outline',T('导出大纲','Markdown'),'list'],
+   ['import',T('导入地图','Import'),'file'],['json',paper?T('分享本卷大纲','Share outline'):T('备份全库地图','Full backup'),'export'],
+   ...(paper?[['backup181',T('备份全库地图','Full backup'),'export']]:[]),['outline',T('导出大纲','Markdown'),'list'],
    ['png',T('导出 PNG','Save PNG'),'export'],['svg',T('导出 SVG','Save SVG'),'export'],['help',T('操作指南','Map guide'),'help'],['manual',T('全功能说明书','User guide'),'note']
   ];
   overlay(T('地图工具','Map tools'),'<div class="km-menu">'+menuRows.map(([k,label,ico])=>btn(k,label,ico,'','',!m.nodes.length&&['json','outline','png','svg'].includes(k)?'disabled':'')).join('')+'</div>'+
-   hint(T('图片保留当前展开的分支。大纲包含完整层级。JSON 另含公式、笔记和关联编号，不含原题。','Images use visible branches. Markdown includes the full tree. JSON keeps notes, formulas and links, not question text.')))
+   hint(paper?T('本卷分享、图片和大纲仅含关联层级。全库备份包含所有笔记和关联。','Shares, images and outlines use this paper. Backups include all notes and links.'):T('图片导出已展开分支，大纲含全库标题。备份含全部笔记和关联。','Images use expanded branches. Outlines contain all titles. Backups include all notes and links.')))
  }
  function importMap(){
   overlay(T('导入地图','Import map'),hint(T('选择地图 JSON 或 Markdown 列表。也可粘贴大纲，每行以「- 」开头，每层缩进两个空格。','Select map JSON or a Markdown list. You can also paste a list with "- " and two spaces per level.'))+
@@ -694,9 +748,10 @@ function openMap(wanted='',paper='',resume=null){
     T('熟练度沿用学习记录，至少三次有效判分才显示百分比。关闭地图会结束本次撤销历史。','Progress needs three graded attempts. Undo history ends when you leave the map.')
    ].map(hint).join('')+btn('manual',T('全功能说明书','User guide'),'note'));
    case 'import':return importMap();
-   case 'json':dismiss();return download('CampusDesk-'+today()+'.json',JSON.stringify({format:'campusdesk.map.1',nodes:m.nodes}),'application/json');
-   case 'outline':dismiss();return download('CampusDesk-'+today()+'.md',m.ordered.map(k=>'  '.repeat(m.depth.get(k))+'- '+m.by.get(k).name.replace(/[\r\n]+/g,' ')).join('\n'),'text/markdown');
-   case 'png':case 'svg':dismiss();return exportImage(m,g,relations,a==='png')
+   case 'backup181':return export181(a);
+   case 'json':return export181(paper?a:'backup181');
+   case 'outline':if(paper)return export181(a);dismiss();return download('CampusDesk-'+today()+'.md',outline181(m),'text/markdown');
+   case 'png':case 'svg':if(paper)return export181(a);dismiss();return exportImage(m,g,relations,a==='png')
   }
  }
  let blockClick=0;
