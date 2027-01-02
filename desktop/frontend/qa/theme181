@@ -1,0 +1,34 @@
+# Use the repository's qa/test.py and a disposable profile at both widths.
+def open_accent():
+    ev("document.querySelector('aside nav [data-desk=settings]').click()")
+    page.fill('.cd-settings-search input','主题颜色')
+    click('.openAccent181')
+    page.wait_for_selector('#a181Hex')
+    assert page.locator('.a181Swatches button').count()==8
+    assert ev("document.querySelector('.accent181').scrollWidth<=document.querySelector('.accent181').clientWidth+1")
+def css_accent():
+    return ev("getComputedStyle(document.body).getPropertyValue('--accent-raw').trim().toUpperCase()")
+open_accent()
+original=css_accent()
+click('[data-a181-index="4"]')
+assert css_accent()=='#7742B5'
+x('exit')
+assert css_accent()==original
+open_accent()
+page.fill('#a181Hex','wrong')
+assert page.locator('[data-x=savePrefs]').is_disabled()
+page.fill('#a181Hex','5236be')
+page.select_option('select[data-style=theme]','深色')
+assert ev("document.body.classList.contains('xnight')")
+x('savePrefs')
+page.reload()
+page.wait_for_selector('.xplan')
+assert css_accent()=='#5236BE'
+assert ev("document.body.classList.contains('xnight')")
+open_accent()
+click('[data-a181-reset]')
+page.select_option('select[data-style=theme]','浅色')
+x('savePrefs')
+assert css_accent()=='#087F70'
+assert not ev("document.body.classList.contains('xnight')")
+print('ACCENT PASS')

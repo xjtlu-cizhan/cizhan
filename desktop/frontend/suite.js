@@ -52,35 +52,50 @@ window.scheduleMemory=(w,rating,at)=>{
  const next=memory.next(c,new Date(at),rating).card;
  w.memoryCard=JSON.parse(JSON.stringify(next));w.nextReviewAt=+next.due;w.nextReview=day(+next.due);w.reviewIntervalDays=next.scheduled_days;
 };
-const themes=['跟随系统','浅色','深色'],accents=['松绿','靛蓝','玫红'],sizes=['标准','大号','特大'],ui=()=>get('ui',{}),brand=['#087f70','#4c57b9','#a33b62'];
+@@theme181.js@@
+const themes=['跟随系统','浅色','深色'],sizes=['标准','大号','特大'],ui=()=>get('ui',{});
 const mq=matchMedia('(prefers-color-scheme:dark)');
-function paint(){
- const p=ui(),dark=(p.theme||themes[0])===themes[2]||((!p.theme||p.theme===themes[0])&&mq.matches);
- document.body.classList.toggle('xnight',dark);document.body.style.setProperty('--main',brand[accents.indexOf(p.accent)]||brand[0]);
+function paint(p=ui()){
+ const dark=(p.theme||themes[0])===themes[2]||((!p.theme||p.theme===themes[0])&&mq.matches);
+ document.body.classList.toggle('xnight',dark);theme181.apply(document.body,p,dark);
  document.body.style.setProperty('--xsz',[16,18,20][sizes.indexOf(p.size)]+'px'==='undefinedpx'?'16px':([16,18,20][sizes.indexOf(p.size)]+'px'));
  document.body.classList.toggle('xlarge',!!p.size&&p.size!==sizes[0]);
  document.body.classList.toggle('xmotion',p.motion!==false)
 }
-mq.addEventListener?.('change',paint);
+mq.addEventListener?.('change',()=>paint(mode==='prefs'?prefsEdit:ui()));
 const blocks={plan:'今日计划',tiles:'学习入口',sprint:'冲刺倒计时',tasks:'待办与周报'};
-let prefsEdit;
+let prefsEdit,validAccent181;
 function personalize(){
  const p=prefsEdit;
- panel('学习偏好',`<h3>每天的目标</h3><div class="xgrid">${goalNames.map((n,i)=>`<label>${n}<input type="number" min="0" max="1440" data-goal="${i}" value="${p.goals[i]}"></label>`).join('')}</div>${hint('填 0 可以关闭该项目。目标不会限制学习量。')}
- <h3>显示与交互</h3><div class="xgrid">${[['theme','主题',themes],['accent','强调色',accents],['size','正文字号',sizes]].map(([k,t,a])=>`<label>${t}<select data-style="${k}">${options(a,p[k])}</select></label>`).join('')}
+ panel('学习偏好',`${theme181.markup(studyText)}<h3>每天的目标</h3><div class="xgrid">${goalNames.map((n,i)=>`<label>${n}<input type="number" min="0" max="1440" data-goal="${i}" value="${p.goals[i]}"></label>`).join('')}</div>${hint('填 0 可以关闭该项目。目标不会限制学习量。')}
+ <h3>显示与交互</h3><div class="xgrid">${[['theme','主题',themes],['size','正文字号',sizes]].map(([k,t,a])=>`<label>${t}<select data-style="${k}">${options(a,p[k])}</select></label>`).join('')}
  ${[['motion','页面动效'],['buzz','答题振动'],['swipe','左右滑动切题']].map(([k,t])=>`<label class="xcheck"><input type="checkbox" data-style="${k}" ${p[k]!==false?'checked':''}>${t}</label>`).join('')}</div>
  <h3>首页顺序</h3>${p.order.map((k,i)=>`<div class="xline"><label class="xcheck"><input type="checkbox" data-block="${k}" ${p.hide.includes(k)?'':'checked'}>${blocks[k]}</label>${i?xn('up','上移',k):''}</div>`).join('')}
- ${row(primary('savePrefs','保存设置'),xn('guide','使用指南'),xn('privacy','数据与隐私'))}`,'prefs')
+ ${row(xn('guide','使用指南'),xn('privacy','数据与隐私'))}
+ <div class="a181Save">${primary('savePrefs','保存设置')}</div>`,'prefs');
+ validAccent181=theme181.bind(dlg,p,studyText,paint);
+ onClose=()=>{validAccent181=null;paint()}
 }
 acts.prefs=()=>{prefsEdit={...ui(),order:ui().order||Object.keys(blocks),hide:ui().hide||[],goals:targets().slice()};personalize()};
 dlg.addEventListener('change',e=>{
  const t=e.target,k=t.dataset.style,b=t.dataset.block;
- if(k)prefsEdit[k]=t.type==='checkbox'?t.checked:t.value;
+ if(k){prefsEdit[k]=t.type==='checkbox'?t.checked:t.value;if(k==='theme')paint(prefsEdit)}
  if(b)prefsEdit.hide=t.checked?prefsEdit.hide.filter(v=>v!==b):set([...prefsEdit.hide,b]);
  if(t.dataset.goal!=null)prefsEdit.goals[+t.dataset.goal]=Math.max(0,Math.min(1440,Math.round(+t.value)||0))
 });
-acts.up=k=>{const o=prefsEdit.order,i=o.indexOf(k);if(i>0)[o[i],o[i-1]]=[o[i-1],o[i]];personalize()};
-acts.savePrefs=()=>{if(!savePrefs({goals:prefsEdit.goals}))return;put('ui',prefsEdit);leave()};
+acts.up=k=>{if(!validAccent181?.())return;const o=prefsEdit.order,i=o.indexOf(k);if(i>0)[o[i],o[i-1]]=[o[i-1],o[i]];personalize()};
+acts.savePrefs=()=>{
+ if(mode!=='prefs'||!validAccent181?.())return;
+ const old=get('ui');
+ try{
+  put('ui',prefsEdit);
+  if(!savePrefs({goals:prefsEdit.goals})){put('ui',old);return}
+ }catch{
+  try{put('ui',old)}catch{}
+  return note(studyText('设置保存失败，请检查本机存储空间。','Could not save preferences. Check device storage.'))
+ }
+ leave()
+};
 const targets=()=>settings().goals||[20,15,10,5,45],goalNames=['新学词','复习词','刷题','复习错题','专注分钟'];
 function daily(){
  const map=new Map(),seen=new Set(), get=t=>{const k=typeof t==='number'?day(t):t;if(!map.has(k))map.set(k,[0,0,0,0,0]);return map.get(k)};
