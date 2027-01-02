@@ -130,7 +130,7 @@ acts.submit52=id=>{
   (d.examPapers150??=[]).push({id:roundId,group150:id,roster141,at:t});
   for(const r of done){
    const {q,answer}=r,grading=revealGrade160(id,q,answer);
-   const a={id:uid(),scratch110:get('scratch100.'+JSON.stringify([id,q.id]),''),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
+   const a={id:uid(),scratch110:get('scratch100.'+JSON.stringify([id,q.id]),''),studyRanges:r===done[0]?worked:undefined,questionId:q.id,answer,result:grading.result,originalResult:grading.result,grading,roundId,at:t,source:q.set52?.review181?'mistakes':'practice',set60:id,points60:q.points60||1,confidence80:get('conf80.'+q.id),rubric80:q.parts80};
    const inkScope=paperInkScope(q,id);
    window.stampAttempt50(d,a,inkScope);d.attempts.push(a);r.attempt=a.id;roster141[r.i].attempt141=a.id;
    if(a.result==='wrong')(d.questionReview??={})[q.id]='待复习';

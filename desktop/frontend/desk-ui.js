@@ -312,6 +312,11 @@
         group.append(title);return title;
       });
       const matches=[];
+      const accent=document.createElement('button');
+      accent.type='button';accent.dataset.x='prefs';accent.className='openAccent181';
+      accent.textContent=tr('主题颜色','Theme color');
+      headings[3].before(accent);
+      matches.push({el:accent,category:2,label:'主题颜色 主题色 取色器 换色 配色 自定义颜色 强调色 自选主题颜色 调色 外观 色值 深色 浅色 主题 设置 theme color colour appearance accent hex'});
       const bank=one('#retryBank')?.closest('section');
       if(bank&&!bundledBankData.questions.length){
         const h=one('h2',bank);

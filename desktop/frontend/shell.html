@@ -476,7 +476,7 @@ function submitPractice(expectedId){
  let round=structuredClone(activeRound()),q=currentQuestion(),value=currentAnswer();if(!q||q.id!==expectedId||round.completed||value?.id!==q.id)return false;
  let answer=value.answer.length?value.answer:value.text.trim()?[value.text.trim()]:[];let processImages=state.questionDrafts?.[q.id]?.processImages||[];if(!answer.length&&!processImages.length&&!window.hasDeskInk?.(q.id)){toast('先填写最终答案、选择选项或上传解答过程，再提交。');return false}
  submissionBusy=true;let grading=window.practiceGrade160?.(round.id,q,answer)??gradeFinalAnswer(q,answer),result=grading.result;
- let p=practiceState(),attempt={studyRanges:window.practiceTime100?.(q.id),id:uid(),questionId:q.id,answer,responseText:value.text,processImages:structuredClone(processImages),result,originalResult:result,grading,at:Date.now(),roundId:round.id,source:round.source||'practice',review:'待复习',runtimeContext:q.runtimeContext||''};
+ let p=practiceState(),attempt={studyRanges:window.practiceTime100?.(q.id),id:uid(),questionId:q.id,answer,responseText:value.text,processImages:structuredClone(processImages),result,originalResult:result,grading,at:Date.now(),roundId:round.id,source:round.source||(p.source==='mistakes'?'mistakes':'practice'),review:'待复习',runtimeContext:q.runtimeContext||''};
  let next=round.index+1;if(p.mastery==='未掌握')while(next<round.ids.length&&masteredQuestion(state.questions.find(q=>q.id===round.ids[next])||{}))next++;round.index=next;round.completed=next>=round.ids.length;
  let ok=commitStudy(d=>{recordDraft(d,value);window.stampAttempt50?.(d,attempt);d.attempts.push(attempt);if(result==='wrong')(d.questionReview??={})[q.id]='待复习';d.practice={...p,round}});
  submissionBusy=false;if(!ok)return false;lastSubmitTime=Date.now();render();toast(result==='correct'?'回答正确，已保存。':result==='wrong'?'已保存并加入错题本。':'已保存，请核对作答并自评。');return true;
@@ -2434,7 +2434,7 @@ function resetLearningState(source, at) {
     if ('timer' in d) d.timer=null;
     d.activeSession=null;
     d.focusSubjectSummaries=[];d.focusHourSummaries=[];d.focusAuditCoverage=[];d.focusAudits={};
-    d.inkPages=[];for(const q of d.questions||[]){delete q.level50;delete q.levelAt50}d.practice=initialPractice();
+    d.inkPages=[];d.parked180=[];for(const q of d.questions||[]){delete q.level50;delete q.levelAt50}d.practice=initialPractice();
     d.wordUI={bookId:d.wordUI?.bookId||'all',screen:'learn',filter:'未掌握',currentId:null};
     delete d.wordLearningUI; delete d.learningOverview; delete d.learningProfile;
     d.learningResetAt=at;

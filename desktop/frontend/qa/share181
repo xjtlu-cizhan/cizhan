@@ -1,0 +1,59 @@
+import json
+page.set_default_timeout(45000)
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(anchor,"window.qa={acts,progress,words180,recall:()=>recall160};"+anchor)
+src=src.replace('let current=null;', 'window.maps181={openMap,readMap};let current=null;')
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+page.reload();page.wait_for_selector('.xplan')
+seed()
+ev("""state.questions=state.questions.slice(0,2);
+state.questions.forEach((q,i)=>Object.assign(q,{subject:i?'线代':'高数',knowledge:['同名'],set52:{id:i?'b':'a',name:i?'other':'my'}}));
+state.nodes110=[
+ {id:'root',name:'本卷',questions:[],prereq:[]},
+ {id:'chapter',parent:'root',name:'同名',subject170:'高数',kind170:'topic',questions:['q0'],prereq:['hidden'],note:'LOCAL',formula:'x²'},
+ {id:'hidden',name:'同名',subject170:'线代',kind170:'topic',questions:['q1'],prereq:[],note:'OTHER_MARK'},
+ {id:'else',name:'OTHER_TITLE',questions:['q1'],prereq:[],note:'OTHER_MARK'},
+ {id:'both',name:'共享',questions:['q0','q1'],prereq:[],note:'OTHER_MARK'}];
+ maps181.openMap('','a')""")
+def km(k):click('[data-km="'+k+'"]:visible')
+def save(k,notes=False):
+ km('menu');km(k)
+ if k=='json':
+  assert not page.is_checked('#notes181')
+  if notes:page.check('#notes181')
+ if k=='backup181':
+  assert page.locator('[data-km=apply]').is_disabled()
+  page.check('#full181')
+ with page.expect_download() as dl:km('apply')
+ return dl.value.path().read_text()
+for notes in (False,True):
+ data=save('json',notes)
+ assert ('LOCAL' in data)==notes and ('x²' in data)==notes
+ assert all(s not in data for s in ['OTHER','q1','q0','hidden'])
+ assert len(json.loads(data)['nodes'])==3
+for t in ['outline','svg']:
+ data=save(t)
+ assert 'OTHER' not in data and '同名' in data
+full=save('backup181')
+assert 'OTHER_MARK' in full and 'q1' in full and ev('raw=>maps181.readMap(raw).length',full)==5
+print('PASS reduced outline, notes opt-in, cross-subject names and links, SVG, full restore')
+ev("""qa.acts.exit();state.words=Array.from({length:25},(_,i)=>({id:'w'+i,word:'word'+i,meaning:'词义',firstLearnedAt:Date.now()-1e6,nextReviewAt:Date.now()+86400000}));
+state.wordBooks=['one','two'].map(id=>({id,name:id,wordIds:state.words.map(w=>w.id)}));
+state.wordLearningUI={bookId:'one'};qa.acts.words160()""")
+before=ev('[state.words,qa.progress().v,qa.progress().streak]')
+def batch():return ev('()=>{qa.acts.extra180();return qa.recall().ids}')
+a=batch()
+ev("state.wordLearningUI.bookId='two'")
+assert len(batch())==10
+ev("state.wordLearningUI.bookId='one'")
+b1=batch();c=batch()
+assert [len(r) for r in [a,b1,c]]==[10,10,5] and len(set(a+b1+c))==25
+ev("qa.acts.showWord160();qa.acts.grade160(1);qa.acts.undoWord160();qa.acts.grade160(3)")
+ev("for(let i=1;i<5;i++){qa.acts.showWord160();qa.acts.grade160(i===2?1:3)}")
+x('missed181')
+assert ev('qa.recall().ids')==[c[2]]
+assert before==ev('[state.words,qa.progress().v,qa.progress().streak]')
+ev("state.words.shift()")
+assert len(batch())==10 and 'word0' not in ev('qa.recall().ids')
+print('PASS 10/10/5, book isolation, undo and missed words, unchanged scheduling, deletion')

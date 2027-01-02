@@ -2,11 +2,11 @@
 // 0.5 • local practice studio
 const levelLabels=['还不会','看懂解析','独立完成','反复答对','稳定掌握'],intervals50=[1,3,7,10,15];
 const levelOf=q=>masteredQuestion(q)?5:Math.min(4,Number(q.level50)||1);window.levelShown50=levelOf;
-function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id)){
+function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id),event181){
  const interval=interval110(q,n,at,intervals50[n-1],rows);
  q.level50=n;q.levelAt50=at;q.mastered=q.slain=n===5;q.mastery=q.mastered?'mastered':'learning';
  const scheduled=q.notebookReviews?.at(-1),manual=!(source==='答题'&&n===1)&&scheduled&&['manual','手动安排'].includes(scheduled.source)&&scheduled.day>=day(at);
- (q.notebookReviews??=[]).push({rule:'1.4.1',rating:'L'+n+' · '+levelLabels[n-1],day:source==='答题'&&n===1?day(at):manual?scheduled.day:shiftDay(day(at),interval),at,source:manual?scheduled.source:source})
+ (q.notebookReviews??=[]).push({event181,kind181:source==='自评'?'self':source==='答题'?'attempt':'plan',rule:'1.4.1',rating:'L'+n+' · '+levelLabels[n-1],day:source==='答题'&&n===1?day(at):manual?scheduled.day:shiftDay(day(at),interval),at,source:manual?scheduled.source:source})
 }
 window.levelResult50=(d,a)=>{
  const q=d.questions.find(x=>x.id===a.questionId);
@@ -16,9 +16,9 @@ window.levelResult50=(d,a)=>{
  updateArchive70(q,a,prior);
  const t=a.assessedAt||a.at,level=levelOf(q);
  const n=a.result==='wrong'?1:level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
- markLevel(q,n,t,'答题',[...prior,a]);(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
+ markLevel(q,n,t,'答题',[...prior,a],a.id);(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
 };
-window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评');(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
+window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评',undefined,uid());(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
 const inkKey=(id,kind,exam='')=>JSON.stringify([id,kind,exam]), inkFind=(id,d=state)=>d.inkPages?.find(p=>p.id===id);
 const hasLines=p=>p?.some(x=>x.length), inkAnswer=(id,exam='',d=state)=>inkFind(inkKey(id,'答题',exam),d)?.pages;
 window.hasDeskInk=id=>!!hasLines(inkAnswer(id));
@@ -402,7 +402,13 @@ acts.lex50=id=>{
  const d=dialog50('题目词汇',`<div class="ftool">${found.slice(0,180).map(k=>`<button data-lex="${E(k)}">${E(k)}</button>`).join('')}</div>`);d.onclick=e=>{const k=e.target.dataset.lex;if(k)lookup50(k,id)}
 };
 function search50(){
- panel('全局搜索',`<input id="find50" type="search" placeholder="搜内容与功能 · 题目、单词、工具"><div class="ftool">${['全部','收藏','最近','试卷','题目','错题','单词','词书','笔记','待办','考试','功能','资料','卡片'].map((t,i)=>`<button data-filter="${t}" class="${i?'':'fsel'}">${t}</button>`).join('')}</div><div id="matches50"></div>`,'find');
+ const categories=['全部','收藏','最近','试卷','题目','错题','单词','词书','笔记','待办','考试','功能','资料','卡片'];
+ const quick=['全部','题目','试卷','单词'];
+ const filterButton=t=>'<button data-filter="'+t+'" class="'+(t==='全部'?'fsel':'')+'">'+t+'</button>';
+ const small=matchMedia('(max-width:760px)').matches;
+ const more=small?'<details class="moreSearch181"><summary>更多</summary><div class="ftool">'+categories.filter(t=>!quick.includes(t)).map(filterButton).join('')+'</div></details>':'';
+ panel('全局搜索','<input id="find50" type="search" placeholder="搜内容与功能 · 题目、单词、工具"><div class="ftool search181">'+
+  (small?quick:categories).map(filterButton).join('')+more+'</div><div id="matches50"></div>','find');
  const mistakes=new Set(mistakeEntries().map(r=>r.q.id)),answers=new Map(state.attempts.map(a=>[a.id,a.questionId]));
  const entries=[],add=(kind,id,title,extra='',act='')=>entries.push({kind,id,title,extra,act,query:norm(title+' '+extra)});
  for(const [key,[,cn,en,,tags]] of entries61)if(key!=='find50'){
@@ -437,11 +443,16 @@ function search50(){
 
  const draw=()=>{const val=norm($('#find50').value),list=entries.filter(x=>(filter!=='全部'||val||x.kind!=='功能')&&(filter==='全部'||filter==='收藏'&&saved.has(x.id)||filter==='最近'&&recent.includes(x.id)||filter===x.kind||filter==='题目'&&x.kind==='错题')&&x.query.includes(val));
  if(filter==='最近')list.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id));
- $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。换个关键词或切换到「全部」。')+list.slice(0,cap).map(v=>`<button class="fresult" title="${E(v.title+' · '+v.extra)}" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
- if(val&&!list.length)$('#matches50').insertAdjacentHTML('afterbegin',row(xn('tools180','改搜功能',input.value),xn('mapSearch180','到知识地图搜',input.value)));
+ $('#matches50').innerHTML=hint(list.length?'共 '+list.length+' 项':'没有找到匹配内容。')+list.slice(0,cap).map(v=>`<button class="fresult" title="${E(v.title+' · '+v.extra)}" data-x="${v.act}" data-id="${E(v.id)}"><small>${v.kind}</small><strong>${highlight(v.title.slice(0,90))}</strong><span>${highlight(v.extra.slice(0,80))}</span></button>`).join('')+(list.length>cap?'<button id="findMore">查看更多</button>':'');
+ if(val&&!list.length){
+  const suggestion=filter!=='全部'?xn('content180','改搜全部',input.value):/地图|考点/.test(input.value)?xn('mapSearch180','到知识地图搜',input.value):xn('tools180','改搜功能',input.value);
+  $('#matches50').insertAdjacentHTML('beforeend',row(suggestion))
+ }
  if($('#findMore'))$('#findMore').onclick=()=>{cap+=40;draw()}
  };
- all('[data-filter]',dlg).forEach(b=>b.onclick=()=>{filter=b.dataset.filter;all('[data-filter]',dlg).forEach(a=>a.classList.toggle('fsel',a===b));cap=30;draw()});
+ all('[data-filter]',dlg).forEach(b=>b.onclick=()=>{filter=b.dataset.filter;
+  if(small){const more=$('.moreSearch181',dlg);more.open=false;$('summary',more).textContent=quick.includes(filter)?'更多':filter}
+  all('[data-filter]',dlg).forEach(a=>a.classList.toggle('fsel',a===b));cap=30;draw()});
  $('#find50').oninput=()=>{cap=30;draw()};draw();$('#find50').focus()
 }
 function query180(id,s){const field=$(id);field.value=s;field.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -506,7 +517,7 @@ acts.match50=()=>{
  }
  let count=0;
  for(const [i,input] of all('#batch [data-ans]').entries())if(pairs.get(i+1)&&!input.value.trim()){
- input.value=pairs.get(i+1);$('[data-verified]',input.closest('[data-item]')).checked=false;count++}
+ input.value=pairs.get(i+1);input.dispatchEvent(new Event('input',{bubbles:true}));$('[data-verified]',input.closest('[data-item]')).checked=false;count++}
  note(count?'已填入 '+count+' 道题，请逐题核对。':'没有匹配到空白答案，请核对题号。')
 };
 async function withScan50(fn){

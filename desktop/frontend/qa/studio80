@@ -48,7 +48,7 @@ assert page.locator('[data-ans]').all_text_contents()==['','']
 assert page.locator('[data-ans]').last.input_value()=='B'
 assert not page.locator('[data-verified]').first.is_checked()
 page.locator('[data-stem]').first.fill('Custom derivative')
-x('exit');tool('pair80');x('draft80')
+x('exit');page.wait_for_selector('#sx[open]',state='detached');tool('pair80');x('draft80')
 assert page.locator('[data-stem]').first.input_value()=='Custom derivative'
 x('saveItems')
 assert ev("state.questions.length===10 && state.questions.at(-1).status!=='已确认'")

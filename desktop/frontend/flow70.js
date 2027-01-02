@@ -56,7 +56,7 @@ acts.day70=month=>{
  hint('本月学习 '+sessions+' 天 · 最近连续 '+streak+' 天 · 点日期查看明细')+
  '<div class="xbox"><h3>今日小结 · '+percent+'%</h3>'+active.map(i=>'<div class="track70"><span>'+goalNames[i]+'</span><progress value="'+v[i]+'" max="'+goals[i]+'"></progress><small>'+v[i]+' / '+goals[i]+'</small></div>').join('')+
  '<div class="badges70">'+medals.map(([ok,t])=>'<span class="'+(ok?'won':'')+'">'+(ok?'✓ ':'')+t+'</span>').join('')+'</div></div>'+
- row(xn('report60','学习月报'),xn('widget70','桌面组件'),primary('nextTask','继续学习')),'calendar70')
+ row(v[3]?xn('undoReview181','撤销最近一次复习计数'):'',xn('report60','学习月报'),xn('widget70','桌面组件'),primary('nextTask','继续学习')),'calendar70')
 };
 let undoBin70;
 function undoMessage70(ids,stamp,round){
