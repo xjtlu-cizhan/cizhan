@@ -1,0 +1,57 @@
+page.set_default_timeout(45000)
+page.on('dialog',lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(anchor,'window.qa={acts,daily,park180,day,progress,changePark181};'+anchor)
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+def reload():
+ page.reload();page.wait_for_selector('.xplan')
+reload();seed()
+ev("""state.attempts=[];state.questions[0].notebookReviews=['manual','手动安排','retest150','恢复归档','同步'].map(source=>({source,at:Date.now(),day:today()}))""")
+def count():return ev("qa.progress().v[3]")
+assert count()==0 and ev('qa.progress().streak')==0
+ev("""window.retry=(id,at=Date.now())=>commitStudy(d=>{
+ const a={id,roundId:'r',questionId:'q0',source:'mistakes',result:'wrong',answer:['A'],at};
+ stampAttempt50(d,a);d.attempts.push(a)
+});retry('1')""")
+assert count()==1 and ev('state.questions[0].notebookReviews.at(-1).event181')=='1'
+ev("retry('2')")
+assert count()==2
+ev("qa.acts.undoReview181();qa.acts.exit()")
+assert count()==1 and ev('state.attempts.length')==2
+ev("retry('past',Date.now()-86400000);window.rateNote160('q0',3)")
+assert count()==2 and ev('qa.progress().streak')==2
+ev("qa.acts.undoNote160('q0')")
+assert count()==1
+page.wait_for_function('!deskDB.pending');reload()
+assert count()==1 and ev('qa.daily().get(qa.day(Date.now()-86400000))[3]')==1
+print('PASS schedule, independent attempts, credit undo, rating undo, cross-day and reload')
+ev("""commitStudy(d=>{
+ d.questions[1].set52={id:'g',name:'Test'};
+ for(const [id,answer,index] of [['A','A',0],['B','B',1],['C','C',1]]){
+  d.practice={...initialPractice(),mastery:'全部',round:{id,index,ids:['q0','q1'],startedAt:Date.now()}};
+  d.questionDrafts={q1:{answer:[answer],text:id+' text',processImages:[{id,name:id+'.png'}]}};
+  d.inkPages=[{id:'test',kind:'答题',questionId:'q1',pages:[],test:id}];
+  if(id!=='C')qa.park180(d)
+ }
+});render()""")
+page.wait_for_function('!deskDB.pending');reload()
+ev("openPractice()")
+def check(k,i):
+ assert ev("""()=>{const d=state.questionDrafts.q1,r=practiceState().round;return [r.id,r.index,d.answer[0],d.text,d.processImages[0].id,state.inkPages[0].test]}""")==[k,i,k,k+' text',k,k]
+def switch(k):
+ x('resumePark180');click('[data-x=pickPark181][data-id="'+k+'"]')
+ page.wait_for_function('!document.querySelector("#sx[open]")&&!deskDB.pending')
+check('C',1)
+switch('A');check('A',0)
+switch('B');check('B',1)
+ev("state.questions[0].binAt=Date.now();qa.acts.pickPark181('C')")
+check('B',1)
+ev("delete state.questions[0].binAt;window.save=commitStudy;commitStudy=()=>false;qa.acts.pickPark181('C')")
+check('B',1)
+ev("commitStudy=save;window.committed=deskDB.committed;deskDB.committed=async()=>false;qa.acts.pickPark181('C')")
+check('B',1)
+ev("deskDB.committed=committed")
+switch('C');check('C',1)
+assert ev('state.parked180.length')==2
+print('PASS C to A to B, same-question drafts and ink, bin, write failure and disk abort')

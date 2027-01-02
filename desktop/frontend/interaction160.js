@@ -219,7 +219,7 @@ function experience160(main,pb,nb,word,screen){
   const r=practiceState().round,actions=document.createElement('div');
   actions.className='xrow return180';
   if(r?.map180)actions.append(action160('restoreMap180',L160('返回','Back to ')+r.map180.name));
-  if(state.parked180?.length)actions.append(action160('resumePark180',L160('恢复暂存练习','Resume saved round')+' · '+state.parked180.length));
+  if(state.parked180?.length)actions.append(action160('resumePark180',(state.parked180.length===1?L160('恢复暂存练习','Resume saved round'):L160('暂存练习','Saved rounds'))+' · '+state.parked180.length));
   if(actions.childElementCount)$('header',pb).after(actions)
  }
  if(pb?.classList.contains('cd-list'))papers160(main,pb);

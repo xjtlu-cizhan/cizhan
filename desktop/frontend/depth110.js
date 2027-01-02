@@ -155,11 +155,11 @@ acts.review110=(key='0')=>{
   return (rows.length&&+key===0?titleD((flag?trD('回测任务','Retest'):trD('错题待复习','Mistakes due'))+' · '+rows.length):'')+
    rows.map(({q,reason})=>boxD(hint(name+' · '+reason),questionButton(q))).join('')
  }).join(''),'review110');
- acts.reviewStart110=()=>groupD(name,items.map(r=>r.q))
+ acts.reviewStart110=()=>groupD(name,items.map(r=>r.q),true)
 };
-function groupD(name,qs){
+function groupD(name,qs,review181=false){
  if(!qs.length)return;
- const g={name,id:uid()},order=new Map(qs.map((q,i)=>[q.id,i]));
+ const g={name,id:uid(),review181},order=new Map(qs.map((q,i)=>[q.id,i]));
  if(storeData(d=>{for(const q of d.questions)if(order.has(q.id))linkPaper(q,g,order.get(q.id))})){render();acts.openSet52(g.id)}
 }
 let returnD;

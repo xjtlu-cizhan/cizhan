@@ -2,11 +2,11 @@
 // 0.5 • local practice studio
 const levelLabels=['还不会','看懂解析','独立完成','反复答对','稳定掌握'],intervals50=[1,3,7,10,15];
 const levelOf=q=>masteredQuestion(q)?5:Math.min(4,Number(q.level50)||1);window.levelShown50=levelOf;
-function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id)){
+function markLevel(q,n,at,source,rows=state.attempts.filter(a=>a.questionId===q.id),event181){
  const interval=interval110(q,n,at,intervals50[n-1],rows);
  q.level50=n;q.levelAt50=at;q.mastered=q.slain=n===5;q.mastery=q.mastered?'mastered':'learning';
  const scheduled=q.notebookReviews?.at(-1),manual=!(source==='答题'&&n===1)&&scheduled&&['manual','手动安排'].includes(scheduled.source)&&scheduled.day>=day(at);
- (q.notebookReviews??=[]).push({rule:'1.4.1',rating:'L'+n+' · '+levelLabels[n-1],day:source==='答题'&&n===1?day(at):manual?scheduled.day:shiftDay(day(at),interval),at,source:manual?scheduled.source:source})
+ (q.notebookReviews??=[]).push({event181,kind181:source==='自评'?'self':source==='答题'?'attempt':'plan',rule:'1.4.1',rating:'L'+n+' · '+levelLabels[n-1],day:source==='答题'&&n===1?day(at):manual?scheduled.day:shiftDay(day(at),interval),at,source:manual?scheduled.source:source})
 }
 window.levelResult50=(d,a)=>{
  const q=d.questions.find(x=>x.id===a.questionId);
@@ -16,9 +16,9 @@ window.levelResult50=(d,a)=>{
  updateArchive70(q,a,prior);
  const t=a.assessedAt||a.at,level=levelOf(q);
  const n=a.result==='wrong'?1:level<3?3:level===4&&t-(q.levelAt50||0)<7*86400000?4:Math.min(5,level+1);
- markLevel(q,n,t,'答题',[...prior,a]);(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
+ markLevel(q,n,t,'答题',[...prior,a],a.id);(d.questionReview??={})[q.id]=n===5?'已掌握':'待复习'
 };
-window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评');(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
+window.levelDesk50=(id,n)=>storeData(d=>{const q=d.questions.find(q=>q.id===id);markLevel(q,n,now(),'自评',undefined,uid());(d.questionReview??={})[id]=n===5?'已掌握':'待复习'});
 const inkKey=(id,kind,exam='')=>JSON.stringify([id,kind,exam]), inkFind=(id,d=state)=>d.inkPages?.find(p=>p.id===id);
 const hasLines=p=>p?.some(x=>x.length), inkAnswer=(id,exam='',d=state)=>inkFind(inkKey(id,'答题',exam),d)?.pages;
 window.hasDeskInk=id=>!!hasLines(inkAnswer(id));
