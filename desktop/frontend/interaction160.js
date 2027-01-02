@@ -57,6 +57,13 @@ function exit160(){
    dlg.scrollTop=y;return
   }
  }
+ if(mode==='items'&&$('.pdfChecks180',dlg)){
+  clearTimeout(timer80);
+  const batch=$('#batch'),data=readDraft80();
+  return work80('draft',data).then(()=>{
+   if(batch.isConnected){onClose=null;leave();toast(L160('已暂存核对进度','Review saved'))}
+  }).catch(()=>note(saveError160()))
+ }
  if(['items','confirm160'].includes(mode)&&$('.xbody textarea',dlg)&&all('.xbody textarea',dlg).some(f=>f.value)&&!confirm(L160('退出编辑？未保存的输入将丢失。','Discard unsaved edits?')))return;
  if(!flush160())return;
  const saved=mode==='set52'||mode==='exam';

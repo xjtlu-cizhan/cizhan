@@ -1,0 +1,56 @@
+# Use real rendered controls, synthetic extracted rows and an isolated IndexedDB.
+page.set_default_timeout(45000)
+page.on('dialog',lambda d:d.accept())
+src=Path('desktop/dist/index.html').read_text()
+anchor="setInterval(()=>{if(!run&&!$('dialog[open]')"
+src=src.replace(anchor,'window.qa={acts,match80,reviewBatch80,work80};'+anchor)
+page.route(app_url,lambda r:r.fulfill(body=src,content_type='text/html'))
+def reload():
+ page.reload()
+ page.wait_for_selector('.xplan')
+reload()
+def paired(numbers,key):
+ ev("""([ns,key])=>{
+ const g={id:'pdf',name:'Test',subject:'高数',items:ns.map((n,i)=>({number60:n,origin60:{id:'absent',name:'Test',page:i+1},stem:'Question '+i,options:['A. a','B. b']}))};
+ qa.match80(g,{text:key,items:[]});qa.reviewBatch80([g])}""",[numbers,key])
+def field(i,k):return page.locator(f'[data-item="{i}"] [data-{k}]')
+def summary():return page.inner_text('.pdfChecks180 strong')
+paired([1,2,3],'1. A\n2. B\n3. A')
+for i in range(3):field(i,'verified').check()
+field(0,'num70').fill('2')
+assert '题号重复 2' in summary() and not field(1,'verified').is_checked()
+field(1,'num70').fill('1')
+assert '题号重复' not in summary() and '2 题待核对' in summary()
+assert field(2,'verified').is_checked() and not field(0,'ans').input_value()
+assert '原答案 A · 候选 B' in field(0,'compare181').inner_text()
+x('useKey181')
+assert field(0,'ans').input_value()=='B'
+field(0,'verified').check()
+field(0,'opts').fill('A. aa\nB. bb')
+assert not field(0,'verified').is_checked()
+field(0,'ans').fill('A')
+field(0,'num70').fill('4')
+assert field(0,'ans').input_value()=='A' and '手填' in field(0,'compare181').inner_text()
+x('next181');x('later181')
+assert field(1,'use').is_checked() and page.locator('[data-item="1"] .original180').count()
+x('exit');page.wait_for_selector('#sx[open]',state='detached')
+reload();ev('qa.acts.draft80()')
+assert field(0,'num70').input_value()=='4' and field(0,'ans').input_value()=='A'
+assert page.locator('[data-item="1"] .original180').count()
+assert field(2,'verified').is_checked()
+x('saveItems')
+assert ev("state.questions.map(q=>q.status)")==['待核对','待核对','已确认']
+assert ev("gradeFinalAnswer(state.questions[0],['A']).result")== 'ungraded'
+print('PASS swap, candidate comparison, options, manual, defer, reload, guarded grading')
+paired([1,1],'1. A\n2. B\n2. A')
+field(1,'use').uncheck()
+assert '题号重复' not in summary() and '跳过 1' in summary()
+field(1,'use').check();field(1,'num70').fill('2')
+assert '题号重复' not in summary() and '答案侧重号 1' in summary()
+field(0,'ans').fill('B');field(0,'verified').check()
+field(0,'stem').evaluate('el=>el.setSelectionRange(3,3)')
+x('divide80')
+assert not field(0,'verified').is_checked() and field(0,'ans').input_value()=='B'
+x('join80')
+assert not field(0,'verified').is_checked() and field(0,'ans').input_value()=='B'
+print('PASS independent duplicate sources, deselection, split and merge')

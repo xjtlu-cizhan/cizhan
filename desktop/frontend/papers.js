@@ -161,10 +161,11 @@ acts.demo60=()=>accept60({format:'desk-paper-1',name:'线性代数 · 自测 01'
 ].map(([stem,a,explanation,t])=>({subject:'线代',stem,answer:[a],type:'填空',status:'已确认',explanation,knowledge:[t]}))},'demo');
 // Read answer numbers separately from positions. Never silently replace a verified key.
 function keyMap60(text){
- const keys=new Map(),duplicates=new Set();
+ const keys=new Map(),duplicates=new Set(),values181=new Map();
  const record=(n,v)=>{
   n=Number(n);v=v.trim();
   if(!n||!v)return;
+  if(!values181.has(n))values181.set(n,[]);values181.get(n).push(v);
   if(keys.has(n))duplicates.add(n);else keys.set(n,v)
  };
  const lines=text.normalize('NFKC').split(/\r?\n/).filter(l=>l.trim());
@@ -181,7 +182,7 @@ function keyMap60(text){
   const row=[...line.matchAll(/(?:^|[\s,;，；])(?:Q(?:uestion)?\s*|第\s*)?(\d{1,3})(?:\s*题\s*[:.]?|\s*[.):、](?!\d)|\s+(?=[a-hA-H√×]+(?:\s|$))|(?=[A-H](?:\s|$)))\s*/gi)];
   row.forEach((m,i)=>record(m[1],line.slice(m.index+m[0].length,row[i+1]?.index).trim().replace(/^(?:答案|answer)\s*[:：]?\s*/i,'')))
  }
- return {keys,duplicates}
+ return {keys,duplicates,values181}
 }
 acts.keys60=id=>{
  const qs=members52(id);

@@ -506,7 +506,7 @@ acts.match50=()=>{
  }
  let count=0;
  for(const [i,input] of all('#batch [data-ans]').entries())if(pairs.get(i+1)&&!input.value.trim()){
- input.value=pairs.get(i+1);$('[data-verified]',input.closest('[data-item]')).checked=false;count++}
+ input.value=pairs.get(i+1);input.dispatchEvent(new Event('input',{bubbles:true}));$('[data-verified]',input.closest('[data-item]')).checked=false;count++}
  note(count?'已填入 '+count+' 道题，请逐题核对。':'没有匹配到空白答案，请核对题号。')
 };
 async function withScan50(fn){

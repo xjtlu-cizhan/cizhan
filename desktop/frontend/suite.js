@@ -579,10 +579,10 @@ function parseItems(text){
 }
 function item52(q,i){return `<div class="xbox" data-item="${i}"><label class="xcheck"><input type="checkbox" data-use checked>第 ${i+1} 题${q.origin60?' · 原文第 '+q.origin60.page+' 页':''}</label>
  ${q.image?`<img src="${E(q.image)}" alt="题图">${images52(q.extra70||[])}${row(xn('ocr','识别题干',i),xn('formula','AI 识别公式',i))}`:''}
- ${q.type80?hint(q.type80+' · 原题号 '+q.number60+(q.warn80?' · '+q.warn80:'')):''}<textarea rows="3" data-stem placeholder="题干 · 公式用 $…$ 包围">${E(q.stem)}</textarea><div class="mathlive" aria-live="polite"></div>
+ ${q.type80?hint(q.type80):''}<textarea rows="3" data-stem placeholder="题干 · 公式用 $…$ 包围">${E(q.stem)}</textarea><div class="mathlive" aria-live="polite"></div>
  <textarea data-opts placeholder="选项（可选），每行一个">${E(q.options?.join('\n'))}</textarea>
  <input data-ans value="${E(q.answer)}" placeholder="参考答案（可选），如 A 或 AC"><label class="xcheck"><input data-verified type="checkbox">已核对答案，启用客观题自动判分</label>
- ${q.answerImages?.length?'<details><summary>查看配对解析图</summary>'+images52(q.answerImages)+'</details>':''}
+ ${q.answerImages?.length?'<details data-key-images><summary>查看配对解析图</summary>'+images52(q.answerImages)+'</details>':''}
  ${row(xn('join80','与下题合并',i),xn('divide80','拆分本题',i))}
  <details><summary>补充难度、考点与解析</summary><label>原题号<input type="number" min="1" max="999" data-num70 value="${E(q.number60||i+1)}"></label><label>分值<input type="number" min="1" max="999" data-pts70 value="${E(q.points60||parsed70(String(q.stem||"")).points60)}"></label><label>初始难度<select data-difficulty>${options(["未评","基础","中等","较难"])}</select></label><input data-topic value="${E(q.topic)}" placeholder="知识点，逗号分隔"><textarea data-exp placeholder="解析（可选）">${E(q.explanation)}</textarea></details></div>`}
 function bindItem52(box){
@@ -631,8 +631,12 @@ acts.saveItems=()=>{
   const opts=val('opts').split('\n').filter(Boolean).map((v,j)=>({id:String.fromCharCode(65+j),text:v.replace(/^[A-Z][.、)）．]\s*/,'').trim()}));
   const answer=opts.length?set(val('ans').toUpperCase().replace(/[\s,，、]/g,'').split('')):val('ans')?[val('ans')]:[];
   if(opts.length===1||answer.some(a=>opts.length&&!opts.some(o=>o.id===a)))return note('请检查第 '+(i+1)+' 题的选项和答案字母');
-  const verified=$('[data-verified]',box).checked&&answer.length;
+  const verified=verified181(drafts[i],box)&&answer.length;
   const q={id:uid(),set52,original100:drafts[i].original100,subject:sub,notebookProject:project,diff50:val('difficulty'),type:opts.length?answer.length>1?'多选':'单选':verified?'填空':'简答',stem:stem||(drafts[i].origin60?.name||'拍照题目')+' · 第 '+(i+1)+' 题',images:photo?[photo,...drafts[i].extra70||[]]:[],options:opts,answer,knowledge:val('topic').split(/[,，、]/).map(s=>s.trim()).filter(Boolean),explanation:val('exp'),status:verified?'已确认':'待核对',answerImages:drafts[i].answerImages||[],type80:drafts[i].type80,origin60:drafts[i].origin60,variant110:drafts[i].variant110,number60:Number(val('num70'))||num60({stem})||i+1,points60:Number(val('pts70'))||undefined};
+  if(q.origin60?.id){
+   q.origin60={...q.origin60,recognized181:drafts[i].original181,answerSource181:drafts[i].manual181?'手填':drafts[i].pair180?'配对':'原文'};
+   if(!val('num70'))return note('请填写第 '+(i+1)+' 题的配对题号')
+  }
   if(!Number.isInteger(q.number60)||q.number60<1||q.number60>999||q.points60!=null&&(!Number.isInteger(q.points60)||q.points60<1||q.points60>999))return note('请核对第 '+(i+1)+' 题题号、分值，应为 1 至 999 的整数');
   const id=signature(q);if(seen.has(id)){skipped++;continue}seen.add(id);rows.push(q)
  }
@@ -641,6 +645,7 @@ acts.saveItems=()=>{
  if(storeData(d=>{
    for(const q of rows)infer60(q);d.questions.push(...rows);if(wrong)for(const q of rows)d.attempts.push({id:uid(),questionId:q.id,answer:[],result:'wrong',manual:true,at:now()})
  })){
+  if($('.pdfChecks180',dlg))try{put('intake181',{sub,wrong})}catch{}
   const pending=$('#batch').dataset.pending;clearTimeout(timer80);work80('draft',null).catch(()=>{});
   drafts=[];document.dispatchEvent(new Event(wrong?'desk-notebook-home':'desk-practice-home'));
   showIn(wrong?'notes':'practice');toast('已保存 '+rows.length+' 题，跳过重复 '+skipped+' 题');if(pending)advance80(pending);
